@@ -68,11 +68,14 @@ jobs:
       - name: Build debug APK
         working-directory: project
         run: |
-          if [ -f ./gradlew ]; then
-            chmod +x ./gradlew && ./gradlew assembleDebug --stacktrace
-          else
-            gradle assembleDebug --stacktrace
-          fi
+          set +e
+          if [ -f ./gradlew ]; then chmod +x ./gradlew; GR=./gradlew; else GR=gradle; fi
+          $GR assembleDebug --stacktrace > build.log 2>&1
+          code=$?
+          echo "=========== ERRORS ==========="
+          grep -E "^e: |error:|What went wrong" -A6 build.log | head -80
+          echo "=============================="
+          exit $code
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
