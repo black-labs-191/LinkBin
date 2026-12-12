@@ -12,7 +12,20 @@
           "package_name": "com.blacklabs.datashelf"
         }
       },
-      "oauth_client": [],
+      "oauth_client": [
+        {
+          "client_id": "315239200128-gtj79mi7cuhg3qld9r1ac486g9a96ekc.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.blacklabs.datashelf",
+            "certificate_hash": "3f755399393b962ce346d32d604d54a80711a177"
+          }
+        },
+        {
+          "client_id": "315239200128-ieliif7chchm449i9jhvutjrkfrsukbj.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
       "api_key": [
         {
           "current_key": "AIzaSyCQCMt4UafFT_-2NJ5wLju-b292_XsFW58"
@@ -20,7 +33,12 @@
       ],
       "services": {
         "appinvite_service": {
-          "other_platform_oauth_client": []
+          "other_platform_oauth_client": [
+            {
+              "client_id": "315239200128-ieliif7chchm449i9jhvutjrkfrsukbj.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
         }
       }
     }
