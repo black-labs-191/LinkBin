@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "315239200128",
+    "project_id": "data-9092a",
+    "storage_bucket": "data-9092a.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:315239200128:android:be1f30f1e596208c3e3d65",
+        "android_client_info": {
+          "package_name": "com.blacklabs.datashelf"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCQCMt4UafFT_-2NJ5wLju-b292_XsFW58"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
