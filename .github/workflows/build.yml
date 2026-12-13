@@ -1,4 +1,4 @@
-name: Build Data Shelf
+name: Build LinkBin
 
 on:
   push:
@@ -12,15 +12,17 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Unzip DataShelf.zip into workspace folder
+      - name: Unzip LinkBin source into workspace folder
         run: |
           rm -rf project
           mkdir project
-          unzip -q DataShelf.zip -d project
-          # DataShelf.zip may contain a single top-level folder; flatten if so
-          if [ ! -f project/settings.gradle.kts ]; then
-            inner=$(find project -maxdepth 2 -name settings.gradle.kts | head -n 1)
-            if [ -z "$inner" ]; then echo "settings.gradle.kts not found in zip"; exit 1; fi
+          ZIP_FILE=$(ls -1 *.zip 2>/dev/null | head -n 1)
+          if [ -z "$ZIP_FILE" ]; then echo "No .zip source archive found in repo root"; exit 1; fi
+          echo "Extracting $ZIP_FILE..."
+          unzip -q "$ZIP_FILE" -d project
+          if [ ! -f project/settings.gradle.kts ] && [ ! -f project/settings.gradle ]; then
+            inner=$(find project -maxdepth 2 \( -name "settings.gradle.kts" -o -name "settings.gradle" \) | head -n 1)
+            if [ -z "$inner" ]; then echo "settings.gradle(.kts) not found in zip"; exit 1; fi
             dir=$(dirname "$inner")
             mv "$dir" project_inner && rm -rf project && mv project_inner project
           fi
@@ -30,7 +32,7 @@ jobs:
             cp app/shelf.keystore project/app/shelf.keystore
             echo "Using your shelf.keystore"
           else
-            echo "WARNING: app/shelf.keystore not found - Google login will not work with a random debug key"
+            echo "WARNING: app/shelf.keystore not found - Google login will not work with a random key"
           fi
           if [ -f app/google-services.json ]; then
             cp app/google-services.json project/app/google-services.json
@@ -49,7 +51,7 @@ jobs:
       - name: Print signing fingerprints (add these to Firebase)
         run: |
           if [ -f app/shelf.keystore ]; then
-            keytool -list -v -keystore app/shelf.keystore -alias shelf -storepass datashelf | grep -E "SHA1|SHA256"
+            keytool -list -v -keystore app/shelf.keystore -alias shelf -storepass datashelf | grep -E "SHA1:|SHA256:"
           else
             echo "app/shelf.keystore not found in the repo"
           fi
@@ -65,21 +67,48 @@ jobs:
         with:
           gradle-version: '8.7'
 
-      - name: Build debug APK
+      - name: Build Release APK
         working-directory: project
         run: |
           set +e
           if [ -f ./gradlew ]; then chmod +x ./gradlew; GR=./gradlew; else GR=gradle; fi
-          $GR assembleDebug --stacktrace > build.log 2>&1
+          $GR assembleRelease --stacktrace > build.log 2>&1
           code=$?
-          echo "=========== ERRORS ==========="
+          echo "========== ERRORS =========="
           grep -E "^e: |error:|What went wrong" -A6 build.log | head -80
-          echo "=============================="
+          echo "============================"
           exit $code
+
+      - name: Sign & Rename Final APK to LinkBin.apk
+        run: |
+          mkdir -p release_out
+          UNSIGNED=$(find project/app/build/outputs/apk/release -name "*unsigned*.apk" | head -n 1)
+          SIGNED=$(find project/app/build/outputs/apk/release -name "*.apk" ! -name "*unsigned*" | head -n 1)
+
+          if [ -n "$SIGNED" ]; then
+            cp "$SIGNED" release_out/LinkBin.apk
+            echo "Copied Gradle-signed release APK to release_out/LinkBin.apk"
+          elif [ -n "$UNSIGNED" ] && [ -f app/shelf.keystore ]; then
+            APKSIGNER=$(find "$ANDROID_HOME/build-tools" -name "apksigner" | sort -V | tail -n 1)
+            "$APKSIGNER" sign \
+              --ks app/shelf.keystore \
+              --ks-key-alias shelf \
+              --ks-pass pass:datashelf \
+              --key-pass pass:datashelf \
+              --out release_out/LinkBin.apk \
+              "$UNSIGNED"
+            echo "Signed unsigned release APK with shelf.keystore -> release_out/LinkBin.apk"
+          else
+            echo "ERROR: No release APK produced or shelf.keystore missing"
+            exit 1
+          fi
+
+          apksigner_bin=$(find "$ANDROID_HOME/build-tools" -name "apksigner" | sort -V | tail -n 1)
+          "$apksigner_bin" verify --print-certs release_out/LinkBin.apk | grep -E "SHA-1|SHA-256"
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: DataShelf-debug-apk
-          path: project/app/build/outputs/apk/debug/app-debug.apk
+          name: LinkBin-apk
+          path: release_out/LinkBin.apk
           if-no-files-found: error
