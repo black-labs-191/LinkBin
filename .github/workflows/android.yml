@@ -50,7 +50,7 @@ jobs:
             echo "::warning::No GOOGLE_SERVICES_JSON secret: building without Firebase (no login, Drive or chat)"
           fi
           if [ -n "$KEYSTORE_BASE64" ]; then
-            printf '%s' "$KEYSTORE_BASE64" | base64 -d > app/release.keystore
+            printf '%s' "$KEYSTORE_BASE64" | tr -d ' \t\r\n' | base64 -d > app/release.keystore
             echo "Signing key added"
           else
             echo "::warning::No KEYSTORE_BASE64 secret: the APK will not be signed with your key"
@@ -71,13 +71,39 @@ jobs:
 
       - name: Build
         env:
-          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
-          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
-          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+          RAW_KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          RAW_KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          RAW_KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
           LINKBIN_VERSION: ${{ steps.ver.outputs.version }}
         run: |
           set +e
-          if [ -f app/release.keystore ] && [ -n "$KEYSTORE_PASSWORD" ] && [ -n "$KEY_ALIAS" ]; then TASK=assembleRelease; else TASK=assembleDebug; fi
+          # Secrets pasted on a phone often pick up spaces, line breaks or invisible characters: remove them.
+          clean() { printf '%s' "$1" | LC_ALL=C tr -d ' \t\r\n' | LC_ALL=C tr -cd '\041-\176'; }
+          export KEYSTORE_PASSWORD="$(clean "$RAW_KEYSTORE_PASSWORD")"
+          export KEY_PASSWORD="$(clean "$RAW_KEY_PASSWORD")"
+          export KEY_ALIAS="$(clean "$RAW_KEY_ALIAS" | tr '[:upper:]' '[:lower:]')"
+          [ -n "$KEYSTORE_PASSWORD" ] && echo "::add-mask::$KEYSTORE_PASSWORD"
+          [ -n "$KEY_PASSWORD" ] && echo "::add-mask::$KEY_PASSWORD"
+          [ "$KEYSTORE_PASSWORD" != "$RAW_KEYSTORE_PASSWORD" ] && echo "Note: removed spaces or hidden characters from KEYSTORE_PASSWORD"
+          TASK=assembleDebug
+          if [ -f app/release.keystore ] && [ -n "$KEYSTORE_PASSWORD" ] && [ -n "$KEY_ALIAS" ]; then
+            # Check the key in seconds instead of failing after a 5-minute build.
+            if ! keytool -list -keystore app/release.keystore -storepass "$KEYSTORE_PASSWORD" -alias "$KEY_ALIAS" > /dev/null 2>&1; then
+              if keytool -list -keystore app/release.keystore -storepass "$KEYSTORE_PASSWORD" > /dev/null 2>&1; then
+                echo "::error::KEY_ALIAS does not match the key's alias. Set the KEY_ALIAS secret to the alias written in your key file."
+              else
+                echo "::error::KEYSTORE_PASSWORD does not open the keystore. Paste the password again into the KEYSTORE_PASSWORD secret (copy it, don't type it)."
+              fi
+              exit 1
+            fi
+            # A PKCS12 keystore (the kind keytool makes) uses one password for the store and the key.
+            if keytool -list -v -keystore app/release.keystore -storepass "$KEYSTORE_PASSWORD" 2>/dev/null | grep -qi "Keystore type: PKCS12"; then
+              export KEY_PASSWORD="$KEYSTORE_PASSWORD"
+            fi
+            [ -z "$KEY_PASSWORD" ] && export KEY_PASSWORD="$KEYSTORE_PASSWORD"
+            echo "Signing key checked: OK"
+            TASK=assembleRelease
+          fi
           echo "Running $TASK"
           gradle $TASK --stacktrace > build.log 2>&1
           code=$?
