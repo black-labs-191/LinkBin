@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="match_parent"
+    android:orientation="horizontal" android:gravity="center_vertical" android:background="@drawable/widget_bg" android:padding="6dp">
+        <LinearLayout android:id="@+id/w_a1" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1"
+            android:orientation="vertical" android:gravity="center" android:background="?android:attr/selectableItemBackground">
+            <ImageView android:layout_width="40dp" android:layout_height="40dp" android:padding="9dp" android:src="@drawable/ic_ww_ai"
+                android:background="@drawable/bg_w_blue" android:contentDescription="Gemini" />
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Gemini" android:textSize="11sp"
+                android:textColor="#FF2B3446" android:maxLines="1" android:layout_marginTop="3dp" />
+        </LinearLayout>
+        <LinearLayout android:id="@+id/w_a2" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1"
+            android:orientation="vertical" android:gravity="center" android:background="?android:attr/selectableItemBackground">
+            <ImageView android:layout_width="40dp" android:layout_height="40dp" android:padding="9dp" android:src="@drawable/ic_ww_bubble"
+                android:background="@drawable/bg_w_green" android:contentDescription="ChatGPT" />
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="ChatGPT" android:textSize="11sp"
+                android:textColor="#FF2B3446" android:maxLines="1" android:layout_marginTop="3dp" />
+        </LinearLayout>
+        <LinearLayout android:id="@+id/w_a3" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1"
+            android:orientation="vertical" android:gravity="center" android:background="?android:attr/selectableItemBackground">
+            <ImageView android:layout_width="40dp" android:layout_height="40dp" android:padding="9dp" android:src="@drawable/ic_ww_ai"
+                android:background="@drawable/bg_w_orange" android:contentDescription="Claude" />
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Claude" android:textSize="11sp"
+                android:textColor="#FF2B3446" android:maxLines="1" android:layout_marginTop="3dp" />
+        </LinearLayout>
+        <LinearLayout android:id="@+id/w_a4" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1"
+            android:orientation="vertical" android:gravity="center" android:background="?android:attr/selectableItemBackground">
+            <ImageView android:layout_width="40dp" android:layout_height="40dp" android:padding="9dp" android:src="@drawable/ic_ww_play"
+                android:background="@drawable/bg_w_red" android:contentDescription="YouTube" />
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="YouTube" android:textSize="11sp"
+                android:textColor="#FF2B3446" android:maxLines="1" android:layout_marginTop="3dp" />
+        </LinearLayout>
+        <LinearLayout android:id="@+id/w_a5" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1"
+            android:orientation="vertical" android:gravity="center" android:background="?android:attr/selectableItemBackground">
+            <ImageView android:layout_width="40dp" android:layout_height="40dp" android:padding="9dp" android:src="@drawable/ic_ww_chat"
+                android:background="@drawable/bg_w_teal" android:contentDescription="Chat" />
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Chat" android:textSize="11sp"
+                android:textColor="#FF2B3446" android:maxLines="1" android:layout_marginTop="3dp" />
+        </LinearLayout>
+</LinearLayout>

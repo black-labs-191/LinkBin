@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/w_basket" android:layout_width="match_parent" android:layout_height="match_parent"
+    android:background="@drawable/widget_bg" android:padding="6dp">
+    <ImageView android:layout_width="match_parent" android:layout_height="match_parent" android:src="@drawable/ic_widget_logo"
+        android:scaleType="fitCenter" android:contentDescription="Add to LinkBin" />
+    <ImageView android:layout_width="22dp" android:layout_height="22dp" android:layout_gravity="top|end" android:padding="4dp"
+        android:src="@drawable/ic_ww_add" android:background="@drawable/bg_w_orange" android:contentDescription="Add" />
+</FrameLayout>

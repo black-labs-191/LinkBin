@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="match_parent"
+    android:orientation="horizontal" android:gravity="center_vertical"
+    android:background="@drawable/widget_bg" android:padding="6dp">
+    <ImageView android:id="@+id/w_logo" android:layout_width="52dp" android:layout_height="52dp"
+        android:src="@drawable/ic_widget_logo" android:contentDescription="LinkBin" />
+    <LinearLayout
+        android:id="@+id/w_search"
+        android:layout_width="0dp" android:layout_height="40dp" android:layout_weight="1"
+        android:orientation="horizontal" android:gravity="center_vertical"
+        android:background="@drawable/widget_pill" android:paddingStart="12dp" android:paddingEnd="12dp" android:layout_marginStart="4dp">
+        <ImageView android:layout_width="20dp" android:layout_height="20dp" android:src="@drawable/ic_w_search" android:contentDescription="Search" />
+        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Search the web or type an address"
+            android:textSize="13sp" android:textColor="#FF5B6478" android:maxLines="1" android:layout_marginStart="8dp" />
+    </LinearLayout>
+    <ImageView android:id="@+id/w_add" android:layout_width="40dp" android:layout_height="40dp" android:padding="8dp"
+        android:src="@drawable/ic_w_add" android:contentDescription="Add link" android:background="?android:attr/selectableItemBackground" />
+</LinearLayout>

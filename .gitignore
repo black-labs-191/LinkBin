@@ -1,0 +1,19 @@
+# Build output
+build/
+.gradle/
+.kotlin/
+captures/
+*.apk
+*.aab
+
+# Local machine settings
+local.properties
+.idea/
+*.iml
+.DS_Store
+
+# Secrets: never commit these. GitHub Actions writes them from repository secrets.
+*.keystore
+*.jks
+google-services.json
+keystore_base64.txt
