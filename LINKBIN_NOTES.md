@@ -27,7 +27,9 @@
   every pull request and every `v*` tag. With signing secrets present it runs `assembleRelease`,
   else `assembleDebug`. Prints errors with `grep -E "^e: |error:|What went wrong" -A6 build.log`.
   Uploads the APK as a run artifact; a `v*` tag also publishes a GitHub Release with
-  `LinkBin-vX.Y.Z.apk` (softprops/action-gh-release, release notes generated).
+  `LinkBin-vX.Y.Z.apk` (softprops/action-gh-release); its text comes from `docs/releases/vX.Y.Z.md`
+  (write that file before tagging; CHANGELOG.md gets one line per version). README shows
+  `docs/images/linkbin-promo.png`. First build of this layout passed on 16 Dec 2026 (debug, no secrets).
 - **Secrets (repo Settings → Secrets and variables → Actions)**, never in the repo:
   `GOOGLE_SERVICES_JSON` (file text), `KEYSTORE_BASE64`, `KEYSTORE_PASSWORD`, `KEY_ALIAS`, `KEY_PASSWORD`.
   The workflow writes `app/google-services.json` and `app/release.keystore` and deletes them after.
