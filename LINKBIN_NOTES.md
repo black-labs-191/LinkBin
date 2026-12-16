@@ -24,11 +24,14 @@
   files** — no more LinkBin.zip uploads. Claude has push access through the linked GitHub account.
   Workflow: Claude works on a branch, pushes, opens a pull request; the user merges it on GitHub.
 - **GitHub Actions** `.github/workflows/android.yml`: Java 17, Gradle 8.7. Builds every push to `main`,
-  every pull request and every `v*` tag. With signing secrets present it runs `assembleRelease`,
+  every pull request, every published release and the manual "Run workflow" button (input `version`). With signing secrets present it runs `assembleRelease`,
   else `assembleDebug`. Prints errors with `grep -E "^e: |error:|What went wrong" -A6 build.log`.
-  Uploads the APK as a run artifact; a `v*` tag also publishes a GitHub Release with
+  Uploads the APK as a run artifact; a version (Run workflow input, or a published release) also
+  creates tag `vX.Y.Z` and publishes a GitHub Release with
   `LinkBin-vX.Y.Z.apk` (softprops/action-gh-release); its text comes from `docs/releases/vX.Y.Z.md`
-  (write that file before tagging; CHANGELOG.md gets one line per version). README shows
+  (write that file before releasing; CHANGELOG.md gets one line per version). The Claude session's
+  git proxy refuses tag pushes and ref/release API writes, so the USER presses Run workflow (Actions →
+  Build LinkBin → Run workflow → version) to publish; Claude only pushes branches and merges PRs. README shows
   `docs/images/linkbin-promo.png`. First build of this layout passed on 16 Dec 2026 (debug, no secrets).
 - **Secrets (repo Settings → Secrets and variables → Actions)**, never in the repo:
   `GOOGLE_SERVICES_JSON` (file text), `KEYSTORE_BASE64`, `KEYSTORE_PASSWORD`, `KEY_ALIAS`, `KEY_PASSWORD`.

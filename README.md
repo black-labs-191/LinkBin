@@ -17,7 +17,7 @@ See [CHANGELOG.md](CHANGELOG.md) and the notes for each version in [docs/release
 ## How builds work
 
 - Every push and pull request is built by GitHub Actions (`.github/workflows/android.yml`).
-- A version tag such as `v0.2.0` builds the signed APK and publishes it as a GitHub Release, using the notes in `docs/releases/v0.2.0.md`. The tag sets the version: `v0.2.0` → versionName `0.2.0`, versionCode `200`.
+- **To publish a version:** Actions → *Build LinkBin* → *Run workflow* → type the version (for example `0.2.0`) → *Run workflow*. It builds the signed APK, creates the tag `v0.2.0` and publishes the GitHub Release with the notes from `docs/releases/v0.2.0.md`. Publishing a release from the Releases page does the same. The version sets versionName `0.2.0` and versionCode `200`.
 - The signing key and `google-services.json` are **not** in this repository. They live in the repository's Actions secrets:
 
 | Secret | What it holds |
