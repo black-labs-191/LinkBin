@@ -1,0 +1,21 @@
+<resources>
+    <string name="app_name">LinkBin</string>
+    <string name="save_to_shelf">Save to LinkBin</string>
+    <string name="tile_label">Save link</string>
+    <string name="shortcut_save_short">Save copied link</string>
+    <string name="shortcut_save_long">Save the copied link to LinkBin</string>
+    <string name="shortcut_add_short">Add link</string>
+    <string name="shortcut_add_long">Add a link to LinkBin</string>
+    <string name="widget_quick_label">LinkBin quick actions</string>
+    <string name="widget_quick_desc">Add a link, save the copied link, files, browser and services</string>
+    <string name="widget_search_label">LinkBin search</string>
+    <string name="widget_search_desc">Search the web in LinkBin\'s browser, or add a link</string>
+    <string name="cleaner_service_label">LinkBin Cleaner</string>
+    <string name="cleaner_service_desc">Lets LinkBin hibernate (force stop) apps and clear their cache for you, one app after another, only when you start it from LinkBin → Tools → Cleaner. It does not read or send anything else.</string>
+    <string name="widget_tools_label">LinkBin tools</string>
+    <string name="widget_tools_desc">Cleaner, hibernate, chat, browser, services, files, backup and themes</string>
+    <string name="widget_ai_label">LinkBin AI &amp; video</string>
+    <string name="widget_ai_desc">Gemini, ChatGPT, Claude, YouTube and Chat in one tap</string>
+    <string name="widget_basket_label">LinkBin basket</string>
+    <string name="widget_basket_desc">One tap to add a link</string>
+</resources>

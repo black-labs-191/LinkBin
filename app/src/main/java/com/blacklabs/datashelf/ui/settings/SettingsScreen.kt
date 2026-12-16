@@ -1,0 +1,486 @@
+package com.blacklabs.datashelf.ui.settings
+
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.heightIn
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.biometric.BiometricManager
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.rounded.*
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.sp
+import coil.compose.AsyncImage
+import com.blacklabs.datashelf.Page
+import com.blacklabs.datashelf.ui.common.AlertDialog
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Slider
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.blacklabs.datashelf.QuickSaveNotification
+import com.blacklabs.datashelf.VaultViewModel
+import com.blacklabs.datashelf.ui.common.ChoiceDialog
+import com.blacklabs.datashelf.ui.common.SectionHeader
+import com.blacklabs.datashelf.ui.common.SingleInputDialog
+import com.blacklabs.datashelf.ui.common.rememberExporter
+
+private fun modeLabel(m: String) = when (m) {
+    "tab" -> "In-app browser tab"
+    "reader" -> "Built-in reader / preview"
+    "default" -> "Use default"
+    else -> "External browser"
+}
+
+@Composable
+fun SettingsScreen(vm: VaultViewModel, padding: PaddingValues) {
+    val ctx = LocalContext.current
+    val prefs = vm.prefs
+    val export = rememberExporter(vm)
+    var themeDialog by remember { mutableStateOf(false) }
+    var shareHelp by remember { mutableStateOf(false) }
+    var headerDialog by remember { mutableStateOf(false) }
+    var shortcutHelp by remember { mutableStateOf(false) }
+    var openDialog by remember { mutableStateOf(false) }
+    var rulesDialog by remember { mutableStateOf(false) }
+    var capDialog by remember { mutableStateOf(false) }
+    var pinDialog by remember { mutableStateOf(false) }
+    var exportAll by remember { mutableStateOf(false) }
+
+    val importer = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) vm.importFrom(uri)
+    }
+    val notifPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) {
+            prefs.saveQuickNotification(true)
+            QuickSaveNotification.show(ctx)
+        }
+    }
+    val biometricAvailable = remember {
+        BiometricManager.from(ctx).canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_WEAK) == BiometricManager.BIOMETRIC_SUCCESS
+    }
+
+    fun toggleQuick(on: Boolean) {
+        if (on) {
+            if (Build.VERSION.SDK_INT >= 33 &&
+                ContextCompat.checkSelfPermission(ctx, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+            ) notifPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+            else { prefs.saveQuickNotification(true); QuickSaveNotification.show(ctx) }
+        } else { prefs.saveQuickNotification(false); QuickSaveNotification.hide(ctx) }
+    }
+    val acct = vm.auth.account
+    androidx.compose.runtime.CompositionLocalProvider(LocalSettingsStyle provides (prefs.custom("settings.style", "cards") to prefs.custom("settings.icons", "squares"))) {
+    LazyColumn(
+        Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = padding.calculateTopPadding() + 8.dp, bottom = padding.calculateBottomPadding() + 16.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        item { com.blacklabs.datashelf.ui.common.TabTitle("Settings", Modifier.fillMaxWidth().padding(start = 4.dp, top = 8.dp), MaterialTheme.typography.headlineLarge) }
+        item {
+            ProfileCard(
+                name = acct?.name ?: "Guest",
+                sub = acct?.email?.ifBlank { null } ?: "Not signed in. Tap to log in or sign up",
+                photo = acct?.photo.orEmpty(),
+                onClick = { vm.page = if (acct == null) Page.AUTH else Page.ACCOUNT }
+            )
+        }
+
+        item { SectionLabel("Account and data") }
+        item {
+            Card {
+                SettingRow(Icons.Rounded.Person, Color(0xFF7C4DFF), "Account", if (acct == null) "Log in with Google, Facebook and more" else acct.email.ifBlank { acct.name }) { vm.page = if (acct == null) Page.AUTH else Page.ACCOUNT }
+                SettingRow(Icons.Rounded.CloudSync, Color(0xFF3D5AFE), "Backup and restore", "On this phone, files and Google Drive") { vm.page = Page.BACKUP }
+                SettingRow(Icons.Rounded.SwapVert, Color(0xFF00ACC1), "Export and import", "JSON, CSV or HTML bookmarks") { exportAll = true }
+                SettingRow(Icons.Rounded.FileDownload, Color(0xFF26A69A), "Import a file", "JSON, CSV or HTML. Duplicates are skipped") { importer.launch(arrayOf("*/*")) }
+                SettingRow(Icons.Rounded.Bookmarks, Color(0xFFF76B15), "Import Chrome bookmarks", "Keeps every Chrome folder") { vm.page = Page.CHROME }
+            }
+        }
+
+        item { SectionLabel("Customizations") }
+        item {
+            Card {
+                SettingRow(Icons.Rounded.AutoAwesome, Color(0xFFE8631C), "Customizations",
+                    "Themes, bottom bar, app icon, home page, every tab, fonts, popups, this Settings page and more") { vm.page = Page.CUSTOMS }
+            }
+        }
+
+        item { SectionLabel("Opening links") }
+        item {
+            Card {
+                SettingRow(Icons.Rounded.OpenInBrowser, Color(0xFF1E88E5), "Default way to open", modeLabel(prefs.defaultOpen)) { openDialog = true }
+                SettingRow(Icons.Rounded.Rule, Color(0xFFFB8C00), "Domain rules", "Per-domain open mode, auto-tag and auto-folder") { rulesDialog = true }
+                SettingRow(Icons.Rounded.Layers, Color(0xFF8E24AA), "Batch open limit", "Open up to ${prefs.batchCap} links at once") { capDialog = true }
+            }
+        }
+
+        item { SectionLabel("Details and offline") }
+        item {
+            Card {
+                SettingRow(Icons.Rounded.AutoAwesome, Color(0xFFFFB300), "Fetch title, description and icon", "Runs in the background after saving",
+                    trailing = { Switch(checked = prefs.autoFetch, onCheckedChange = { prefs.saveAutoFetch(it) }) }) { prefs.saveAutoFetch(!prefs.autoFetch) }
+                SettingRow(Icons.Rounded.OfflinePin, Color(0xFF43A047), "Offline reader copy by default", "Read saved pages without internet",
+                    trailing = { Switch(checked = prefs.offlineDefault, onCheckedChange = { prefs.saveOfflineDefault(it) }) }) { prefs.saveOfflineDefault(!prefs.offlineDefault) }
+                SettingRow(Icons.Rounded.Sync, Color(0xFF039BE5), "Fetch missing details now", "For links saved offline or imported") { vm.fetchAllPending() }
+            }
+        }
+
+        item { SectionLabel("Quick save") }
+        item {
+            Card {
+                SettingRow(Icons.Rounded.ContentPaste, Color(0xFFEF5350), "Offer to save a copied link", "Banner when a link is on your clipboard",
+                    trailing = { Switch(checked = prefs.clipboardDetect, onCheckedChange = { prefs.saveClipboardDetect(it) }) }) { prefs.saveClipboardDetect(!prefs.clipboardDetect) }
+                SettingRow(Icons.Rounded.Notifications, Color(0xFFFF7043), "Quick-save notification", "A Save copied link button in your shade",
+                    trailing = { Switch(checked = prefs.quickNotification, onCheckedChange = { on -> toggleQuick(on) }) }) { toggleQuick(!prefs.quickNotification) }
+                SettingRow(Icons.Rounded.Share, Color(0xFF29B6F6), "Share sheet", "Share from any app, then pick a folder. Tap to test") { shareHelp = true }
+                SettingRow(Icons.Rounded.Shortcut, Color(0xFF66BB6A), "Shortcuts and tile", "Home screen shortcut and quick-settings tile") { shortcutHelp = true }
+            }
+        }
+
+        item { SectionLabel("Security") }
+        item {
+            Card {
+                SettingRow(Icons.Rounded.Lock, Color(0xFF455A64), "Lock the vault", "PIN when the app opens or returns after 30 s",
+                    trailing = { Switch(checked = prefs.lockEnabled, onCheckedChange = { vm.enableLock(it) }) }) { vm.enableLock(!prefs.lockEnabled) }
+                SettingRow(Icons.Rounded.Pin, Color(0xFF5C6BC0), if (prefs.pinHash.isEmpty()) "Set PIN" else "Change PIN", "4 to 8 digits") { pinDialog = true }
+                if (prefs.pinHash.isNotEmpty()) {
+                    SettingRow(Icons.Rounded.LockOpen, Color(0xFFD32F2F), "Remove PIN", "Also turns the lock off") { vm.removePin() }
+                }
+                SettingRow(Icons.Rounded.Fingerprint, Color(0xFF00897B), "Fingerprint or face", if (biometricAvailable) "Faster unlock, PIN stays as fallback" else "Not available on this device",
+                    trailing = { Switch(checked = prefs.biometric && biometricAvailable, onCheckedChange = { on ->
+                        if (biometricAvailable && prefs.pinHash.isNotEmpty()) prefs.saveBiometric(on) else vm.snack = com.blacklabs.datashelf.SnackEvent("Set a PIN first")
+                    }) }) {
+                    if (biometricAvailable && prefs.pinHash.isNotEmpty()) prefs.saveBiometric(!prefs.biometric) else vm.snack = com.blacklabs.datashelf.SnackEvent("Set a PIN first")
+                }
+            }
+        }
+
+        item { SectionLabel("About") }
+        item {
+            Card {
+                SettingRow(Icons.Rounded.Info, Color(0xFF0B7A75), "About LinkBin", "Every feature · by Black Labs Tech · version 0.1") { vm.page = Page.ABOUT }
+            }
+        }
+    }
+
+    if (headerDialog) {
+        AlertDialog(
+            onDismissRequest = { headerDialog = false },
+            title = { Text("Home header") },
+            text = {
+                Column {
+                    com.blacklabs.datashelf.ui.vault.HeaderStyles.forEach { (key, label) ->
+                        Row(Modifier.fillMaxWidth().clickable { prefs.saveHeaderStyle(key) }, verticalAlignment = Alignment.CenterVertically) {
+                            androidx.compose.material3.RadioButton(selected = prefs.headerStyle == key, onClick = { prefs.saveHeaderStyle(key) })
+                            Text(label)
+                        }
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { headerDialog = false }) { Text("Done") } }
+        )
+    }
+    if (shareHelp) {
+        AlertDialog(
+            onDismissRequest = { shareHelp = false },
+            title = { Text("Save from any app") },
+            text = { Text("1. In any app (browser, Facebook, YouTube…) tap Share.\n2. Choose LinkBin.\n3. Pick the folder, like in Google Drive, then tap Save.\n\nTap Try it to open the Share menu with a test link.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    shareHelp = false
+                    val send = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
+                        type = "text/plain"; putExtra(android.content.Intent.EXTRA_TEXT, "https://example.com")
+                    }
+                    ctx.startActivity(android.content.Intent.createChooser(send, "Share a test link").addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+                }) { Text("Try it") }
+            },
+            dismissButton = { TextButton(onClick = { shareHelp = false }) { Text("Close") } }
+        )
+    }
+    if (shortcutHelp) {
+        AlertDialog(
+            onDismissRequest = { shortcutHelp = false },
+            title = { Text("Shortcuts and tile") },
+            text = { Text("Home screen shortcut: adds a Save link button. Copy a link anywhere, tap it, choose the folder.\n\nQuick-settings tile: swipe down twice, tap the pencil (edit), then drag Save link into your tiles.\n\nYou can also long-press the LinkBin icon for Save link.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    shortcutHelp = false
+                    val ok = androidx.core.content.pm.ShortcutManagerCompat.isRequestPinShortcutSupported(ctx)
+                    if (ok) {
+                        val info = androidx.core.content.pm.ShortcutInfoCompat.Builder(ctx, "pin_save_link")
+                            .setShortLabel("Save link")
+                            .setIcon(androidx.core.graphics.drawable.IconCompat.createWithResource(ctx, com.blacklabs.datashelf.R.drawable.ic_shortcut_save))
+                            .setIntent(android.content.Intent(ctx, com.blacklabs.datashelf.QuickSaveActivity::class.java).setAction(android.content.Intent.ACTION_VIEW))
+                            .build()
+                        androidx.core.content.pm.ShortcutManagerCompat.requestPinShortcut(ctx, info, null)
+                    } else vm.snack = com.blacklabs.datashelf.SnackEvent("Your launcher does not support pinned shortcuts")
+                }) { Text("Add shortcut") }
+            },
+            dismissButton = { TextButton(onClick = { shortcutHelp = false }) { Text("Close") } }
+        )
+    }
+    if (themeDialog) {
+        ChoiceDialog("Theme", listOf("system" to "Follow system", "light" to "Light", "dark" to "Dark", "amoled" to "AMOLED black"), { themeDialog = false }) { prefs.saveThemeMode(it) }
+    }
+    if (openDialog) {
+        ChoiceDialog("Default way to open", listOf("external" to modeLabel("external"), "tab" to modeLabel("tab"), "reader" to modeLabel("reader")), { openDialog = false }) { prefs.saveDefaultOpen(it) }
+    }
+    if (exportAll) {
+        ChoiceDialog("Export everything as", listOf("json" to "JSON (full backup)", "csv" to "CSV", "html" to "HTML bookmarks"), { exportAll = false }) { export(it, null) }
+    }
+    if (capDialog) {
+        var v by remember { mutableStateOf(prefs.batchCap.toFloat()) }
+        AlertDialog(
+            onDismissRequest = { capDialog = false },
+            title = { Text("Batch open limit: ${v.toInt()}") },
+            text = { Slider(value = v, onValueChange = { v = it }, valueRange = 3f..50f) },
+            confirmButton = { TextButton(onClick = { prefs.saveBatchCap(v.toInt()); capDialog = false }) { Text("Save") } },
+            dismissButton = { TextButton(onClick = { capDialog = false }) { Text("Cancel") } }
+        )
+    }
+    if (pinDialog) {
+        SingleInputDialog("PIN", "4 to 8 digits", "", "Save", { pinDialog = false }) { vm.setPin(it) }
+    }
+    if (rulesDialog) RulesDialog(vm) { rulesDialog = false }
+    }
+}
+
+@Composable
+private fun SectionLabel(text: String) {
+    Text(text.uppercase(), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(start = 8.dp, top = 10.dp), letterSpacing = 1.sp)
+}
+
+/** How the Settings page draws its rows (Customizations → Settings page style). */
+object SettingsLook {
+    val styles = listOf(
+        "cards" to "Cards", "pills" to "Pills", "grouped" to "Grouped list", "tiles" to "Tiles (2 per row)",
+        "compact" to "Compact", "glass" to "Glass", "outline" to "Outline", "plain" to "Plain list"
+    )
+    val icons = listOf("squares" to "Colour squares", "circles" to "Colour circles", "soft" to "Soft tint", "plain" to "Plain icons")
+}
+
+val LocalSettingsStyle = androidx.compose.runtime.staticCompositionLocalOf { "cards" to "squares" }
+
+@Composable
+private fun Card(content: @Composable () -> Unit) {
+    when (LocalSettingsStyle.current.first) {
+        "grouped", "plain" -> Surface(
+            shape = RoundedCornerShape(24.dp),
+            color = if (LocalSettingsStyle.current.first == "plain") Color.Transparent else MaterialTheme.colorScheme.surfaceContainer,
+            modifier = Modifier.fillMaxWidth()
+        ) { Column(Modifier.fillMaxWidth().padding(vertical = 4.dp)) { content() } }
+        "tiles" -> androidx.compose.foundation.layout.FlowRow(
+            Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp), maxItemsInEachRow = 2
+        ) { content() }
+        else -> Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(if (LocalSettingsStyle.current.first == "compact") 4.dp else 8.dp)) { content() }
+    }
+}
+
+@Composable
+private fun SettingIcon(icon: ImageVector, color: Color, size: Int) {
+    when (LocalSettingsStyle.current.second) {
+        "circles" -> Box(Modifier.size(size.dp).clip(CircleShape).background(Brush.linearGradient(listOf(color, color.copy(alpha = 0.72f).compositeOver(Color.White)))), contentAlignment = Alignment.Center) {
+            Icon(icon, null, tint = Color.White, modifier = Modifier.size((size * 0.55f).dp))
+        }
+        "soft" -> Box(Modifier.size(size.dp).clip(RoundedCornerShape((size / 3).dp)).background(color.copy(alpha = 0.16f)), contentAlignment = Alignment.Center) {
+            Icon(icon, null, tint = color, modifier = Modifier.size((size * 0.55f).dp))
+        }
+        "plain" -> Box(Modifier.size(size.dp), contentAlignment = Alignment.Center) { Icon(icon, null, tint = color, modifier = Modifier.size((size * 0.6f).dp)) }
+        else -> Box(Modifier.size(size.dp).clip(RoundedCornerShape((size / 3.1f).dp)).background(Brush.linearGradient(listOf(color, color.copy(alpha = 0.72f).compositeOver(Color.White)))), contentAlignment = Alignment.Center) {
+            Icon(icon, null, tint = Color.White, modifier = Modifier.size((size * 0.55f).dp))
+        }
+    }
+}
+
+@Composable
+fun SettingRow(
+    icon: ImageVector,
+    color: Color,
+    title: String,
+    subtitle: String,
+    trailing: (@Composable () -> Unit)? = null,
+    onClick: () -> Unit
+) {
+    val style = LocalSettingsStyle.current.first
+    val cs = MaterialTheme.colorScheme
+    when (style) {
+        "tiles" -> Surface(
+            onClick = onClick, shape = RoundedCornerShape(22.dp), color = cs.surfaceContainer,
+            border = BorderStroke(1.dp, cs.outline.copy(alpha = 0.10f)), modifier = Modifier.fillMaxWidth(0.485f).heightIn(min = 128.dp)
+        ) {
+            Column(Modifier.padding(14.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    SettingIcon(icon, color, 42)
+                    Spacer(Modifier.weight(1f))
+                    trailing?.invoke()
+                }
+                Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 10.dp), maxLines = 2)
+                Text(subtitle, style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            }
+        }
+        "grouped", "plain" -> Column {
+            Row(
+                Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 14.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                SettingIcon(icon, color, 38)
+                Column(Modifier.weight(1f).padding(horizontal = 14.dp)) {
+                    Text(title, style = MaterialTheme.typography.titleMedium)
+                    Text(subtitle, style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                }
+                if (trailing != null) trailing() else Icon(Icons.Rounded.ChevronRight, null, tint = cs.onSurfaceVariant)
+            }
+            androidx.compose.material3.HorizontalDivider(Modifier.padding(start = 66.dp), color = cs.outline.copy(alpha = 0.12f))
+        }
+        else -> {
+            val shape = when (style) { "pills" -> RoundedCornerShape(50); "compact" -> RoundedCornerShape(16.dp); else -> MaterialTheme.shapes.extraLarge }
+            Surface(
+                onClick = onClick,
+                shape = shape,
+                color = when (style) {
+                    "glass" -> if (com.blacklabs.datashelf.ui.theme.LocalLook.current.dark) Color.White.copy(alpha = 0.08f) else Color.White.copy(alpha = 0.55f)
+                    "outline" -> Color.Transparent
+                    else -> cs.surfaceContainer
+                },
+                border = when (style) {
+                    "outline" -> BorderStroke(1.5.dp, color.copy(alpha = 0.6f))
+                    "glass" -> BorderStroke(1.dp, Color.White.copy(alpha = 0.7f))
+                    else -> BorderStroke(1.dp, cs.outline.copy(alpha = 0.10f))
+                },
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(
+                    Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = if (style == "compact") 6.dp else 11.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    SettingIcon(icon, color, if (style == "compact") 32 else 44)
+                    Column(Modifier.weight(1f).padding(horizontal = 14.dp)) {
+                        Text(title, style = if (style == "compact") MaterialTheme.typography.titleSmall else MaterialTheme.typography.titleMedium)
+                        if (style != "compact") Text(subtitle, style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
+                    }
+                    if (trailing != null) trailing() else Icon(Icons.Rounded.ChevronRight, null, tint = cs.onSurfaceVariant)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ProfileCard(name: String, sub: String, photo: String, onClick: () -> Unit) {
+    Surface(onClick = onClick, shape = MaterialTheme.shapes.extraLarge, color = MaterialTheme.colorScheme.primaryContainer, modifier = Modifier.fillMaxWidth()) {
+        Row(Modifier.padding(18.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(62.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary), contentAlignment = Alignment.Center) {
+                if (photo.isNotBlank()) AsyncImage(photo, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                else Text(name.take(1).uppercase(), color = MaterialTheme.colorScheme.onPrimary, style = MaterialTheme.typography.headlineSmall)
+            }
+            Column(Modifier.weight(1f).padding(horizontal = 16.dp)) {
+                Text(name, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(sub, style = MaterialTheme.typography.bodyMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            }
+            Icon(Icons.Rounded.ChevronRight, null)
+        }
+    }
+}
+
+@Composable
+private fun RulesDialog(vm: VaultViewModel, onDismiss: () -> Unit) {
+    val rules by vm.rules.collectAsStateWithLifecycle()
+    val folders by vm.folders.collectAsStateWithLifecycle()
+    var domain by remember { mutableStateOf("") }
+    var mode by remember { mutableStateOf("default") }
+    var tag by remember { mutableStateOf("") }
+    var folderId by remember { mutableStateOf<Long?>(null) }
+    var folderMenu by remember { mutableStateOf(false) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Domain rules") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (rules.isEmpty()) Text("No rules yet.")
+                rules.forEach { r ->
+                    Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(r.domain)
+                            val folderName = folders.firstOrNull { it.id == r.autoFolderId }?.name
+                            Text(
+                                listOfNotNull(
+                                    modeLabel(r.openMode),
+                                    r.autoTag.takeIf { it.isNotBlank() }?.let { "tag: $it" },
+                                    folderName?.let { "folder: $it" }
+                                ).joinToString("  ·  "),
+                                style = androidx.compose.material3.MaterialTheme.typography.bodySmall
+                            )
+                        }
+                        IconButton(onClick = { vm.deleteRule(r) }) { Icon(Icons.Rounded.Delete, "Delete rule") }
+                    }
+                }
+                Text("Add a rule", style = androidx.compose.material3.MaterialTheme.typography.labelLarge)
+                OutlinedTextField(value = domain, onValueChange = { domain = it }, label = { Text("Domain, e.g. youtube.com") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf("default" to "Default", "external" to "Browser", "tab" to "Tab", "reader" to "Reader").forEach { (k, l) ->
+                        FilterChip(selected = mode == k, onClick = { mode = k }, label = { Text(l) })
+                    }
+                }
+                OutlinedTextField(value = tag, onValueChange = { tag = it }, label = { Text("Auto-tag (optional)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                OutlinedButton(onClick = { folderMenu = true }, modifier = Modifier.fillMaxWidth()) {
+                    Text("Auto-folder: " + vm.folderPath(folderId))
+                }
+                if (folderMenu) com.blacklabs.datashelf.ui.common.FolderPickerDialog("Auto-folder", folders, onDismiss = { folderMenu = false }) { folderId = it }
+                TextButton(onClick = {
+                    vm.addRule(domain, mode, tag, folderId)
+                    domain = ""; tag = ""; mode = "default"; folderId = null
+                }) { Text("Add rule") }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("Done") } }
+    )
+}

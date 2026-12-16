@@ -1,0 +1,69 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="match_parent"
+    android:orientation="vertical" android:background="@drawable/widget_bg" android:padding="8dp">
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical" android:paddingBottom="4dp">
+        <ImageView android:id="@+id/w_logo" android:layout_width="30dp" android:layout_height="30dp" android:src="@drawable/ic_widget_logo" android:contentDescription="LinkBin" />
+        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="LinkBin tools" android:textSize="14sp" android:textStyle="bold" android:textColor="#FF12857A" android:layout_marginStart="6dp" />
+    </LinearLayout>
+    <LinearLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:orientation="horizontal">
+        <LinearLayout android:id="@+id/w_t1" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1"
+            android:orientation="vertical" android:gravity="center" android:background="?android:attr/selectableItemBackground">
+            <ImageView android:layout_width="40dp" android:layout_height="40dp" android:padding="9dp" android:src="@drawable/ic_ww_clean"
+                android:background="@drawable/bg_w_green" android:contentDescription="Cleaner" />
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Cleaner" android:textSize="11sp"
+                android:textColor="#FF2B3446" android:maxLines="1" android:layout_marginTop="3dp" />
+        </LinearLayout>
+        <LinearLayout android:id="@+id/w_t2" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1"
+            android:orientation="vertical" android:gravity="center" android:background="?android:attr/selectableItemBackground">
+            <ImageView android:layout_width="40dp" android:layout_height="40dp" android:padding="9dp" android:src="@drawable/ic_ww_sleep"
+                android:background="@drawable/bg_w_navy" android:contentDescription="Hibernate" />
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Hibernate" android:textSize="11sp"
+                android:textColor="#FF2B3446" android:maxLines="1" android:layout_marginTop="3dp" />
+        </LinearLayout>
+        <LinearLayout android:id="@+id/w_t3" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1"
+            android:orientation="vertical" android:gravity="center" android:background="?android:attr/selectableItemBackground">
+            <ImageView android:layout_width="40dp" android:layout_height="40dp" android:padding="9dp" android:src="@drawable/ic_ww_chat"
+                android:background="@drawable/bg_w_teal" android:contentDescription="Chat" />
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Chat" android:textSize="11sp"
+                android:textColor="#FF2B3446" android:maxLines="1" android:layout_marginTop="3dp" />
+        </LinearLayout>
+        <LinearLayout android:id="@+id/w_t4" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1"
+            android:orientation="vertical" android:gravity="center" android:background="?android:attr/selectableItemBackground">
+            <ImageView android:layout_width="40dp" android:layout_height="40dp" android:padding="9dp" android:src="@drawable/ic_ww_web"
+                android:background="@drawable/bg_w_blue" android:contentDescription="Browser" />
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Browser" android:textSize="11sp"
+                android:textColor="#FF2B3446" android:maxLines="1" android:layout_marginTop="3dp" />
+        </LinearLayout>
+    </LinearLayout>
+    <LinearLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:orientation="horizontal">
+        <LinearLayout android:id="@+id/w_t5" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1"
+            android:orientation="vertical" android:gravity="center" android:background="?android:attr/selectableItemBackground">
+            <ImageView android:layout_width="40dp" android:layout_height="40dp" android:padding="9dp" android:src="@drawable/ic_ww_apps"
+                android:background="@drawable/bg_w_purple" android:contentDescription="Services" />
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Services" android:textSize="11sp"
+                android:textColor="#FF2B3446" android:maxLines="1" android:layout_marginTop="3dp" />
+        </LinearLayout>
+        <LinearLayout android:id="@+id/w_t6" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1"
+            android:orientation="vertical" android:gravity="center" android:background="?android:attr/selectableItemBackground">
+            <ImageView android:layout_width="40dp" android:layout_height="40dp" android:padding="9dp" android:src="@drawable/ic_ww_folder"
+                android:background="@drawable/bg_w_orange" android:contentDescription="Files" />
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Files" android:textSize="11sp"
+                android:textColor="#FF2B3446" android:maxLines="1" android:layout_marginTop="3dp" />
+        </LinearLayout>
+        <LinearLayout android:id="@+id/w_t7" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1"
+            android:orientation="vertical" android:gravity="center" android:background="?android:attr/selectableItemBackground">
+            <ImageView android:layout_width="40dp" android:layout_height="40dp" android:padding="9dp" android:src="@drawable/ic_ww_cloud"
+                android:background="@drawable/bg_w_slate" android:contentDescription="Backup" />
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Backup" android:textSize="11sp"
+                android:textColor="#FF2B3446" android:maxLines="1" android:layout_marginTop="3dp" />
+        </LinearLayout>
+        <LinearLayout android:id="@+id/w_t8" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1"
+            android:orientation="vertical" android:gravity="center" android:background="?android:attr/selectableItemBackground">
+            <ImageView android:layout_width="40dp" android:layout_height="40dp" android:padding="9dp" android:src="@drawable/ic_ww_palette"
+                android:background="@drawable/bg_w_pink" android:contentDescription="Themes" />
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Themes" android:textSize="11sp"
+                android:textColor="#FF2B3446" android:maxLines="1" android:layout_marginTop="3dp" />
+        </LinearLayout>
+    </LinearLayout>
+</LinearLayout>
