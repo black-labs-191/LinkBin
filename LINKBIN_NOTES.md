@@ -31,7 +31,14 @@
   `LinkBin-vX.Y.Z.apk` (softprops/action-gh-release); its text comes from `docs/releases/vX.Y.Z.md`
   (write that file before releasing; CHANGELOG.md gets one line per version). The Claude session's
   git proxy refuses tag pushes and ref/release API writes, so the USER presses Run workflow (Actions →
-  Build LinkBin → Run workflow → version) to publish; Claude only pushes branches and merges PRs. README shows
+  Build LinkBin → Run workflow → version) to publish; Claude pushes branches and opens PRs, and the
+  USER merges them (auto mode blocks Claude merging into main). Input "0.2" becomes "0.2.0".
+- **Commit identity:** at the owner's request (16 Dec 2026), Claude makes every commit under the owner's
+  own GitHub identity (the same name and email as their uploads, account black-labs-191), so only they
+  appear as a contributor from now on. Three earlier commits by "Claude" stay in main's history.
+- **v0.1.0 released 16 Dec 2026 19:17 PKT**: github.com/black-labs-191/LinkBin/releases/tag/v0.1.0,
+  LinkBin-v0.1.0.apk 33.4 MB, signed SHA-1 BF:DB:CD:B1…. Permanent newest-APK link (from the next release
+  on): github.com/black-labs-191/LinkBin/releases/latest/download/LinkBin.apk README shows
   `docs/images/linkbin-promo.png`. First build of this layout passed on 16 Dec 2026 (debug, no secrets).
 - **Secrets (repo Settings → Secrets and variables → Actions)**, never in the repo:
   `GOOGLE_SERVICES_JSON` (file text), `KEYSTORE_BASE64`, `KEYSTORE_PASSWORD`, `KEY_ALIAS`, `KEY_PASSWORD`.
