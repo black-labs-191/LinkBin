@@ -1,0 +1,6 @@
+# Changelog
+
+All notable changes to LinkBin. Versions follow [semantic versioning](https://semver.org/); each version's full notes are in [`docs/releases/`](docs/releases/).
+
+## [0.1.0] - 2026-12-16
+First public release: links and bins, PDF/Word/Excel, photo and video editors, file explorer with ZIP/7z/RAR, passwords and 2FA with autofill, speed test and network tools, cleaner, APK tools, browser with tabs, chat, Google Drive backup, and deep customization (themes, bottom bars, app icons, home page, widgets). See [docs/releases/v0.1.0.md](docs/releases/v0.1.0.md).
