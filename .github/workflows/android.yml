@@ -3,9 +3,19 @@ name: Build LinkBin
 on:
   push:
     branches: [ main ]
-    tags: [ 'v*' ]
   pull_request:
-  workflow_dispatch:
+  release:
+    types: [ published ]   # publishing a release on GitHub builds it and attaches the APK
+  workflow_dispatch:       # Actions → Build LinkBin → Run workflow
+    inputs:
+      version:
+        description: 'Version to publish as a release, e.g. 0.1.0 (leave empty for a test build)'
+        required: false
+        default: ''
+
+concurrency:
+  group: build-${{ github.ref }}-${{ github.event_name }}
+  cancel-in-progress: false
 
 permissions:
   contents: write   # lets a version tag publish its GitHub Release
@@ -48,12 +58,16 @@ jobs:
 
       - name: Work out the version
         id: ver
+        env:
+          INPUT_VERSION: ${{ github.event.inputs.version }}
         run: |
-          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
-            echo "version=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
-          else
-            echo "version=" >> "$GITHUB_OUTPUT"
-          fi
+          V=""
+          if [ -n "$INPUT_VERSION" ]; then V="${INPUT_VERSION#v}"
+          elif [[ "$GITHUB_REF" == refs/tags/v* ]]; then V="${GITHUB_REF_NAME#v}"; fi
+          if [ -n "$V" ] && ! [[ "$V" =~ ^[0-9]+\.[0-9]+(\.[0-9]+)?$ ]]; then echo "Version must look like 0.1.0"; exit 1; fi
+          echo "version=$V" >> "$GITHUB_OUTPUT"
+          if [ -n "$V" ]; then echo "tag=v$V" >> "$GITHUB_OUTPUT"; else echo "tag=" >> "$GITHUB_OUTPUT"; fi
+          echo "Version: ${V:-test build}"
 
       - name: Build
         env:
@@ -80,7 +94,7 @@ jobs:
           [ -z "$APK" ] && APK=$(find app/build/outputs/apk -name "*.apk" | head -n 1)
           if [ -z "$APK" ]; then echo "No APK was produced"; exit 1; fi
           NAME="LinkBin.apk"
-          [[ "$GITHUB_REF" == refs/tags/v* ]] && NAME="LinkBin-${GITHUB_REF_NAME}.apk"
+          [ -n "${{ steps.ver.outputs.tag }}" ] && NAME="LinkBin-${{ steps.ver.outputs.tag }}.apk"
           cp "$APK" "out/$NAME"
           SIGNER=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -n 1)
           echo "Signing fingerprints (add SHA-1 and SHA-256 in Firebase → Project settings → Your apps):"
@@ -94,17 +108,24 @@ jobs:
           path: out/*.apk
           if-no-files-found: error
 
-      - name: Pick the release notes (version tags only)
-        if: startsWith(github.ref, 'refs/tags/v')
+      - name: Pick the release notes
+        if: steps.ver.outputs.tag != ''
         run: |
-          NOTES="docs/releases/${GITHUB_REF_NAME}.md"
+          NOTES="docs/releases/${{ steps.ver.outputs.tag }}.md"
           if [ -f "$NOTES" ]; then cp "$NOTES" release-notes.md; else echo "See [CHANGELOG.md](https://github.com/${GITHUB_REPOSITORY}/blob/main/CHANGELOG.md)." > release-notes.md; fi
 
-      - name: Publish the GitHub Release (version tags only)
-        if: startsWith(github.ref, 'refs/tags/v')
+      - name: Refuse to publish an unsigned release
+        if: steps.ver.outputs.tag != ''
+        run: |
+          if ls app/build/outputs/apk/release/*.apk >/dev/null 2>&1; then echo "Signed release APK found"; else echo "::error::No signed release APK: check the KEYSTORE_* and KEY_* secrets"; exit 1; fi
+
+      - name: Publish the GitHub Release
+        if: steps.ver.outputs.tag != ''
         uses: softprops/action-gh-release@v2
         with:
-          name: LinkBin ${{ github.ref_name }}
+          tag_name: ${{ steps.ver.outputs.tag }}
+          target_commitish: ${{ github.sha }}
+          name: LinkBin ${{ steps.ver.outputs.tag }}
           body_path: release-notes.md
           files: out/*.apk
           make_latest: true
