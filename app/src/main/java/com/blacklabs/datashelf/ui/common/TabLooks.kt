@@ -47,7 +47,7 @@ val LocalTabHead = staticCompositionLocalOf { TabHead() }
 
 object TabLooks {
     val tabs = listOf(
-        "home" to "Home", "vault" to "Links", "files" to "Files", "apps" to "Apps", "tools" to "Tools",
+        "home" to "Home", "vault" to "Links", "souls" to "LinkSouls", "files" to "Files", "apps" to "Apps", "tools" to "Tools",
         "office" to "Office", "media" to "Media", "bins" to "Bins", "tags" to "Tags", "settings" to "Settings"
     )
     val headers = listOf(

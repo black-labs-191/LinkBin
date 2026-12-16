@@ -1,6 +1,7 @@
 package com.blacklabs.datashelf.ui.nav
 
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Forum
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.Folder
@@ -23,6 +24,7 @@ internal fun filledTabIcon(key: String): ImageVector? = when (key) {
     "tools" -> Icons.Filled.Widgets
     "office" -> Icons.Filled.Description
     "media" -> Icons.Filled.PhotoLibrary
+    "souls" -> Icons.Filled.Forum
     "bins" -> Icons.Filled.FolderSpecial
     "tags" -> Icons.Filled.Tag
     "backup" -> Icons.Filled.CloudSync

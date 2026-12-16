@@ -1,6 +1,7 @@
 package com.blacklabs.datashelf.ui.nav
 
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.twotone.Forum
 import androidx.compose.material.icons.twotone.Home
 import androidx.compose.material.icons.twotone.Link
 import androidx.compose.material.icons.twotone.Folder
@@ -23,6 +24,7 @@ internal fun twotoneTabIcon(key: String): ImageVector? = when (key) {
     "tools" -> Icons.TwoTone.Widgets
     "office" -> Icons.TwoTone.Description
     "media" -> Icons.TwoTone.PhotoLibrary
+    "souls" -> Icons.TwoTone.Forum
     "bins" -> Icons.TwoTone.FolderSpecial
     "tags" -> Icons.TwoTone.Tag
     "backup" -> Icons.TwoTone.CloudSync

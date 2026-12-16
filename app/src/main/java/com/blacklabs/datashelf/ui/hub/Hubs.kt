@@ -150,7 +150,7 @@ fun ToolsScreen(vm: VaultViewModel, padding: PaddingValues, actions: HomeActions
             Tool("Ringtones", "Open a song in Media, then ⋮ → Set as ringtone or notification", Icons.Rounded.MusicNote, Color(0xFF7B2FF7), "tab:MEDIA") { vm.tab = Tab.MEDIA }
         ),
         "Chat & phone care" to listOf(
-            Tool("Chat", "Talk with other LinkBin users, send links, files and folders", Icons.Rounded.Forum, Color(0xFF0B7A75), "page:CHATS") { vm.page = Page.CHATS },
+            Tool("LinkSouls", "Chats, groups, channels and stories with your Soul ID", Icons.Rounded.Forum, Color(0xFF0B7A75), "page:CHATS") { vm.page = Page.CHATS },
             Tool("Cleaner & hibernator", "Stop background apps and clear their cache, one tap", Icons.Rounded.CleaningServices, Color(0xFF2E9E5B), "page:CLEANER") { vm.page = Page.CLEANER },
             Tool("Hibernate my list", "Stops the apps in your saved list right away", Icons.Rounded.Bedtime, Color(0xFF3D5AFE), "action:hibernate") { vm.openTarget("action:hibernate") },
             Tool("Speed test & network", "Internet speed, servers, Wi-Fi & mobile signal, ping", Icons.Rounded.Speed, Color(0xFF00A8A8), "page:NETWORK") { vm.page = Page.NETWORK },

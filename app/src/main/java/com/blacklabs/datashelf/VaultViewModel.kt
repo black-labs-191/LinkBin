@@ -29,7 +29,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-enum class Tab { HOME, VAULT, FILES, COLLECTIONS, TAGS, SETTINGS, APPS, TOOLS, OFFICE, MEDIA }
+enum class Tab { HOME, VAULT, FILES, COLLECTIONS, TAGS, SETTINGS, APPS, TOOLS, OFFICE, MEDIA, SOULS }
 enum class Page { AUTH, ACCOUNT, BACKUP, THEME, ABOUT, NAVBAR, LOOKS, CHROME, CUSTOMIZE, CUSTOMS, ICONS, TABS, HOMEPAGE, FONTS, POPUPS, SERVICES, CLEANER, CHATS, INBOX, FILEMANAGER, PASSWORDS, HOMEEDIT, NETWORK }
 /** Things being moved or copied: folders, links and library files (by id). */
 data class DragPayload(val folders: List<Long> = emptyList(), val links: List<Long> = emptyList(), val files: List<Long> = emptyList(), val label: String = "") {
@@ -70,12 +70,12 @@ sealed interface Overlay {
 
 fun tabKey(t: Tab): String = when (t) {
     Tab.HOME -> "home"; Tab.VAULT -> "vault"; Tab.FILES -> "files"; Tab.COLLECTIONS -> "bins"; Tab.TAGS -> "tags"
-    Tab.SETTINGS -> "settings"; Tab.APPS -> "apps"; Tab.TOOLS -> "tools"; Tab.OFFICE -> "office"; Tab.MEDIA -> "media"
+    Tab.SETTINGS -> "settings"; Tab.APPS -> "apps"; Tab.TOOLS -> "tools"; Tab.OFFICE -> "office"; Tab.MEDIA -> "media"; Tab.SOULS -> "souls"
 }
 
 fun tabFor(key: String): Tab = when (key) {
     "vault" -> Tab.VAULT; "files" -> Tab.FILES; "bins" -> Tab.COLLECTIONS; "tags" -> Tab.TAGS; "settings" -> Tab.SETTINGS
-    "apps" -> Tab.APPS; "tools" -> Tab.TOOLS; "office" -> Tab.OFFICE; "media" -> Tab.MEDIA
+    "apps" -> Tab.APPS; "tools" -> Tab.TOOLS; "office" -> Tab.OFFICE; "media" -> Tab.MEDIA; "souls" -> Tab.SOULS
     else -> Tab.HOME
 }
 

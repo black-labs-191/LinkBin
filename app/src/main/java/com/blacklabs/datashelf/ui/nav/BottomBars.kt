@@ -38,6 +38,7 @@ import androidx.compose.material.icons.rounded.Android
 import androidx.compose.material.icons.rounded.CloudSync
 import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.Folder
+import androidx.compose.material.icons.rounded.Forum
 import androidx.compose.material.icons.rounded.FolderSpecial
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Link
@@ -50,6 +51,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -92,6 +94,7 @@ data class BarTab(val key: String, val label: String, val icon: ImageVector)
 val AllBarTabs = listOf(
     BarTab("home", "Home", Icons.Rounded.Home),
     BarTab("vault", "Links", Icons.Rounded.Link),
+    BarTab("souls", "LinkSouls", Icons.Rounded.Forum),
     BarTab("files", "Files", Icons.Rounded.Folder),
     BarTab("apps", "Apps", Icons.Rounded.Android),
     BarTab("tools", "Tools", Icons.Rounded.Widgets),
@@ -464,9 +467,22 @@ private fun tabColor(key: String, look: ThemeSpec): Color = when (key) {
     "office" -> look.cat(Cat.SHEETS)
     "media" -> look.cat(Cat.MEDIA)
     "bins" -> Color(0xFFF2A60D)
+    "souls" -> Color(0xFFE8A317)
     "tags" -> Color(0xFF8259DC)
     "backup" -> look.cat(Cat.BACKUP)
     else -> Color(0xFF64748B)
+}
+
+/** LinkSouls shows its own logo in the bar (can be switched to a plain icon in LinkSouls settings). */
+object SoulsBarIcon { var logo: Boolean by androidx.compose.runtime.mutableStateOf(true) }
+
+@Composable
+fun TabGlyph(key: String, icon: ImageVector, desc: String?, tint: Color, modifier: Modifier) {
+    if (key == "souls" && SoulsBarIcon.logo) androidx.compose.foundation.Image(
+        androidx.compose.ui.res.painterResource(com.blacklabs.datashelf.R.drawable.linksouls_icon), desc,
+        modifier.clip(CircleShape).border(1.dp, tint.copy(alpha = 0.5f), CircleShape),
+        contentScale = androidx.compose.ui.layout.ContentScale.Crop
+    ) else Icon(icon, desc, tint = tint, modifier = modifier)
 }
 
 fun tabIcon(key: String, set: String, fallback: ImageVector): ImageVector = when (set) {
@@ -728,7 +744,7 @@ private fun TabItem(tab: BarTab, selected: Boolean, cfg: BarConfig, paint: BarPa
                 Modifier.clip(RoundedCornerShape(16.dp)).background(selColor).padding(horizontal = 10.dp, vertical = 7.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Icon(icon, tab.label, tint = Color.White, modifier = Modifier.size(iconDp(cfg) - 3.dp))
+                TabGlyph(tab.key, icon, tab.label, Color.White, Modifier.size(iconDp(cfg) - 3.dp))
                 Text(tab.label, color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, modifier = Modifier.padding(start = 5.dp))
             }
         } else if (cfg.pill == "bubble") {
@@ -738,7 +754,7 @@ private fun TabItem(tab: BarTab, selected: Boolean, cfg: BarConfig, paint: BarPa
                     .padding(horizontal = if (selected) 12.dp else 6.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Icon(icon, tab.label, tint = if (selected) Color.White else iconTint, modifier = Modifier.size(22.dp))
+                TabGlyph(tab.key, icon, tab.label, if (selected) Color.White else iconTint, Modifier.size(22.dp))
                 AnimatedVisibility(selected, enter = fadeIn() + expandHorizontally(), exit = fadeOut() + shrinkHorizontally()) {
                     Text(tab.label, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, modifier = Modifier.padding(start = 6.dp))
                 }
@@ -754,7 +770,7 @@ private fun TabItem(tab: BarTab, selected: Boolean, cfg: BarConfig, paint: BarPa
                 Box(Modifier.fillMaxSize().padding(horizontal = 3.dp, vertical = 6.dp).border(1.5.dp, selColor, RoundedCornerShape(16.dp)))
             }
             Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.offset(y = lift)) {
-                IconSlot(icon, tab.label, selected, cfg, paint, selColor, own, iconTint, scale)
+                IconSlot(tab.key, icon, tab.label, selected, cfg, paint, selColor, own, iconTint, scale)
                 if (showLabel) {
                     Text(tab.label, color = labelTint, fontSize = 10.5.sp, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal, maxLines = 1, modifier = Modifier.padding(top = 1.dp))
                 }
@@ -777,7 +793,7 @@ private fun TabItem(tab: BarTab, selected: Boolean, cfg: BarConfig, paint: BarPa
 
 @Composable
 private fun IconSlot(
-    icon: ImageVector, desc: String, selected: Boolean, cfg: BarConfig, paint: BarPaint,
+    key: String, icon: ImageVector, desc: String, selected: Boolean, cfg: BarConfig, paint: BarPaint,
     selColor: Color, own: Color?, tint: Color, scale: Float
 ) {
     val look = LocalLook.current
@@ -824,7 +840,7 @@ private fun IconSlot(
             ),
         contentAlignment = Alignment.Center
     ) {
-        Icon(icon, desc, tint = tint, modifier = Modifier.size(if (framed) iconDp(cfg) - 2.dp else iconDp(cfg)).graphicsLayer { scaleX = scale; scaleY = scale })
+        TabGlyph(key, icon, desc, tint, Modifier.size(if (framed) iconDp(cfg) - 2.dp else iconDp(cfg)).graphicsLayer { scaleX = scale; scaleY = scale })
         if (selected && cfg.pill == "cornerdot") Box(Modifier.align(Alignment.TopEnd).padding(2.dp).size(7.dp).clip(CircleShape).background(selColor))
     }
 }

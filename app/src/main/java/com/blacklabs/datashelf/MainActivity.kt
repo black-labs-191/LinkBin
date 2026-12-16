@@ -256,6 +256,7 @@ private fun Root(vm: VaultViewModel, activity: ComponentActivity) {
                 }
                 if (!showSplash) CrashReport()
                 if (!showSplash) RestoreDone(vm)
+                if (prefs.onboarded && !vm.locked) com.blacklabs.datashelf.ui.souls.SoulsBackground(vm)
             }
         }
     }
@@ -470,6 +471,7 @@ private fun Shell(vm: VaultViewModel) {
                     Tab.TOOLS -> ToolsScreen(vm, contentPadding, actions)
                     Tab.OFFICE -> OfficeScreen(vm, contentPadding, actions)
                     Tab.MEDIA -> MediaScreen(vm, contentPadding, actions)
+                    Tab.SOULS -> com.blacklabs.datashelf.ui.souls.SoulsTab(vm, contentPadding)
                 }
                 }
             }
@@ -542,7 +544,7 @@ private fun Shell(vm: VaultViewModel) {
                 Page.POPUPS -> com.blacklabs.datashelf.ui.settings.PopupsScreen(vm)
                 Page.SERVICES -> com.blacklabs.datashelf.ui.web.ServicesScreen(vm)
                 Page.CLEANER -> com.blacklabs.datashelf.ui.hub.CleanerScreen(vm)
-                Page.CHATS -> com.blacklabs.datashelf.ui.chat.ChatsScreen(vm)
+                Page.CHATS -> com.blacklabs.datashelf.ui.souls.SoulsPage(vm)
                 Page.INBOX -> com.blacklabs.datashelf.ui.home.InboxScreen(vm)
                 Page.FILEMANAGER -> com.blacklabs.datashelf.ui.explorer.ExplorerScreen(vm)
                 Page.PASSWORDS -> com.blacklabs.datashelf.ui.vaultpass.PasswordsScreen(vm)

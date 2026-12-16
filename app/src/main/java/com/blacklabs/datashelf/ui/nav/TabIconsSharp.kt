@@ -1,6 +1,7 @@
 package com.blacklabs.datashelf.ui.nav
 
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.sharp.Forum
 import androidx.compose.material.icons.sharp.Home
 import androidx.compose.material.icons.sharp.Link
 import androidx.compose.material.icons.sharp.Folder
@@ -23,6 +24,7 @@ internal fun sharpTabIcon(key: String): ImageVector? = when (key) {
     "tools" -> Icons.Sharp.Widgets
     "office" -> Icons.Sharp.Description
     "media" -> Icons.Sharp.PhotoLibrary
+    "souls" -> Icons.Sharp.Forum
     "bins" -> Icons.Sharp.FolderSpecial
     "tags" -> Icons.Sharp.Tag
     "backup" -> Icons.Sharp.CloudSync

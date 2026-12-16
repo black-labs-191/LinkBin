@@ -1,6 +1,7 @@
 package com.blacklabs.datashelf.ui.nav
 
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Forum
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Link
 import androidx.compose.material.icons.outlined.Folder
@@ -23,6 +24,7 @@ internal fun outlinedTabIcon(key: String): ImageVector? = when (key) {
     "tools" -> Icons.Outlined.Widgets
     "office" -> Icons.Outlined.Description
     "media" -> Icons.Outlined.PhotoLibrary
+    "souls" -> Icons.Outlined.Forum
     "bins" -> Icons.Outlined.FolderSpecial
     "tags" -> Icons.Outlined.Tag
     "backup" -> Icons.Outlined.CloudSync

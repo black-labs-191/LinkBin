@@ -1,6 +1,7 @@
 package com.blacklabs.datashelf.ui.nav
 
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Forum
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.Folder
@@ -23,6 +24,7 @@ internal fun roundedTabIcon(key: String): ImageVector? = when (key) {
     "tools" -> Icons.Rounded.Widgets
     "office" -> Icons.Rounded.Description
     "media" -> Icons.Rounded.PhotoLibrary
+    "souls" -> Icons.Rounded.Forum
     "bins" -> Icons.Rounded.FolderSpecial
     "tags" -> Icons.Rounded.Tag
     "backup" -> Icons.Rounded.CloudSync

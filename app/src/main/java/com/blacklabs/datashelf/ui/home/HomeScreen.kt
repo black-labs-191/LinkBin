@@ -261,7 +261,7 @@ fun HomeScreen(vm: VaultViewModel, padding: PaddingValues, actions: HomeActions)
                     }
                     "apps" -> CategoryTile(Cat.APPS, "APKs & Apps", "$apkCount saved · Extract, backup & batch install", null, m, ts, onClick = { vm.tab = Tab.APPS }, height = tileH)
                     "backup" -> CategoryTile(Cat.BACKUP, "Backup & Restore", "$backups backups · Phone & Google Drive", null, m, ts, onClick = { vm.page = Page.BACKUP }, height = tileH)
-                    "chat" -> CategoryTile(Cat.LINKS, "Chat", "Talk with LinkBin users", null, m, ts, onClick = { vm.page = Page.CHATS }, icon = Icons.Rounded.Forum, height = tileH)
+                    "chat" -> CategoryTile(Cat.LINKS, "LinkSouls", "Chats, groups and channels", null, m, ts, onClick = { vm.page = Page.CHATS }, icon = Icons.Rounded.Forum, height = tileH)
                     "services" -> CategoryTile(Cat.APPS, "Apps & services", "Canva, Gemini, YouTube…", null, m, ts, onClick = { vm.page = Page.SERVICES }, icon = Icons.Rounded.Apps, height = tileH)
                     "cleaner" -> CategoryTile(Cat.SHEETS, "Cleaner", "Hibernate apps, clear cache", null, m, ts, onClick = { vm.page = Page.CLEANER }, icon = Icons.Rounded.CleaningServices, height = tileH)
                     "explorer" -> CategoryTile(Cat.MEDIA, "File explorer", "Every file on your phone", null, m, ts, onClick = { vm.page = Page.FILEMANAGER }, icon = Icons.Rounded.SdStorage, height = tileH)

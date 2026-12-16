@@ -160,7 +160,7 @@ fun AccountScreen(vm: VaultViewModel) {
             Item(Icons.Rounded.Apps, "App icon", "Shape and colour on your home screen") { vm.page = Page.ICONS }
         }
         Group("Chat & phone care") {
-            Item(Icons.Rounded.Email, "Chat", "Talk with LinkBin users · send links, files and folders", onLong = { pin("page:CHATS", "Chat") }) { vm.page = Page.CHATS }
+            Item(Icons.Rounded.Email, "LinkSouls", "Chats, groups, channels · your Soul ID", onLong = { pin("page:CHATS", "LinkSouls") }) { vm.page = Page.CHATS }
             Item(Icons.Rounded.Storage, "Cleaner & hibernator", "Stop background apps and clear cache", onLong = { pin("page:CLEANER", "Cleaner") }) { vm.page = Page.CLEANER }
             Item(Icons.Rounded.Speed, "Speed test & network", "Internet speed, signal, Wi-Fi, ping", onLong = { pin("page:NETWORK", "Speed test") }) { vm.page = Page.NETWORK }
             Item(Icons.Rounded.SdStorage, "File explorer", "Every file on your phone", onLong = { pin("page:FILEMANAGER", "Files") }) { vm.page = Page.FILEMANAGER }

@@ -31,7 +31,11 @@ class ChatWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, 
         if (sp.getString("c.chat.notify", "1") != "1") return Result.success()
         val last = sp.getLong("chat_notified_at", 0L)
         return try {
-            val fresh = ChatRepo.chatsOnce().filter { it.unread(me) && it.lastAt > last }
+            val muted = (sp.getString("c.souls.muted", "") ?: "").split(',').toSet()
+            val blocked = (sp.getString("c.chat.blocked", "") ?: "").split(',').toSet()
+            val fresh = ChatRepo.chatsOnce().filter { c ->
+                c.unread(me) && c.lastAt > last && c.id !in muted && (c.group || c.members.none { it != me && it in blocked })
+            }
             if (fresh.isNotEmpty()) {
                 notify(applicationContext, fresh.map { it.titleFor(me) to it.lastText }, fresh.first().id)
                 fresh.forEach { com.blacklabs.datashelf.notify.Inbox.add(applicationContext, "chat", it.titleFor(me), it.lastText, "chat:" + it.id) }
@@ -57,7 +61,7 @@ class ChatWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, 
             if (!nm.areNotificationsEnabled()) return
             if (Build.VERSION.SDK_INT >= 26) {
                 (ctx.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager)
-                    .createNotificationChannel(NotificationChannel(CHANNEL, "Chat messages", NotificationManager.IMPORTANCE_HIGH))
+                    .createNotificationChannel(NotificationChannel(CHANNEL, "LinkSouls messages", NotificationManager.IMPORTANCE_HIGH))
             }
             val open = PendingIntent.getActivity(
                 ctx, 77, Intent(ctx, MainActivity::class.java).setAction(HomeShortcuts.ACTION).putExtra(HomeShortcuts.EXTRA, "chat:$chatId")
@@ -69,8 +73,8 @@ class ChatWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, 
             val n = NotificationCompat.Builder(ctx, CHANNEL)
                 .setSmallIcon(R.drawable.ic_stat_basket)
                 .setColor(0xFF12857A.toInt())
-                .setLargeIcon(try { android.graphics.BitmapFactory.decodeResource(ctx.resources, R.drawable.ic_widget_logo) } catch (e: Throwable) { null })
-                .setContentTitle(if (lines.size == 1) lines[0].first else "${lines.size} chats have new messages")
+                .setLargeIcon(try { android.graphics.BitmapFactory.decodeResource(ctx.resources, R.drawable.linksouls_logo) } catch (e: Throwable) { null })
+                .setContentTitle(if (lines.size == 1) lines[0].first else "LinkSouls · ${lines.size} chats")
                 .setContentText(lines[0].second)
                 .setStyle(style)
                 .setAutoCancel(true)

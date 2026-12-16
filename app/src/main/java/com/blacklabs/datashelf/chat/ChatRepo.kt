@@ -83,7 +83,7 @@ object ChatRepo {
     }
 
     /** Tests the connection: null = all good, otherwise what to fix. */
-    private const val NEED_RULES = "Firestore is created, but the chat rules are missing or old. Tap Copy rules, then in Firebase console open Firestore Database → Rules, paste them over everything and tap Publish. Then tap Check again."
+    private const val NEED_RULES = "Firestore is created, but the LinkSouls rules are missing or old. Tap Copy rules, then in Firebase console open Firestore Database → Rules, paste them over everything and tap Publish. Then tap Check again."
 
     /** The Firebase project this build talks to (from google-services.json). */
     fun projectId(): String? = try { com.google.firebase.FirebaseApp.getInstance().options.projectId } catch (e: Throwable) { null }
@@ -103,6 +103,8 @@ object ChatRepo {
         val err: String = try {
             kotlinx.coroutines.withTimeout(12_000) {
                 d.collection("users").document(id).get(com.google.firebase.firestore.Source.SERVER).await()
+                // LinkSouls needs the newer rules (usernames, invites, stories)
+                d.collection("invites").document("_check").get(com.google.firebase.firestore.Source.SERVER).await()
             }
             return null
         } catch (e: kotlinx.coroutines.TimeoutCancellationException) { "timeout" } catch (e: Exception) { e.message ?: "error" }
@@ -334,28 +336,6 @@ object ChatRepo {
         try { db()?.collection("chats")?.document(chatId)?.update("members", FieldValue.arrayRemove(me))?.await() } catch (_: Exception) { }
     }
 
-    /** Security rules to paste in Firebase console → Firestore Database → Rules. */
-    val RULES = """rules_version = '2';
-service cloud.firestore {
-  match /databases/{database}/documents {
-    match /users/{uid} {
-      allow read: if request.auth != null;
-      allow write: if request.auth != null && request.auth.uid == uid;
-    }
-    match /chats/{chatId} {
-      function isMember() { return request.auth != null && request.auth.uid in get(/databases/$(database)/documents/chats/$(chatId)).data.members; }
-      allow read, update: if request.auth != null && request.auth.uid in resource.data.members;
-      allow create: if request.auth != null && request.auth.uid in request.resource.data.members;
-      match /messages/{m} {
-        allow read: if isMember();
-        allow create: if isMember() && request.resource.data.from == request.auth.uid;
-        allow update, delete: if isMember() && resource.data.from == request.auth.uid;
-        match /parts/{p} {
-          allow read: if isMember();
-          allow create, delete: if isMember() && get(/databases/$(database)/documents/chats/$(chatId)/messages/$(m)).data.from == request.auth.uid;
-        }
-      }
-    }
-  }
-}"""
+    /** The database rules (LinkSouls keeps the up-to-date copy). */
+    val RULES: String get() = com.blacklabs.datashelf.souls.SoulsRepo.RULES
 }
