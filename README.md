@@ -8,7 +8,7 @@ Save web links in bins, open PDFs, edit Word and Excel, edit photos and videos, 
 
 ## Download
 
-Get the newest APK from the [Releases page](../../releases/latest). Open it on your phone, allow "Install unknown apps" if asked, and tap Install.
+Get the newest APK from the [Releases page](../../releases/latest), or download it directly: **[LinkBin.apk](https://github.com/black-labs-191/LinkBin/releases/latest/download/LinkBin.apk)** (always the latest version). Open it on your phone, allow "Install unknown apps" if asked, and tap Install.
 
 ## What's new
 
