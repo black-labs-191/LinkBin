@@ -157,6 +157,7 @@ fun SoulsSettings(vm: VaultViewModel,back:(()->Unit)?=null) {
                     InkPicker(local)
                 }
                 "Icons" -> {
+                    SoulsCard { IconEditor(local) }
                     Title("LinkBin bar & LinkSouls icon")
                     SoulsCard { BarGallery(vm) }
                 }

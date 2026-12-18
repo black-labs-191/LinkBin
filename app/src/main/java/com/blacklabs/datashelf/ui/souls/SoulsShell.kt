@@ -50,6 +50,42 @@ internal fun barSurface(local: SoulsLocal, part:String): Color {
     }
 }
 
+private val customColors = mapOf(
+    "Ocean" to Color(0xFF215CC5), "Jade" to Color(0xFF007467), "Grape" to Color(0xFF7433B5),
+    "Rose" to Color(0xFFC62861), "Flame" to Color(0xFFBD4308), "Slate" to Color(0xFF344765)
+)
+private val customIcons = mapOf(
+    "Heart" to Icons.Rounded.Favorite, "Star" to Icons.Rounded.Star, "Spark" to Icons.Rounded.AutoAwesome,
+    "Group" to Icons.Rounded.Groups, "Chat" to Icons.Rounded.Forum, "Bell" to Icons.Rounded.Notifications,
+    "Brush" to Icons.Rounded.Palette, "Sliders" to Icons.Rounded.Tune, "Profile" to Icons.Rounded.AccountCircle,
+    "Photo" to Icons.Rounded.PhotoLibrary, "News" to Icons.Rounded.Campaign, "Book" to Icons.Rounded.Contacts
+)
+
+@Composable
+fun IconEditor(local:SoulsLocal) {
+    var selected by remember {mutableStateOf("Chats")}
+    val p=local.prefs
+    val glyph="souls.ui.glyph.$selected"
+    val hue="souls.ui.hue.$selected"
+    Text("LinkSouls tab icons",Modifier.padding(14.dp),fontWeight=FontWeight.Bold)
+    Dock(local,selected) { selected=it }
+    Text("Tap a preview tab to edit it. Editing $selected",Modifier.padding(horizontal=14.dp),fontSize=13.sp)
+    LazyRow(contentPadding=PaddingValues(horizontal=14.dp),horizontalArrangement=Arrangement.spacedBy(6.dp)) {
+        items(listOf("Auto")+customIcons.keys) { name ->
+            FilterChip(p.custom(glyph,"Auto")==name,{p.saveCustom(glyph,name)},label={Text(name)},leadingIcon={
+                customIcons[name]?.let { Icon(it,null,Modifier.size(18.dp)) }
+            })
+        }
+    }
+    LazyRow(contentPadding=PaddingValues(horizontal=14.dp),horizontalArrangement=Arrangement.spacedBy(6.dp)) {
+        items(listOf("Auto")+customColors.keys) { name ->
+            FilterChip(p.custom(hue,"Auto")==name,{p.saveCustom(hue,name)},label={Text(name)},leadingIcon={
+                customColors[name]?.let { Box(Modifier.size(15.dp).clip(CircleShape).background(it)) }
+            })
+        }
+    }
+}
+
 @Composable
 private fun Dock(local:SoulsLocal, selected:String, pick:(String)->Unit) {
     val look=LocalLook.current
@@ -81,7 +117,8 @@ private fun Dock(local:SoulsLocal, selected:String, pick:(String)->Unit) {
         Row(Modifier.fillMaxWidth().padding(horizontal=if(mode=="Capsule") 10.dp else 4.dp,vertical=5.dp)) {
             local.ordered().forEach { dest ->
                 val active=selected==dest.name
-                val color=when(symbols) {
+                val overrideIcon=customIcons[local.prefs.custom("souls.ui.glyph.${dest.name}","Auto")]
+                val color=customColors[local.prefs.custom("souls.ui.hue.${dest.name}","Auto")] ?: when(symbols) {
                     "Theme" -> look.accent
                     "Mono" -> onBack
                     else -> dest.color
@@ -94,7 +131,8 @@ private fun Dock(local:SoulsLocal, selected:String, pick:(String)->Unit) {
                     Box(contentAlignment=Alignment.Center) {
                         Box(Modifier.size(if(active) 46.dp else 33.dp,32.dp).clip(if(symbols=="Tiles") RoundedCornerShape(11.dp) else CircleShape)
                             .background(if(solid) color else Color.Transparent),contentAlignment=Alignment.Center) {
-                            if(dest.name=="Chats") SoulMark(Modifier.size(23.dp),tint=tint,label="Chats")
+                            if(overrideIcon!=null) Icon(overrideIcon,dest.name,Modifier.size(22.dp),tint=tint)
+                            else if(dest.name=="Chats") SoulMark(Modifier.size(23.dp),tint=tint,label="Chats")
                             else Icon(if(alternate) dest.alt else dest.icon,dest.name,Modifier.size(22.dp),tint=tint)
                         }
                         if(dest.name=="Chats" && unread>0 && local.enabled("badge")) Box(Modifier.align(Alignment.TopEnd).offset(4.dp,(-2).dp)

@@ -552,7 +552,7 @@ fun NewMessage(vm: VaultViewModel, back:(()->Unit)?=null) {
     var busy by remember { mutableStateOf(false) }
     var join by remember { mutableStateOf(false) }
     var found by remember { mutableStateOf<Soul?>(null) }
-    val people = remember(SoulsState.chats) {
+    val people = remember(SoulsState.chats,uid,local.contacts()) {
         (SoulsState.chats.orEmpty().filter { it.isDirect }.map { it.other(uid) } + local.contacts()).distinct().filter { it != uid }
     }
     val scan = rememberLauncherForActivityResult(ScanContract()) { r ->
@@ -576,10 +576,16 @@ fun NewMessage(vm: VaultViewModel, back:(()->Unit)?=null) {
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 40.dp)) {
             if (query.isNotBlank()) item {
                 Row(Modifier.fillMaxWidth().clickable(enabled = !busy) {
+                    val requested = query
                     busy = true
                     vm.launchSafe {
-                        found = SoulsRepo.find(query); busy = false
-                        if (found == null) vm.say("No one found — check the Soul ID")
+                        try {
+                            val result = SoulsRepo.find(requested)
+                            if(query==requested) {
+                                found = result
+                                if (result == null) vm.say("No one found — check the Soul ID")
+                            }
+                        } finally { busy=false }
                     }
                 }.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Rounded.Search, null, tint = MaterialTheme.colorScheme.primary)
