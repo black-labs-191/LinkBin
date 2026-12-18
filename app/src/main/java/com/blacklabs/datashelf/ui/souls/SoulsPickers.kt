@@ -146,7 +146,7 @@ val AttachItems = listOf(
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun AttachSheet(onPick: (String) -> Unit, onClose: () -> Unit) {
+fun AttachSheet(onClose: () -> Unit, onPick: (String) -> Unit) {
     Dialog(onDismissRequest = onClose) {
         Surface(shape = RoundedCornerShape(28.dp), color = MaterialTheme.colorScheme.surface) {
             Column(Modifier.padding(18.dp)) {
