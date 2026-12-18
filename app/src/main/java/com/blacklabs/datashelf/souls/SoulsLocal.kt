@@ -20,7 +20,7 @@ class SoulsLocal(val prefs: Prefs) {
         save(k, if (on) l + id else l - id); return on
     }
 
-    fun folders(uid:String) = list("souls.lists.$uid")
+    fun folders(uid:String) = prefs.custom("souls.lists.$uid","Work,Family").split(',').filter { it.isNotBlank() }
     fun folderChats(uid:String, name:String) = list("souls.members.$uid.$name")
     fun toggleFolder(uid:String,name:String,id:String) = toggle("souls.members.$uid.$name",id)
     fun createFolder(uid:String,name:String) = save("souls.lists.$uid", folders(uid)+name)
@@ -35,7 +35,7 @@ class SoulsLocal(val prefs: Prefs) {
     var replies: String
         get() = prefs.custom("souls.replies","On my way!\nI'll call you later.\nThanks!\nCan you send the details?")
         set(v) = prefs.saveCustom("souls.replies",v)
-    fun enabled(k:String) = prefs.custom("souls.show.$k","1") == "1"
+    fun enabled(k:String) = prefs.custom("souls.show.$k",if(k in setOf("actions","stories","avatar")) "0" else "1") == "1"
     fun show(k:String, on:Boolean) = prefs.saveCustom("souls.show.$k",if(on) "1" else "0")
 
     fun pinned() = list("souls.pinned")
@@ -76,7 +76,7 @@ class SoulsLocal(val prefs: Prefs) {
 
     /** "app" = follow LinkBin's theme, or any LinkBin theme id. */
     var theme: String
-        get() = prefs.custom("souls.theme", "app")
+        get() = prefs.custom("souls.theme", "iris")
         set(v) = prefs.saveCustom("souls.theme", v)
     fun wallpaper(chatId: String) = prefs.custom("souls.wall.$chatId", prefs.custom("souls.wall", "doodle"))
     fun setWallpaper(chatId: String?, v: String) = if (chatId == null) prefs.saveCustom("souls.wall", v) else prefs.saveCustom("souls.wall.$chatId", v)
@@ -111,7 +111,7 @@ class SoulsLocal(val prefs: Prefs) {
         get() = prefs.custom("souls.swipe", "1") == "1"
         set(v) = prefs.saveCustom("souls.swipe", if (v) "1" else "0")
     var listStyle: String
-        get() = prefs.custom("souls.list", "comfy")
+        get() = prefs.custom("souls.list", "cards")
         set(v) = prefs.saveCustom("souls.list", v)
     var quick: List<String>
         get() = prefs.custom("souls.quick", "❤️,👍,😂,😮,😢,🙏,🔥").split(',').filter { it.isNotBlank() }

@@ -24,7 +24,7 @@ import com.blacklabs.datashelf.R
 import com.blacklabs.datashelf.ui.theme.LocalLook
 
 object SoulsBarIcon {
-    var style by mutableStateOf("heart")
+    var style by mutableStateOf("logo")
     val options = listOf("heart" to "Heart", "duo" to "Duo", "orbit" to "Orbit", "bolt" to "Spark",
         "send" to "Plane", "icon" to "Chat", "logo" to "Original")
 }

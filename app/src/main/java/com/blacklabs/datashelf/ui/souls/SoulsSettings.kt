@@ -92,7 +92,7 @@ fun SoulsSettings(vm: VaultViewModel,back:(()->Unit)?=null) {
     var bump by remember { mutableIntStateOf(0) }
     fun changed() { bump++ }
     val me = SoulsState.me
-    var family by remember { mutableStateOf(local.theme.takeIf { it != "app" }?.substringBefore('_') ?: "") }
+    var family by remember(local.theme) { mutableStateOf(local.theme.takeIf { it != "app" && it != "iris" }?.substringBefore('_') ?: "") }
     var wallAsk by remember { mutableStateOf(false) }
     val cache by produceState(0L, bump) { value = withContext(Dispatchers.IO) { listOf("souls", "souls-out", "souls-voice").sumOf { dirSize(File(ctx.cacheDir, it)) } } }
     val wallPhoto = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { u ->
@@ -104,15 +104,16 @@ fun SoulsSettings(vm: VaultViewModel,back:(()->Unit)?=null) {
     }
     Column(Modifier.fillMaxSize()) {
         SoulsTopBar("Customize", "LinkSouls", onBack = { if(back==null) SoulsNav.pop() else back() })
-        var section by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("Themes") }
+        var section by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("Home") }
         LazyRow(contentPadding=PaddingValues(horizontal=12.dp),horizontalArrangement=Arrangement.spacedBy(6.dp)) {
-            items(listOf("Themes","Bars","Icons","Chats","Privacy","Alerts","Storage","Setup")) { name ->
+            items(listOf("Home","Themes","Bars","Icons","Chats","Privacy","Alerts","Storage","Setup")) { name ->
                 FilterChip(section==name,{section=name},label={Text(name)})
             }
         }
         val scroll = androidx.compose.runtime.key(section) { rememberScrollState() }
         Column(Modifier.fillMaxSize().verticalScroll(scroll).navigationBarsPadding().padding(bottom = 40.dp)) {
             when(section) {
+                "Home" -> InboxControls(local)
                 "Bars" -> {
                     Title("LinkSouls bars")
                     ShellControls(local)
@@ -123,6 +124,7 @@ fun SoulsSettings(vm: VaultViewModel,back:(()->Unit)?=null) {
                     Title("Theme family and colour")
                     Text("Use any LinkBin theme just for LinkSouls.", Modifier.padding(horizontal = 18.dp), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     LazyRow(contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        item { FilterChip(local.theme == "iris", { local.theme = "iris"; family = ""; changed() }, label = { Text("Iris") }) }
                         item { FilterChip(local.theme == "app", { local.theme = "app"; family = ""; changed() }, label = { Text("Same as LinkBin") }) }
                         items(ThemeFamilies) { f ->
                             FilterChip(family == f.key, {

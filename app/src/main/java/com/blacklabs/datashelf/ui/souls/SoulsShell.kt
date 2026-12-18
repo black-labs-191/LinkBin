@@ -32,11 +32,13 @@ private val destinations = listOf(
     Destination("Me",Icons.Rounded.Person,Icons.Rounded.AccountCircle,Color(0xFFC92B6B))
 )
 private val controlDefaults = mapOf("dock" to "Float","icons" to "Color","labels" to "All",
-    "header" to "Glass","shortcuts" to "Tiles","filters" to "Pills","input" to "Round",
+    "layout" to "Left", "rail" to "Tiles", "railNames" to "Show", "railSize" to "Normal",
+    "frame" to "Auto", "portrait" to "Rounded", "radius" to "Soft", "sort" to "Newest",
+    "header" to "Clear","shortcuts" to "Tiles","filters" to "Pills","input" to "Round",
     "order" to "Chats,People,Updates,Customize,Me","toolbar" to "Tint","title" to "Soul ID",
     "send" to "Circle","compose" to "Quick","symbol" to "Classic")
 internal fun SoulsLocal.bar(part:String) = prefs.custom("souls.ui.$part",controlDefaults.getValue(part))
-private fun SoulsLocal.change(part:String,value:String) = prefs.saveCustom("souls.ui.$part",value)
+internal fun SoulsLocal.change(part:String,value:String) = prefs.saveCustom("souls.ui.$part",value)
 private fun SoulsLocal.ordered() = (bar("order").split(',').mapNotNull { key -> destinations.find { it.name==key } } + destinations).distinctBy { it.name }
 
 @Composable
@@ -69,6 +71,7 @@ fun IconEditor(local:SoulsLocal) {
     val hue="souls.ui.hue.$selected"
     Text("LinkSouls tab icons",Modifier.padding(14.dp),fontWeight=FontWeight.Bold)
     Dock(local,selected) { selected=it }
+    Choices(local,"Icon bubble","frame","Auto","Pill","Circle","Soft","Square","Plain")
     Text("Tap a preview tab to edit it. Editing $selected",Modifier.padding(horizontal=14.dp),fontSize=13.sp)
     LazyRow(contentPadding=PaddingValues(horizontal=14.dp),horizontalArrangement=Arrangement.spacedBy(6.dp)) {
         items(listOf("Auto")+customIcons.keys) { name ->
@@ -124,15 +127,22 @@ private fun Dock(local:SoulsLocal, selected:String, pick:(String)->Unit) {
                     else -> dest.color
                 }
                 val ink=if(dark || look.dark) lerp(color,Color.White,.35f) else color
-                val solid=active || symbols=="Tiles"
+                val frame=local.bar("frame")
+                val solid=frame!="Plain" && (active || symbols=="Tiles")
+                val bubble=when(frame) {
+                    "Square" -> RoundedCornerShape(5.dp)
+                    "Soft" -> RoundedCornerShape(12.dp)
+                    "Auto" -> if(symbols=="Tiles") RoundedCornerShape(11.dp) else CircleShape
+                    else -> CircleShape
+                }
                 val tint=if(solid) { if(color.luminance()>.179f) Color.Black else Color.White } else ink
                 Column(Modifier.weight(1f).clip(RoundedCornerShape(18.dp)).clickable { pick(dest.name) }.padding(vertical=3.dp),
                     horizontalAlignment=Alignment.CenterHorizontally) {
                     Box(contentAlignment=Alignment.Center) {
-                        Box(Modifier.size(if(active) 46.dp else 33.dp,32.dp).clip(if(symbols=="Tiles") RoundedCornerShape(11.dp) else CircleShape)
+                        Box(Modifier.size(if(active && frame!="Circle") 46.dp else 32.dp,32.dp).clip(bubble)
                             .background(if(solid) color else Color.Transparent),contentAlignment=Alignment.Center) {
                             if(overrideIcon!=null) Icon(overrideIcon,dest.name,Modifier.size(22.dp),tint=tint)
-                            else if(dest.name=="Chats") SoulMark(Modifier.size(23.dp),tint=tint,label="Chats")
+                            else if(dest.name=="Chats" && !alternate) Icon(Icons.Rounded.ChatBubbleOutline,"Chats",Modifier.size(22.dp),tint=tint)
                             else Icon(if(alternate) dest.alt else dest.icon,dest.name,Modifier.size(22.dp),tint=tint)
                         }
                         if(dest.name=="Chats" && unread>0 && local.enabled("badge")) Box(Modifier.align(Alignment.TopEnd).offset(4.dp,(-2).dp)
@@ -200,7 +210,7 @@ private fun Updates(vm:VaultViewModel,local:SoulsLocal,back:()->Unit) {
 }
 
 @Composable
-private fun Choices(local:SoulsLocal, title:String, key:String, vararg choices:String) {
+internal fun Choices(local:SoulsLocal, title:String, key:String, vararg choices:String) {
     Text(title,Modifier.padding(start=16.dp,top=10.dp),fontSize=14.sp,fontWeight=FontWeight.SemiBold)
     LazyRow(contentPadding=PaddingValues(horizontal=14.dp),horizontalArrangement=Arrangement.spacedBy(6.dp)) {
         items(choices.toList()) { value -> FilterChip(local.bar(key)==value,{local.change(key,value)}, label={Text(value)}) }
@@ -249,7 +259,8 @@ fun ShellControls(local:SoulsLocal) {
             }
             "Shortcuts" -> {
                 Choices(local,"Action icons","shortcuts","Tiles","Round","Theme","Plain")
-                Choices(local,"Chat filters","filters","Pills","Squares","Tabs")
+                Choices(local,"Folder position","layout","Left","Right","Top")
+                Choices(local,"Top filters","filters","Pills","Squares","Tabs")
                 SwitchRow("Show shortcuts",null,local.enabled("actions")) {local.show("actions",it)}
                 SwitchRow("Show stories in Chats","Always available in Updates",local.enabled("stories")) {local.show("stories",it)}
                 Text("Visible actions",Modifier.padding(16.dp),fontWeight=FontWeight.Bold)

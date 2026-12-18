@@ -119,7 +119,7 @@ fun SoulsBackground(vm: VaultViewModel) {
         auth?.addAuthStateListener(l)
         onDispose { auth?.removeAuthStateListener(l) }
     }
-    LaunchedEffect(Unit) { com.blacklabs.datashelf.ui.nav.SoulsBarIcon.style = vm.prefs.custom("souls.mark", "heart") }
+    LaunchedEffect(Unit) { com.blacklabs.datashelf.ui.nav.SoulsBarIcon.style = vm.prefs.custom("souls.mark", "logo") }
     val uid = SoulsState.uid
     LaunchedEffect(uid, ready) {
         SoulsState.me = null; SoulsState.chats = null; SoulsState.checked = false
@@ -166,12 +166,20 @@ fun SoulsBackground(vm: VaultViewModel) {
 /** LinkSouls in its own LinkBin theme (Settings → Appearance), or LinkBin's own. */
 @Composable
 fun SoulsTheme(vm: VaultViewModel, background: Boolean, content: @Composable () -> Unit) {
-    val id = vm.prefs.custom("souls.theme", "app")
+    val id = vm.prefs.custom("souls.theme", "iris")
     if (id == "app") { content(); return }
-    val spec = remember(id) { ThemeEngine.byId(id) }
+    val spec = remember(id) {
+        if (id == "iris") ThemeEngine.default.copy(
+            id = id, name = "Iris", dark = false, glow = false,
+            bg = listOf(Color(0xFFF4F3FD), Color(0xFFF4F3FD)),
+            accent = Color(0xFF5842BA), accent2 = Color(0xFF00796E),
+            card = Color.White, cardBorder = Color(0xFFE5E1FF), solid = Color.White,
+            text = Color(0xFF162D34), subText = Color(0xFF546871)
+        ) else ThemeEngine.byId(id)
+    }
     ThemeProvider(spec, vm.prefs.corners, vm.prefs.fontScale) {
         Box(Modifier.fillMaxSize()) {
-            if (background) ThemeBackground(spec)
+            if (background && id == "iris") Box(Modifier.fillMaxSize().background(spec.bg.first())) else if (background) ThemeBackground(spec)
             content()
         }
     }
@@ -201,12 +209,12 @@ fun bytesImage(bytes: ByteArray?): androidx.compose.ui.graphics.ImageBitmap? = r
 @Composable
 fun SoulAvatar(
     name: String, photo: String = "", bytes: ByteArray? = null, size: Dp = 50.dp, online: Boolean = false,
-    kind: String = "direct", ring: Color? = null
+    kind: String = "direct", ring: Color? = null, corners: Int = 50
 ) {
     val img = bytesImage(bytes)
     Box(Modifier.size(size)) {
         Box(
-            Modifier.fillMaxSize().then(if (ring != null) Modifier.border(2.dp, ring, CircleShape).padding(3.dp) else Modifier).clip(CircleShape)
+            Modifier.fillMaxSize().then(if (ring != null) Modifier.border(2.dp, ring, CircleShape).padding(3.dp) else Modifier).clip(androidx.compose.foundation.shape.RoundedCornerShape(corners))
                 .background(
                     if (kind == "saved") Brush.linearGradient(listOf(Color(0xFF4FAEF0), Color(0xFF2B7FD6)))
                     else Brush.linearGradient(listOf(avatarColor(name), avatarColor(name + "x").copy(alpha = 0.85f)))

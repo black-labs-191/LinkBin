@@ -34,6 +34,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -242,8 +243,8 @@ fun BarStudioScreen(vm: VaultViewModel) {
                     modifier = Modifier.align(Alignment.TopStart).padding(10.dp).clip(RoundedCornerShape(10.dp)).background(Color.Black.copy(alpha = 0.35f)).padding(horizontal = 8.dp, vertical = 3.dp)
                 )
             }
-            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf("Ready bars", "Build your own", "Tabs").forEachIndexed { i, l ->
+            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf("Ready bars", "Build your own", "Icons", "Tabs").forEachIndexed { i, l ->
                     FilterChip(selected = section == i, onClick = { section = i }, label = { Text(l) })
                 }
             }
@@ -310,6 +311,18 @@ fun BarStudioScreen(vm: VaultViewModel) {
                         }, modifier = Modifier.weight(1f).height(50.dp)) { Text("Surprise me") }
                     }
                     Spacer(Modifier.height(24.dp))
+                }
+                2 -> LazyColumn(Modifier.weight(1f).navigationBarsPadding(),
+                    contentPadding=PaddingValues(14.dp),verticalArrangement=Arrangement.spacedBy(10.dp)) {
+                    item {
+                        Text("Icon frames",fontWeight=FontWeight.Bold)
+                        OptionChips(BarKit.frames,cfg.frame) { use(cfg.copy(frame=it)) }
+                        Text("Choose a set below to change only the icons.",fontSize=13.sp)
+                    }
+                    items(BarKit.iconSets) { option ->
+                        val sample=cfg.copy(icons=option.key)
+                        PresetCard(option.label,sample,cfg.icons==option.key,tabs,null) { use(sample) }
+                    }
                 }
                 else -> Column(
                     Modifier.weight(1f).verticalScroll(rememberScrollState()).navigationBarsPadding().padding(horizontal = 16.dp),
