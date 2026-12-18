@@ -119,7 +119,7 @@ fun SoulsBackground(vm: VaultViewModel) {
         auth?.addAuthStateListener(l)
         onDispose { auth?.removeAuthStateListener(l) }
     }
-    LaunchedEffect(Unit) { com.blacklabs.datashelf.ui.nav.SoulsBarIcon.logo = vm.prefs.custom("souls.barlogo", "1") == "1" }
+    LaunchedEffect(Unit) { com.blacklabs.datashelf.ui.nav.SoulsBarIcon.style = vm.prefs.custom("souls.mark", "heart") }
     val uid = SoulsState.uid
     LaunchedEffect(uid, ready) {
         SoulsState.me = null; SoulsState.chats = null; SoulsState.checked = false

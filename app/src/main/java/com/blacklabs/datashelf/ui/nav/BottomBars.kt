@@ -33,6 +33,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.*
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Android
 import androidx.compose.material.icons.rounded.CloudSync
@@ -62,6 +63,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Path
@@ -103,6 +105,15 @@ val AllBarTabs = listOf(
     BarTab("bins", "Bins", Icons.Rounded.FolderSpecial),
     BarTab("tags", "Tags", Icons.Rounded.Tag),
     BarTab("backup", "Backup", Icons.Rounded.CloudSync),
+    BarTab("themes", "Themes", Icons.Rounded.Palette),
+    BarTab("cleaner", "Cleaner", Icons.Rounded.CleaningServices),
+    BarTab("network", "Speed", Icons.Rounded.Speed),
+    BarTab("passwords", "Passwords", Icons.Rounded.Key),
+    BarTab("explorer", "Explorer", Icons.Rounded.FolderOpen),
+    BarTab("inbox", "Inbox", Icons.Rounded.Notifications),
+    BarTab("services", "Services", Icons.Rounded.Apps),
+    BarTab("barstudio", "Bar studio", Icons.Rounded.Tune),
+    BarTab("account", "Account", Icons.Rounded.AccountCircle),
     BarTab("settings", "Settings", Icons.Rounded.Settings)
 )
 
@@ -200,16 +211,18 @@ object BarKit {
         BarOption("double", "Dot + line")
     )
     val iconSets = listOf(
-        BarOption("rounded", "Rounded"), BarOption("outlined", "Outlined"), BarOption("filled", "Filled"),
+        BarOption("play", "Playful"), BarOption("studio", "Studio"), BarOption("rounded", "Rounded"), BarOption("outlined", "Outlined"), BarOption("filled", "Filled"),
         BarOption("sharp", "Sharp"), BarOption("twotone", "Two-tone")
     )
     val frames = listOf(
+        BarOption("jewel", "Jewels"), BarOption("soda", "Pastel squares"), BarOption("halo", "Colour rings"), BarOption("petal", "Petals"),
         BarOption("none", "Plain"), BarOption("colorful", "Colourful"), BarOption("circle", "Soft circles"),
         BarOption("squircle", "Soft squares"), BarOption("gradient", "Colour discs"),
         BarOption("ring", "Rings"), BarOption("chips", "White chips")
     )
     val labelModes = listOf(BarOption("all", "All names"), BarOption("selected", "Selected only"), BarOption("none", "No names"))
     val colors = listOf(
+        BarOption("lagoon", "Sea glass"), BarOption("lilac", "Lilac sky"), BarOption("orchid", "Berry night"), BarOption("twilight", "Blue hour"),
         BarOption("glass", "Glass"), BarOption("theme", "Theme"), BarOption("white", "White"), BarOption("tinted", "Tinted"),
         BarOption("pastel", "Pastel"), BarOption("outline", "Outlined"), BarOption("accent", "Accent"), BarOption("gradient", "Gradient"),
         BarOption("dark", "Dark"), BarOption("black", "Black"), BarOption("neon", "Neon"),
@@ -221,6 +234,14 @@ object BarKit {
     val iconSizes = listOf(BarOption("s", "Small icons"), BarOption("m", "Normal icons"), BarOption("l", "Big icons"))
 
     private val presetLines = listOf(
+        "LinkSouls Bloom|split|logo|dot|play|jewel|all|lagoon|m|m",
+        "Lavender Soda|floating|ring|line|studio|soda|all|lilac|m|m",
+        "Orchid Lights|capsule|glow|dot|outlined|halo|selected|orchid|m|l",
+        "Sunrise Petals|split|logo|lift|rounded|petal|all|sand|m|m",
+        "Blue Hour|docked|raised|dot|studio|jewel|all|twilight|m|m",
+        "Mint Pop|squircle|logo|lift|rounded|soda|selected|lagoon|m|m",
+        "Rose Garden|tray|ring|scale|play|petal|none|candy|m|m",
+        "Prism|wide|logo|dot|twotone|halo|all|theme|m|m",
         "LinkBin Glass|split|logo|pill|rounded|none|all|glass|m",
         "Floating Pill|floating|logo|pill|rounded|none|all|glass|m",
         "Docked Classic|docked|logo|pill|rounded|none|all|theme|m",
@@ -362,7 +383,7 @@ fun Prefs.barConfig(): BarConfig {
         basket = custom("bar.basket", if (basketPlus == "center") "label" else "logo"),
         pill = custom("bar.pill", when (navStyle) { "bubble" -> "bubble"; "minimal" -> "dot"; "neon" -> "glow"; else -> "pill" }),
         icons = custom("bar.icons", "rounded"),
-        frame = custom("bar.frame", "none"),
+        frame = custom("bar.frame", "jewel"),
         labels = custom("bar.labels", if (navLabels) "all" else "none"),
         color = custom("bar.color", when (navStyle) { "neon" -> "neon"; "outline" -> "outline"; "classic" -> "theme"; else -> "glass" }),
         size = custom("bar.size", basketSize),
@@ -424,6 +445,17 @@ fun barPaint(color: String): BarPaint {
     val cs = MaterialTheme.colorScheme
     val softEdge = BorderStroke(1.dp, if (look.dark) Color.White.copy(alpha = 0.14f) else Color.White)
     return when (color) {
+        "lagoon", "lilac", "orchid", "twilight" -> {
+            val bg = when (color) {
+                "lagoon" -> listOf(Color(0xFFD1F8F2),Color.White,Color(0xFFFFE8D5))
+                "lilac" -> listOf(Color(0xFFE6DDFF),Color(0xFFFFEFF7),Color(0xFFDBF6FF))
+                "orchid" -> listOf(Color(0xFF301C50),Color(0xFF642359),Color(0xFF36214F))
+                else -> listOf(Color(0xFF092238),Color(0xFF163960),Color(0xFF103F49))
+            }
+            val night = color == "orchid" || color == "twilight"
+            BarPaint(Brush.horizontalGradient(bg), null, if (night) Color(0xFFE2E8FF) else Color(0xFF425066),
+                if (night) Color.White else Color(0xFF18385B), Color.White.copy(alpha=if (night) .2f else .74f), null, night)
+        }
         "theme" -> BarPaint(SolidColor(look.solid), BorderStroke(1.dp, cs.outline.copy(alpha = 0.16f)), cs.onSurfaceVariant, look.accent, look.accent.copy(alpha = 0.16f), null, look.dark)
         "white" -> BarPaint(SolidColor(Color.White), BorderStroke(1.dp, Color.Black.copy(alpha = 0.06f)), Color(0xFF5B6475), look.accent, look.accent.copy(alpha = 0.14f), null, false)
         "tinted" -> BarPaint(
@@ -473,19 +505,13 @@ private fun tabColor(key: String, look: ThemeSpec): Color = when (key) {
     else -> Color(0xFF64748B)
 }
 
-/** LinkSouls shows its own logo in the bar (can be switched to a plain icon in LinkSouls settings). */
-object SoulsBarIcon { var logo: Boolean by androidx.compose.runtime.mutableStateOf(true) }
-
 @Composable
 fun TabGlyph(key: String, icon: ImageVector, desc: String?, tint: Color, modifier: Modifier) {
-    if (key == "souls" && SoulsBarIcon.logo) androidx.compose.foundation.Image(
-        androidx.compose.ui.res.painterResource(com.blacklabs.datashelf.R.drawable.linksouls_icon), desc,
-        modifier.clip(CircleShape).border(1.dp, tint.copy(alpha = 0.5f), CircleShape),
-        contentScale = androidx.compose.ui.layout.ContentScale.Crop
-    ) else Icon(icon, desc, tint = tint, modifier = modifier)
+    if (key == "souls") SoulMark(modifier, tint = tint)
+    else Icon(icon, desc, tint = tint, modifier = modifier)
 }
 
-fun tabIcon(key: String, set: String, fallback: ImageVector): ImageVector = when (set) {
+fun tabIcon(key: String, set: String, fallback: ImageVector): ImageVector = alternateIcon(key,set) ?: when (set) {
     "outlined" -> outlinedTabIcon(key)
     "filled" -> filledTabIcon(key)
     "sharp" -> sharpTabIcon(key)
@@ -797,6 +823,33 @@ private fun IconSlot(
     selColor: Color, own: Color?, tint: Color, scale: Float
 ) {
     val look = LocalLook.current
+    if (cfg.frame in setOf("jewel","soda","halo","petal")) {
+        val base = when(key) {
+            "home" -> Color(0xFF087B71)
+            "vault" -> Color(0xFF315EDA)
+            "souls" -> look.accent
+            "files" -> Color(0xFFD35C12)
+            "tools" -> Color(0xFF7741CF)
+            "settings" -> Color(0xFFCF3566)
+            else -> listOf(Color(0xFF4961CF), Color(0xFFAF377F), Color(0xFF00877D),Color(0xFFB95D14))[(key.hashCode() and 0x7fffffff)%4]
+        }
+        val tone = if (base.luminance() > .36f) mix(base,Color.Black,.32f) else base
+        val shape = when(cfg.frame) {
+            "halo" -> CircleShape
+            "petal" -> RoundedCornerShape(50, 50, 12, 50)
+            else -> RoundedCornerShape(31)
+        }
+        val solid = cfg.frame == "jewel" || cfg.frame == "petal"
+        val ink = if (solid) Color.White else if (paint.darkBar) mix(tone,Color.White,.64f) else tone
+        val fill = if (solid) Brush.linearGradient(listOf(mix(tone,Color.White,.24f),tone,mix(tone,Color.Black,.12f)))
+            else SolidColor(if (paint.darkBar) mix(tone, Color.Black,.58f) else mix(tone,Color.White,.84f))
+        Box(Modifier.size(iconDp(cfg) + (if (selected) 12.dp else 8.dp)).clip(shape).background(fill)
+            .then(if (selected || cfg.frame == "halo") Modifier.border(if (selected) 2.dp else 1.dp,
+                if (solid) Color.White.copy(alpha=.7f) else ink,shape) else Modifier),contentAlignment = Alignment.Center) {
+            TabGlyph(key, icon, desc, ink, Modifier.size(iconDp(cfg) - 2.dp))
+        }
+        return
+    }
     val framed = cfg.frame in setOf("circle", "squircle", "gradient", "ring", "chips")
     val wide = !framed && cfg.pill in setOf("pill", "gradient", "outline", "shadow", "softsquare")
     val shape: Shape = when {

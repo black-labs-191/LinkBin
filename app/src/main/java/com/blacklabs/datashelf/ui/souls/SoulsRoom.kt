@@ -164,6 +164,9 @@ fun SoulsRoom(vm: VaultViewModel, chatId: String) {
     var menuFor by remember { mutableStateOf<String?>(null) }
     var emoji by remember { mutableStateOf(false) }
     var attach by remember { mutableStateOf(false) }
+    var category by remember(chatId) { mutableStateOf("All") }
+    var inkOpen by remember { mutableStateOf(false) }
+    var repliesOpen by remember { mutableStateOf(false) }
     var searching by remember { mutableStateOf(false) }
     var query by remember { mutableStateOf("") }
     var topMenu by remember { mutableStateOf(false) }
@@ -189,7 +192,7 @@ fun SoulsRoom(vm: VaultViewModel, chatId: String) {
         when {
             selected.isNotEmpty() -> selected = emptySet()
             emoji -> emoji = false
-            searching -> { searching = false; query = "" }
+            searching -> { searching = false; query = ""; category = "All" }
             recording -> { recording = false; rec.stop(false) }
             else -> SoulsNav.pop()
         }
@@ -326,11 +329,26 @@ fun SoulsRoom(vm: VaultViewModel, chatId: String) {
     val hidden = local.hidden(chatId)
     val cleared = local.clearedAt(chatId)
     val all = msgs.orEmpty().filter { it.id !in hidden && it.at > cleared }
-    val visible = if (query.isBlank()) all else all.filter { it.text.contains(query, true) || it.fileName.contains(query, true) }
+    val starred = local.stars(chatId)
+    val visible = if (!searching) all else all.filter { m ->
+        !m.deleted && (query.isBlank() || m.text.contains(query,true) || m.fileName.contains(query,true) ||
+            m.fromName.contains(query,true) || m.url.contains(query,true)) && when(category) {
+            "Starred" -> m.id in starred
+            "Photos" -> m.kind=="image"
+            "Videos" -> m.kind=="video"
+            "Files" -> m.kind=="file"
+            "Links" -> m.kind=="link" || firstUrl(m.text)!=null
+            "Voice" -> m.kind=="voice"
+            "Music" -> m.kind=="audio"
+            "Polls" -> m.kind=="poll"
+            "Mine" -> m.from==uid
+            else -> true
+        }
+    }
     val rev = visible.asReversed()
     val listState = rememberLazyListState()
     val nearTop by remember { derivedStateOf { val i = listState.layoutInfo; i.totalItemsCount > 0 && (i.visibleItemsInfo.lastOrNull()?.index ?: 0) >= i.totalItemsCount - 3 } }
-    LaunchedEffect(nearTop, msgs?.size) { if (nearTop && (msgs?.size ?: 0) >= limit) limit += 80 }
+    LaunchedEffect(nearTop, msgs?.size, searching) { if (!searching && nearTop && (msgs?.size ?: 0) >= limit) limit += 80 }
     val newest = rev.firstOrNull()
     LaunchedEffect(newest?.id) { if (newest != null && (listState.firstVisibleItemIndex <= 2 || newest.from == uid)) listState.animateScrollToItem(0) }
     val showDown by remember { derivedStateOf { listState.firstVisibleItemIndex > 3 } }
@@ -376,7 +394,7 @@ fun SoulsRoom(vm: VaultViewModel, chatId: String) {
                             IconButton(onClick = { deleteAsk = sel }) { Icon(Icons.Rounded.DeleteOutline, "Delete") }
                         }
                         searching -> {
-                            IconButton(onClick = { searching = false; query = "" }) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Close search") }
+                            IconButton(onClick = { searching = false; query = ""; category = "All" }) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Close search") }
                             TextField(
                                 query, { query = it }, Modifier.weight(1f), singleLine = true, placeholder = { Text("Search in this chat") },
                                 colors = TextFieldDefaults.colors(focusedContainerColor = Color.Transparent, unfocusedContainerColor = Color.Transparent, focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent)
@@ -415,6 +433,9 @@ fun SoulsRoom(vm: VaultViewModel, chatId: String) {
                                     )
                                     DropdownMenuItem({ Text(if (muted) "Unmute" else "Mute") }, { topMenu = false; local.toggleMute(chatId); vm.say(if (muted) "Notifications on" else "Muted") },
                                         leadingIcon = { Icon(if (muted) Icons.Rounded.VolumeUp else Icons.Rounded.NotificationsOff, null) })
+                                    DropdownMenuItem({ Text("Starred messages") }, { topMenu=false; category="Starred"; searching=true })
+                                    DropdownMenuItem({ Text("Chat colours") }, { topMenu=false; inkOpen=true })
+                                    if (c?.canPost(uid)==true && !blocked) DropdownMenuItem({ Text("Quick replies") }, { topMenu=false; repliesOpen=true })
                                     DropdownMenuItem({ Text("Wallpaper") }, { topMenu = false; wallPick = true }, leadingIcon = { Icon(Icons.Rounded.Wallpaper, null) })
                                     DropdownMenuItem({ Text("Select messages") }, { topMenu = false; all.lastOrNull()?.let { selected = setOf(it.id) } }, leadingIcon = { Icon(Icons.Rounded.SelectAll, null) })
                                     DropdownMenuItem({ Text(if (local.isLocked(chatId)) "Remove chat lock" else "Lock chat") }, {
@@ -445,6 +466,12 @@ fun SoulsRoom(vm: VaultViewModel, chatId: String) {
                     }
                 }
             }
+            if (searching) Surface {
+                Column {
+                    RoomFilters(category) { category=it }
+                    if ((msgs?.size ?: 0) >= limit) TextButton(onClick={ limit+=80L }) { Text("Search older messages") }
+                }
+            }
             sending?.let { s ->
                 Surface(color = MaterialTheme.colorScheme.primaryContainer) {
                     Column(Modifier.fillMaxWidth()) {
@@ -465,7 +492,7 @@ fun SoulsRoom(vm: VaultViewModel, chatId: String) {
                                 Text(if (query.isNotBlank()) "🔍" else if (c?.isSaved == true) "🔖" else "👋", fontSize = 44.sp)
                                 Text(
                                     when {
-                                        query.isNotBlank() -> "No messages found"
+                                        searching -> "No matches in loaded messages"
                                         c?.isSaved == true -> "Send yourself notes, links and files — they sync to every phone you sign in on."
                                         else -> "No messages here yet. Say hi!"
                                     },
@@ -509,6 +536,8 @@ fun SoulsRoom(vm: VaultViewModel, chatId: String) {
                                             }
                                         }
                                         if (!m.deleted) HorizontalDivider()
+                                        if (!m.deleted) DropdownMenuItem({ Text(if (m.id in starred) "Remove star" else "Star message") },
+                                            { menuFor=null; local.flipStar(chatId,m.id) })
                                         if (c?.canPost(uid) == true && !m.deleted) DropdownMenuItem({ Text("Reply") }, { menuFor = null; replyTo = m }, leadingIcon = { Icon(Icons.AutoMirrored.Rounded.Reply, null) })
                                         if (m.text.isNotBlank() && !m.deleted) DropdownMenuItem({ Text("Copy") }, { menuFor = null; copyText(ctx, m.text); vm.say("Copied") }, leadingIcon = { Icon(Icons.Rounded.ContentCopy, null) })
                                         if (!m.deleted) DropdownMenuItem({ Text("Forward") }, { menuFor = null; forward = listOf(m) }, leadingIcon = { Icon(Icons.Rounded.Shortcut, null) })
@@ -613,6 +642,23 @@ fun SoulsRoom(vm: VaultViewModel, chatId: String) {
     }
 
     // ---------------------------------------------------------------- dialogs
+    if (inkOpen) AlertDialog(onDismissRequest={inkOpen=false}, title={Text("This conversation")},
+        text={ Column { StylePreview(local,chatId); InkPicker(local,chatId) } },
+        confirmButton={TextButton(onClick={inkOpen=false}) { Text("Done") }})
+    if (repliesOpen) AlertDialog(onDismissRequest={repliesOpen=false},title={Text("Insert a reply")},
+        text={
+            LazyColumn(Modifier.heightIn(max=320.dp)) {
+                item { Text("Edit your replies in Themes & settings. Tap to insert, then review before sending.",fontSize=13.sp) }
+                local.replies.lines().filter { it.isNotBlank() }.forEach { line ->
+                    item {
+                        TextButton(onClick={
+                            val t = text.text + (if(text.text.isBlank()) "" else " ") + line
+                            text=TextFieldValue(t,TextRange(t.length)); repliesOpen=false
+                        }) { Text(line) }
+                    }
+                }
+            }
+        },confirmButton={TextButton(onClick={repliesOpen=false}) { Text("Close") }})
     if (attach) AttachSheet(onClose = { attach = false }) { k ->
         when (k) {
             "gallery" -> pickGallery.launch("image/*")

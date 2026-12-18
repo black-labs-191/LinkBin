@@ -60,7 +60,7 @@ val PinCatalog = listOf(
     HomePin("action:newSheet", "New Excel", "table", 0xFF2E9E5B), HomePin("action:newDoc", "New Word", "doc", 0xFF2F6BD6),
     HomePin("action:editPhoto", "Photo editor", "magic", 0xFFF2A60D), HomePin("action:editVideo", "Video editor", "movie", 0xFFD6336C),
     HomePin("action:imagesToPdf", "Images → PDF", "pdf", 0xFFE5484D), HomePin("action:installApk", "Install APKs", "install", 0xFF3DAA5C),
-    HomePin("page:CHATS", "Chat", "chat", 0xFF0B7A75), HomePin("page:SERVICES", "Services", "apps", 0xFF00A8A8),
+    HomePin("page:CHATS", "LinkSouls", "chat", 0xFF0B7A75), HomePin("page:SERVICES", "Services", "apps", 0xFF00A8A8),
     HomePin("web:https://www.google.com", "Browser", "web", 0xFF1E6BD6), HomePin("page:CLEANER", "Cleaner", "clean", 0xFF2E9E5B),
     HomePin("action:hibernate", "Hibernate", "sleep", 0xFF3D5AFE), HomePin("page:FILEMANAGER", "File explorer", "storage", 0xFF0BA5C4),
     HomePin("page:PASSWORDS", "Passwords", "key", 0xFF6C47E0), HomePin("page:NETWORK", "Speed test", "speed", 0xFF00A8A8), HomePin("page:BACKUP", "Backup", "cloud", 0xFF3D5AFE),
@@ -142,13 +142,14 @@ fun PinnedSection(vm: VaultViewModel, onEdit: () -> Unit) {
                                 .background(if (colorful) Brush.linearGradient(listOf(mix(c, Color.White, 0.18f), c)) else Brush.linearGradient(listOf(look.accent, look.accent2))),
                             contentAlignment = Alignment.Center
                         ) {
-                            if (p.target.startsWith("service:")) {
+                            if (p.target == "page:CHATS") com.blacklabs.datashelf.ui.nav.SoulMark(Modifier.size(32.dp), tint = Color.White)
+                            else if (p.target.startsWith("service:")) {
                                 val sv = com.blacklabs.datashelf.services.ServiceStore.byId(prefs, p.target.removePrefix("service:"))
                                 if (sv != null) Box(Modifier.size(34.dp).clip(CircleShape).background(Color.White), contentAlignment = Alignment.Center) { AsyncImage(sv.iconUrl, null, Modifier.size(24.dp)) }
                                 else Icon(pinIcon(p.icon), null, tint = Color.White, modifier = Modifier.size(26.dp))
                             } else Icon(pinIcon(p.icon), null, tint = Color.White, modifier = Modifier.size(26.dp))
                         }
-                        if (labels) Text(p.label, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 5.dp))
+                        if (labels) Text(if (p.target == "page:CHATS" && p.label == "Chat") "LinkSouls" else p.label, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 5.dp))
                     }
                 }
                 repeat(cols - row.size) { Spacer(Modifier.weight(1f)) }

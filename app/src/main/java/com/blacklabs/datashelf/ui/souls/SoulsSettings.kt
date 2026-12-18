@@ -103,7 +103,7 @@ fun SoulsSettings(vm: VaultViewModel) {
         }
     }
     Column(Modifier.fillMaxSize()) {
-        SoulsTopBar("LinkSouls settings", null, onBack = { SoulsNav.pop() })
+        SoulsTopBar("Themes & settings", null, onBack = { SoulsNav.pop() })
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).navigationBarsPadding().padding(bottom = 40.dp)) {
             if (me != null) SoulsCard {
                 Row(Modifier.fillMaxWidth().clickable { SoulsNav.push(SRoute.MyProfile) }.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -115,7 +115,9 @@ fun SoulsSettings(vm: VaultViewModel) {
                 }
             }
 
-            Title("Theme")
+            Title("LinkSouls themes")
+            LookGallery(local) { id -> family = id.substringBefore('_'); local.theme = id }
+            Title("Theme family and colour")
             Text("Use any LinkBin theme just for LinkSouls.", Modifier.padding(horizontal = 18.dp), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             LazyRow(contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 item { FilterChip(local.theme == "app", { local.theme = "app"; family = ""; changed() }, label = { Text("Same as LinkBin") }) }
@@ -148,6 +150,17 @@ fun SoulsSettings(vm: VaultViewModel) {
                 }
             }
 
+            Title("Outgoing messages")
+            InkPicker(local)
+            Title("Navigation & icons")
+            SoulsCard { BarGallery(vm) }
+            Title("Chat home")
+            SoulsCard {
+                SwitchRow("Show shortcuts", "Themes, Saved, groups and more", local.enabled("actions")) { local.show("actions",it) }
+                SwitchRow("Show stories", null, local.enabled("stories")) { local.show("stories",it) }
+                Chips(listOf("comfy" to "Two lines", "compact" to "Compact", "cards" to "Cards"),local.listStyle) { local.listStyle=it }
+            }
+
             Title("Chats")
             SoulsCard {
                 InfoRow(Icons.Rounded.Wallpaper, "Chat wallpaper", "For all chats (each chat can have its own from its ⋮ menu)") { wallAsk = true }
@@ -155,8 +168,8 @@ fun SoulsSettings(vm: VaultViewModel) {
                 Chips(listOf("tail" to "With tail", "round" to "Round", "square" to "Square", "pill" to "Pill"), local.bubble) { local.bubble = it; changed() }
                 Text("Text size", Modifier.padding(start = 16.dp, top = 6.dp), fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
                 Chips(listOf("s" to "Small", "m" to "Normal", "l" to "Large", "xl" to "Huge"), local.textSize) { local.textSize = it; changed() }
-                Text("Chat list", Modifier.padding(start = 16.dp, top = 6.dp), fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
-                Chips(listOf("comfy" to "Two lines", "compact" to "Compact"), local.listStyle) { local.listStyle = it; changed() }
+                OutlinedTextField(local.replies, { local.replies=it.take(2000) }, label={Text("Quick replies · one per line")},
+                    modifier=Modifier.fillMaxWidth().padding(horizontal=14.dp,vertical=6.dp), maxLines=6)
                 SwitchRow("Enter key sends", null, local.enterSends) { local.enterSends = it; changed() }
                 SwitchRow("Swipe right to reply", null, local.swipeReply) { local.swipeReply = it; changed() }
                 SwitchRow("Load photos automatically", "Off saves data: tap a photo to load it", local.autoPhotos) { local.autoPhotos = it; changed() }
@@ -165,14 +178,6 @@ fun SoulsSettings(vm: VaultViewModel) {
                     quick, { quick = it; local.quick = it.split(' ').filter { e -> e.isNotBlank() }.take(7) },
                     label = { Text("Quick reactions (first one is double-tap)") }, singleLine = true, modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp)
                 )
-            }
-
-            Title("Bottom bar")
-            SoulsCard {
-                Chips(listOf("logo" to "LinkSouls logo", "icon" to "Simple icon"), if (SoulsBarIcon.logo) "logo" else "icon") {
-                    SoulsBarIcon.logo = it == "logo"; vm.prefs.saveCustom("souls.barlogo", if (SoulsBarIcon.logo) "1" else "0")
-                }
-                Text("Add, move or remove the LinkSouls tab in Settings → Customizations → Bottom bar.", Modifier.padding(horizontal = 16.dp, vertical = 6.dp), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
 
             Title("Privacy and security")

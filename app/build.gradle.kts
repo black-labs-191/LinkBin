@@ -22,7 +22,7 @@ val canSign = keystoreFile.exists() && storePass != null && keyAliasName != null
 // Version: a tag such as v0.2.0 sets versionName 0.2.0 and versionCode 200 (major*10000 + minor*100 + patch),
 // so every new tag installs as an update. Builds without a tag use the values below.
 val tagVersion: String? = System.getenv("LINKBIN_VERSION")?.removePrefix("v")?.takeIf { it.isNotBlank() }
-val appVersionName = tagVersion ?: "0.1.0-LinkSouls-test"
+val appVersionName = tagVersion ?: "0.1.0-LinkSouls-test2"
 val appVersionCode = tagVersion?.let { t ->
     val p = t.split('.', '-').mapNotNull { it.toIntOrNull() } + listOf(0, 0, 0)
     p[0] * 10000 + p[1] * 100 + p[2]

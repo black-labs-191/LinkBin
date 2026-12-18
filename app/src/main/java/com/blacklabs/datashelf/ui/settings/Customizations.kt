@@ -391,7 +391,7 @@ private fun TabsPicker(vm: VaultViewModel) {
                 }
             }
         }
-        TextButton(onClick = { saveTabs(listOf("home", "vault", "files", "apps", "tools", "settings")) }) { Text("Reset to Home · Links · Files | Apps · Tools · Settings") }
+        TextButton(onClick = { saveTabs(listOf("home", "vault", "souls", "files", "tools", "settings")) }) { Text("Reset to Home · Links · LinkSouls | Files · Tools · Settings") }
     }
 }
 

@@ -170,7 +170,7 @@ fun MessageBubble(
     val showName = (group && !mine && firstInRun) || (channel && firstInRun)
     val jumbo = m.kind == "text" && !m.deleted && isJumbo(m.text)
     val media = !m.deleted && (m.kind == "image" || m.kind == "video")
-    val accent = MaterialTheme.colorScheme.primary
+    val accent = messageInk(local,chatId)
     val bubbleColor = when {
         jumbo -> Color.Transparent
         mine -> accent
@@ -178,7 +178,7 @@ fun MessageBubble(
     }
     val fg = when {
         jumbo -> MaterialTheme.colorScheme.onSurface
-        mine -> if (accent.luminance() > 0.55f) Color(0xFF111111) else Color.White
+        mine -> if (accent.luminance() > 0.179f) Color.Black else Color.White
         else -> MaterialTheme.colorScheme.onSurface
     }
     val sub = fg.copy(alpha = 0.65f)

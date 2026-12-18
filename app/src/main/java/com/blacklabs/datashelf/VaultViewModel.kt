@@ -1102,6 +1102,17 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
     fun barKey(): String = tabKey(tab)
 
     fun selectBar(key: String) {
+        when (key) {
+            "themes" -> { page = Page.THEME; return }
+            "cleaner" -> { page = Page.CLEANER; return }
+            "network" -> { page = Page.NETWORK; return }
+            "passwords" -> { page = Page.PASSWORDS; return }
+            "explorer" -> { page = Page.FILEMANAGER; return }
+            "inbox" -> { page = Page.INBOX; return }
+            "services" -> { page = Page.SERVICES; return }
+            "barstudio" -> { page = Page.NAVBAR; return }
+            "account" -> { page = Page.ACCOUNT; return }
+        }
         if (key == "backup") { page = Page.BACKUP; return }
         val t = tabFor(key)
         if (t == Tab.FILES && tab == Tab.FILES) { filesFolder = null; filesKinds = emptySet() }

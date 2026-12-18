@@ -20,6 +20,16 @@ class SoulsLocal(val prefs: Prefs) {
         save(k, if (on) l + id else l - id); return on
     }
 
+    fun favorite(id: String) = id in list("souls.favorites")
+    fun flipFavorite(id: String) = toggle("souls.favorites",id)
+    fun stars(chatId: String) = list("souls.stars.$chatId").toSet()
+    fun flipStar(chatId: String, id: String) = toggle("souls.stars.$chatId",id)
+    var replies: String
+        get() = prefs.custom("souls.replies","On my way!\nI'll call you later.\nThanks!\nCan you send the details?")
+        set(v) = prefs.saveCustom("souls.replies",v)
+    fun enabled(k:String) = prefs.custom("souls.show.$k","1") == "1"
+    fun show(k:String, on:Boolean) = prefs.saveCustom("souls.show.$k",if(on) "1" else "0")
+
     fun pinned() = list("souls.pinned")
     fun isPinned(id: String) = id in pinned()
     fun togglePin(id: String) = toggle("souls.pinned", id)
