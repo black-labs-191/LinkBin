@@ -53,7 +53,7 @@ fun SoulsShortcuts(vm: VaultViewModel, customize:()->Unit, join: () -> Unit) {
                 horizontalAlignment=Alignment.CenterHorizontally) {
                 Box(Modifier.size(40.dp).clip(if(mode=="Round") RoundedCornerShape(50) else RoundedCornerShape(14.dp)).background(if(mode=="Plain") SolidColor(Color.Transparent) else Brush.linearGradient(listOf(lerp(hue,Color.White,.24f),hue))),
                     contentAlignment=Alignment.Center) { Icon(a.icon,null,tint=if(mode=="Plain") hue else if(hue.luminance()>.26f) Color.Black else Color.White,modifier=Modifier.size(23.dp)) }
-                Text(a.title,Modifier.padding(top=4.dp),fontSize=11.sp,fontWeight=FontWeight.SemiBold,maxLines=1)
+                Text(if (a.title=="My ID") "Soul ID" else a.title,Modifier.padding(top=4.dp),fontSize=11.sp,fontWeight=FontWeight.SemiBold,maxLines=1)
             }
         }
     }

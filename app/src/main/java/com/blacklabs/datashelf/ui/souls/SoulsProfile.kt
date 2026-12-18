@@ -96,7 +96,7 @@ import java.io.File
 @Composable
 fun SoulsLogo(size: androidx.compose.ui.unit.Dp, modifier: Modifier = Modifier, small: Boolean = size < 72.dp) {
     Image(
-        painterResource(if (small) R.drawable.linksouls_icon else R.drawable.linksouls_logo), "LinkSouls",
+        painterResource(currentSoulLogo(small)), "LinkSouls",
         modifier.size(size).clip(if (small) CircleShape else RoundedCornerShape(size / 5)), contentScale = ContentScale.Crop
     )
 }
@@ -143,7 +143,7 @@ fun SoulIdCard(vm: VaultViewModel, me: Soul) {
             Text(prettyId(me.code), fontSize = 34.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 4.sp, color = MaterialTheme.colorScheme.onPrimaryContainer)
             if (me.username.isNotBlank()) Text("@" + me.username, color = MaterialTheme.colorScheme.onPrimaryContainer, fontWeight = FontWeight.SemiBold)
             Text(
-                "Share this ID or QR code with friends so they can message you on LinkSouls.",
+                "Friends can find you with your Soul ID or QR code. You can keep your phone number to yourself.",
                 fontSize = 12.sp, textAlign = TextAlign.Center, color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f), modifier = Modifier.padding(top = 6.dp)
             )
             if (qr) {

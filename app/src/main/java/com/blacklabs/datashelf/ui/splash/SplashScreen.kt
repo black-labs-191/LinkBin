@@ -45,16 +45,10 @@ import kotlin.math.max
 import kotlin.math.sin
 import kotlin.math.sqrt
 
-/*
- * The opening screen is the LinkBin artwork itself (splash_base + the pieces cut out of it), so
- * it looks exactly like the picture. On top of it everything moves: the waves flow, the pulse
- * line runs, stars twinkle, clouds, planets and the rocket float, energy runs down the ropes,
- * and at the end every file is pulled into the basket before LinkBin opens.
- *
- * All coordinates below are pixels of splash_base (756 x 1640).
- */
-private const val IW = 756f
-private const val IH = 1640f
+// Artwork coordinates. Keep the same five-second timeline at every playback speed.
+private const val IW = 864f
+private const val IH = 1536f
+private const val TIMELINE = 5f
 
 private class Piece(val res: Int, val x: Float, val y: Float, val w: Float, val h: Float) {
     val cx get() = x + w / 2f
@@ -64,45 +58,35 @@ private class Piece(val res: Int, val x: Float, val y: Float, val w: Float, val 
 private class Flyer(val piece: Piece, val rope: Color, val order: Int, val phase: Float)
 
 private val FLYERS = listOf(
-    Flyer(Piece(R.drawable.spl_excel, 172f, 305f, 79f, 83f), Color(0xFF5CF2C0), 0, 0.0f),
-    Flyer(Piece(R.drawable.spl_word, 403f, 276f, 78f, 83f), Color(0xFF8AD8FF), 1, 1.3f),
-    Flyer(Piece(R.drawable.spl_pdf, 279f, 324f, 85f, 98f), Color(0xFFFFAE5C), 2, 2.1f),
-    Flyer(Piece(R.drawable.spl_apk, 523f, 311f, 96f, 92f), Color(0xFFFFD866), 3, 0.7f),
-    Flyer(Piece(R.drawable.spl_image, 122f, 413f, 93f, 93f), Color(0xFFFF9CC4), 4, 2.8f),
-    Flyer(Piece(R.drawable.spl_music, 552f, 435f, 83f, 83f), Color(0xFFCBA6FF), 5, 1.9f)
+    Flyer(Piece(R.drawable.spl_image, 138f, 270f, 110f, 110f), Color(0xFFFFBD64), 4, 2.8f),
+    Flyer(Piece(R.drawable.spl_chat, 189f, 152f, 105f, 85f), Color(0xFF5CF2C0), 0, 0f),
+    Flyer(Piece(R.drawable.spl_pdf, 315f, 165f, 105f, 121f), Color(0xFFFFAE5C), 2, 2.1f),
+    Flyer(Piece(R.drawable.spl_word, 458f, 112f, 95f, 102f), Color(0xFF8AD8FF), 1, 1.3f),
+    Flyer(Piece(R.drawable.spl_web, 599f, 150f, 108f, 109f), Color(0xFF70F8DF), 3, .7f),
+    Flyer(Piece(R.drawable.spl_lock, 625f, 296f, 102f, 103f), Color(0xFFFFD866), 5, 1.9f)
 )
-
-private val ROCKET = Piece(R.drawable.spl_rocket, 623f, 225f, 82f, 87f)
-private val CLOUD = Piece(R.drawable.spl_cloud, 47f, 234f, 112f, 111f)
-private val MOON = Piece(R.drawable.spl_moon, 517f, 223f, 53f, 56f)
-private val SATURN = Piece(R.drawable.spl_saturn, 28f, 400f, 81f, 47f)
-private val PLANET_B = Piece(R.drawable.spl_planet_b, 61f, 536f, 38f, 39f)
-private val PLANET_O = Piece(R.drawable.spl_planet_o, 668f, 447f, 44f, 44f)
-
-/** Where the ropes meet the basket, and the front rim the files drop behind. */
-private val MOUTH = Offset(378f, 598f)
-private const val RIM_Y = 652f
-
-/** Everything below this line is the wave area that flows. */
-private const val BAND_TOP = 1290
-private val PILL_PROTECT = floatArrayOf(250f, 1430f, 505f, 1490f)
-private val PULSE_PROTECT = floatArrayOf(196f, 1312f, 566f, 1416f)
-private val GATHER_PILL = floatArrayOf(76f, 1156f, 688f, 1292f)
-
+private val ROCKET = Piece(R.drawable.spl_rocket,314f,42f,94f,95f)
+private val CLOUD = Piece(R.drawable.spl_cloud,50f,75f,132f,84f)
+private val RIGHT = Piece(R.drawable.spl_right,690f,70f,120f,76f)
+private val MOON = Piece(R.drawable.spl_moon,584f,49f,75f,74f)
+private val SATURN = Piece(R.drawable.spl_saturn,29f,253f,100f,62f)
+private val PLANET_B = Piece(R.drawable.spl_planet_b,64f,407f,52f,52f)
+private val PLANET_O = Piece(R.drawable.spl_planet_o,758f,304f,58f,58f)
+private const val BAND_TOP = 1307
+private val PILL_PROTECT = floatArrayOf(292f,1437f,572f,1500f)
+private val PULSE_PROTECT = floatArrayOf(232f,1316f,631f,1427f)
+private val GATHER_PILL = floatArrayOf(87f,1163f,778f,1304f)
 private val PULSE_KEYS = listOf(
-    210f to 1367.7f, 286.7f to 1369.3f, 301.7f to 1360f, 321.7f to 1380f, 340f to 1347.7f,
-    358.3f to 1395.3f, 378.3f to 1324.3f, 396.7f to 1406f, 416.7f to 1342.7f, 435f to 1384.3f,
-    453.3f to 1359.3f, 471.7f to 1371f, 490f to 1367.7f, 553.3f to 1367.7f
+    241f to 1374f, 304f to 1374f, 326f to 1375f, 345f to 1365f, 368f to 1388f,
+    388f to 1351f, 408f to 1404f, 431f to 1325f, 452f to 1418f, 475f to 1347f,
+    495f to 1392f, 516f to 1365f, 536f to 1377f, 555f to 1374f, 618f to 1374f
 )
-
 private val TWINKLES = listOf(
-    Triple(427f, 228f, 1.0f), Triple(607f, 226f, 1.0f), Triple(363f, 299f, 0.9f), Triple(43f, 369f, 0.9f),
-    Triple(52f, 501f, 0.8f), Triple(650f, 529f, 0.8f), Triple(649f, 202f, 0.6f), Triple(76f, 218f, 0.6f),
-    Triple(720f, 284f, 0.6f), Triple(395f, 265f, 0.5f), Triple(510f, 330f, 0.5f), Triple(220f, 266f, 0.45f),
-    Triple(32f, 259f, 0.45f), Triple(475f, 257f, 0.4f), Triple(334f, 209f, 0.4f), Triple(141f, 355f, 0.45f),
-    Triple(717f, 355f, 0.45f), Triple(663f, 371f, 0.4f), Triple(109f, 375f, 0.4f), Triple(89f, 472f, 0.45f),
-    Triple(732f, 442f, 0.45f), Triple(222f, 406f, 0.4f), Triple(105f, 501f, 0.5f), Triple(165f, 564f, 0.45f),
-    Triple(300f, 120f, 0.5f), Triple(520f, 90f, 0.5f), Triple(120f, 60f, 0.45f), Triple(690f, 130f, 0.5f)
+    Triple(487f,62f,1f),Triple(694f,59f,1f),Triple(416f,142f,1f),Triple(51f,222f,.9f),
+    Triple(59f,372f,.8f),Triple(746f,406f,.8f),Triple(97f,49f,.6f),Triple(279f,92f,.65f),
+    Triple(826f,265f,.8f),Triple(782f,38f,.7f),Triple(152f,259f,.48f),Triple(751f,313f,.5f),
+    Triple(54f,485f,.7f),Triple(708f,486f,.65f),Triple(613f,178f,.6f),Triple(380f,40f,.6f),
+    Triple(598f,1194f,.72f),Triple(736f,1152f,.9f),Triple(154f,1194f,.65f),Triple(480f,1237f,.7f)
 )
 
 private fun smooth(e0: Float, e1: Float, x: Float): Float {
@@ -145,7 +129,7 @@ private class Curve(keys: List<Pair<Float, Float>>) {
 private val PULSE = Curve(PULSE_KEYS)
 
 private fun pulseColor(x: Float): Color {
-    val u = ((x - 210f) / 345f).coerceIn(0f, 1f)
+    val u = ((x - 241f) / 377f).coerceIn(0f, 1f)
     return when {
         u < 0.5f -> lerpColor(Color(0xFFFF7A3D), Color(0xFFFFC857), u / 0.5f)
         else -> lerpColor(Color(0xFFFFC857), Color(0xFF5EE6D6), (u - 0.5f) / 0.5f)
@@ -157,21 +141,22 @@ private fun lerpColor(a: Color, b: Color, t: Float) = Color(
 )
 
 /**
- * @param seconds how long the opening animation runs (7 by default, set in Settings).
+ * @param seconds how long the opening animation runs (5 by default, set in Settings).
  * @param tapToSkip lets a tap jump straight into the app.
  */
 @Composable
-fun SplashScreen(seconds: Float = 7f, tapToSkip: Boolean = true, onFinished: () -> Unit) {
-    val total = seconds.coerceIn(2f, 20f)
+fun SplashScreen(seconds: Float = 5f, tapToSkip: Boolean = true, onFinished: () -> Unit) {
+    val duration = seconds.coerceIn(2f, 20f)
+    val total = TIMELINE
     var clockT by remember { mutableFloatStateOf(0f) }
     var done by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) {
+    LaunchedEffect(duration) {
         // Real time, so the opening always lasts the chosen seconds even when the phone's
         // animation speed is changed in developer options.
         val start = withFrameNanos { it }
-        while (clockT < total) {
+        while (clockT < duration) {
             val now = withFrameNanos { it }
-            clockT = ((now - start) / 1_000_000_000f).coerceAtMost(total)
+            clockT = ((now - start) / 1_000_000_000f).coerceAtMost(duration)
         }
         if (!done) { done = true; onFinished() }
     }
@@ -179,6 +164,7 @@ fun SplashScreen(seconds: Float = 7f, tapToSkip: Boolean = true, onFinished: () 
     val flyers = FLYERS.map { ImageBitmap.imageResource(it.piece.res) }
     val rocket = ImageBitmap.imageResource(ROCKET.res)
     val cloud = ImageBitmap.imageResource(CLOUD.res)
+    val right = ImageBitmap.imageResource(RIGHT.res)
     val moon = ImageBitmap.imageResource(MOON.res)
     val saturn = ImageBitmap.imageResource(SATURN.res)
     val planetB = ImageBitmap.imageResource(PLANET_B.res)
@@ -187,30 +173,35 @@ fun SplashScreen(seconds: Float = 7f, tapToSkip: Boolean = true, onFinished: () 
         val b = base.asAndroidBitmap()
         Bitmap.createBitmap(b, 0, BAND_TOP, b.width, b.height - BAND_TOP)
     }
+    val cords = remember { listOf(Cord(false),Cord(true)) }
     val meshPaint = remember { Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG) }
     val mesh = remember { FloatArray((MESH_W + 1) * (MESH_H + 1) * 2) }
 
-    val t = clockT
-    val fadeIn = (t / 0.25f).coerceIn(0f, 1f)
-
     Box(
-        Modifier.fillMaxSize().background(Color(0xFFF6F3EC))
+        Modifier.fillMaxSize().background(Color(0xFF12213D))
             .pointerInput(tapToSkip) {
                 if (tapToSkip) detectTapGestures(onTap = { if (!done && clockT > 0.6f) { done = true; onFinished() } })
             }
     ) {
-        Canvas(Modifier.fillMaxSize().graphicsLayer { alpha = fadeIn }) {
-            val s = max(size.width / IW, size.height / IH)
+        Canvas(Modifier.fillMaxSize().graphicsLayer { alpha = smooth(0f, .04f, clockT / duration) }) {
+            val t = total * (clockT / duration).coerceIn(0f,1f)
+            val s = minOf(size.width / IW, size.height / IH)
             val ox = (size.width - IW * s) / 2f
             val oy = (size.height - IH * s) / 2f
             withTransform({
                 translate(ox, oy)
                 scale(s, s, Offset.Zero)
             }) {
+                // Extend the edge pixels into unused portrait space, keeping the complete design visible.
+                val extra = maxOf(0, (oy / s).toInt() + 1)
+                drawImage(base, srcOffset=IntOffset.Zero, srcSize=IntSize(864,1),
+                    dstOffset=IntOffset(0,-extra), dstSize=IntSize(864,extra))
+                drawImage(base, srcOffset=IntOffset(0,1535), srcSize=IntSize(864,1),
+                    dstOffset=IntOffset(0,1536), dstSize=IntSize(864,extra))
                 drawImage(base)
                 drawWaves(band, mesh, meshPaint, t)
-                drawSky(t, cloud, rocket, moon, saturn, planetB, planetO)
-                drawRopesAndFiles(t, total, flyers)
+                drawSky(t, cloud, right, rocket, moon, saturn, planetB, planetO)
+                drawRopesAndFiles(t, flyers, base, cords)
                 drawPulse(t)
                 drawGatherPill(t, total)
                 drawFinale(t, total)
@@ -231,7 +222,7 @@ private fun DrawScope.drawWaves(band: Bitmap, verts: FloatArray, paint: Paint, t
         val y0 = BAND_TOP + bh * j / MESH_H
         for (i in 0..MESH_W) {
             val x0 = bw * i / MESH_W
-            var w = smooth(0f, 70f, y0 - BAND_TOP)
+            var w = smooth(0f, 52f, y0 - BAND_TOP) * smooth(0f,32f,IH-y0) * smooth(0f,30f,minOf(x0,IW-x0))
             w *= 1f - protect(x0, y0, PILL_PROTECT, 46f)
             w *= 1f - protect(x0, y0, PULSE_PROTECT, 40f)
             val dy = (7.5f * sin(x0 * 0.012f - t * 1.6f + y0 * 0.010f) + 3.5f * sin(x0 * 0.027f + t * 1.1f)) * w
@@ -269,24 +260,16 @@ private fun DrawScope.glint(x: Float, y: Float, r: Float, a: Float, color: Color
     drawCircle(color.copy(alpha = (a).coerceIn(0f, 1f)), r * 0.35f, Offset(x, y))
 }
 
-private fun DrawScope.softCloud(cx: Float, cy: Float, s: Float, a: Float) {
-    val c = Color.White.copy(alpha = (a).coerceIn(0f, 1f))
-    drawRoundRect(c, Offset(cx - s * 1.1f, cy), Size(s * 2.2f, s * 0.7f), CornerRadius(s * 0.35f))
-    drawCircle(c, s * 0.62f, Offset(cx - s * 0.45f, cy + s * 0.05f))
-    drawCircle(c, s * 0.8f, Offset(cx + s * 0.12f, cy - s * 0.12f))
-    drawCircle(c, s * 0.55f, Offset(cx + s * 0.7f, cy + s * 0.08f))
-}
-
 private fun DrawScope.drawSky(
-    t: Float, cloud: ImageBitmap, rocket: ImageBitmap, moon: ImageBitmap,
+    t: Float, cloud: ImageBitmap, right: ImageBitmap, rocket: ImageBitmap, moon: ImageBitmap,
     saturn: ImageBitmap, planetB: ImageBitmap, planetO: ImageBitmap
 ) {
-    // extra soft clouds drifting through the top of the sky
-    val span = IW + 360f
-    softCloud(-180f + ((t * 22f + 120f) % span), 110f, 46f, 0.16f)
-    softCloud(-180f + ((t * 14f + 620f) % span), 175f, 34f, 0.12f)
-    softCloud(-180f + ((t * 30f + 380f) % span), 60f, 28f, 0.10f)
-
+    // Faint distant stars drift more slowly than the clouds.
+    for(i in 0 until 34) {
+        val x=(i*193f + t*(1.5f+i%4))%IW
+        val y=16f+(i*71%285)+2f*sin(.52f*t+i)
+        glint(x,y,1.4f+i%3,.32f+.22f*sin(t*1.4f+i))
+    }
     // twinkling stars on top of the painted ones
     TWINKLES.forEachIndexed { i, (x, y, big) ->
         val tw = sin(t * (1.6f + (i % 5) * 0.35f) + i * 1.7f)
@@ -298,7 +281,7 @@ private fun DrawScope.drawSky(
     val cyc = (t % 3.6f) / 1.3f
     if (cyc in 0f..1f) {
         val hx = -40f + 560f * cyc
-        val hy = 150f + 120f * cyc
+        val hy = 18f + 116f * cyc
         val tail = Offset(hx - 120f, hy - 28f)
         drawLine(
             Brush.linearGradient(listOf(Color.White.copy(alpha = (0.9f).coerceIn(0f, 1f)), Color.Transparent), start = Offset(hx, hy), end = tail),
@@ -308,118 +291,183 @@ private fun DrawScope.drawSky(
     }
 
     // floating pieces of the picture
-    piece(cloud, CLOUD, dx = 6f * sin(t * 0.55f), dy = 3f * sin(t * 0.9f))
+    piece(right, RIGHT, dx = -51f * smooth(0f,5.4f,t), dy = 3.5f * sin(t*1.1f))
+    piece(cloud, CLOUD, dx = -39f * smooth(0f,5.6f,t), dy = 3f * sin(t * 0.9f))
     piece(moon, MOON, dy = 2f * sin(t * 0.8f), rot = 6f * sin(t * 0.7f))
-    piece(saturn, SATURN, dy = 3.5f * sin(t * 1.1f + 0.4f), rot = 3f * sin(t * 0.6f))
-    piece(planetB, PLANET_B, dy = 3f * sin(t * 1.3f + 1.4f))
-    piece(planetO, PLANET_O, dy = 3f * sin(t * 1.2f + 2.2f), rot = 8f * sin(t * 0.5f))
+    piece(saturn, SATURN, dy = 7f * sin(t * 1.1f + 0.4f), rot = 3f * sin(t * 0.6f))
+    piece(planetB, PLANET_B, dy = 7f * sin(t * 1.3f + 1.4f))
+    piece(planetO, PLANET_O, dy = 7f * sin(t * 1.2f + 2.2f), rot = 8f * sin(t * 0.5f))
 
     // rocket: gentle flight plus a flickering flame
-    val rdx = 3f * sin(t * 2.0f)
-    val rdy = -4f * sin(t * 2.0f + 0.5f)
-    val flame = Offset(ROCKET.x + 14f + rdx, ROCKET.y + ROCKET.h - 12f + rdy)
+    val flight = smooth(0f,5.5f,t)
+    val rdx = 124f * flight
+    val rdy = -38f * flight - 7f*sin(t*1.4f)
+    val flame = Offset(ROCKET.x + 28f + rdx, ROCKET.y + ROCKET.h - 25f + rdy)
     val fl = 0.75f + 0.25f * sin(t * 23f) * sin(t * 7f)
     drawCircle(
         Brush.radialGradient(listOf(Color(0xFFFFE08A).copy(alpha = (0.85f * fl).coerceIn(0f, 1f)), Color(0xFFFF7A2E).copy(alpha = (0.35f * fl).coerceIn(0f, 1f)), Color.Transparent), flame, 30f * fl),
         30f * fl, flame, blendMode = BlendMode.Plus
     )
-    piece(rocket, ROCKET, dx = rdx, dy = rdy)
+    val tail = flame + Offset(-69f-26f*flight, 69f-18f*flight) * fl
+    drawLine(Brush.linearGradient(listOf(Color(0xFFFFDC83),Color.Transparent),flame,tail),
+        flame,tail,9f*fl,StrokeCap.Round,blendMode=BlendMode.Plus)
+    piece(rocket, ROCKET, dx = rdx, dy = rdy, rot = 14f*flight)
 
     // bubbles rising
     for (i in 0 until 9) {
         val bx = 40f + ((i * 0.37f + 0.11f) % 1f) * (IW - 80f) + 10f * sin(t * 1.3f + i)
-        val by = 720f - ((t * 26f + i * 61f) % 560f)
+        val by = 466f - ((t * 26f + i * 61f) % 452f)
         val r = 7f + (i % 3) * 4f
-        val a = smooth(160f, 260f, by) * (1f - smooth(640f, 720f, by))
+        val a = smooth(14f, 70f, by) * (1f - smooth(390f, 466f, by))
         drawCircle(Color.White.copy(alpha = (0.10f * a).coerceIn(0f, 1f)), r, Offset(bx, by))
         drawCircle(Color.White.copy(alpha = (0.55f * a).coerceIn(0f, 1f)), r, Offset(bx, by), style = Stroke(1.4f))
         drawCircle(Color.White.copy(alpha = (0.8f * a).coerceIn(0f, 1f)), r * 0.22f, Offset(bx - r * 0.38f, by - r * 0.38f))
     }
 }
 
-private class FlyState(val pos: Offset, val scale: Float, val rot: Float, val k: Float)
-
-private fun flyState(f: Flyer, t: Float, total: Float): FlyState {
-    val p = f.piece
-    val bob = 4.5f * sin(t * 1.6f + f.phase)
-    val start = Offset(p.cx, p.cy + bob)
-    val begin = total * (0.55f + 0.05f * f.order)
-    val travel = total * 0.12f
-    val k = ((t - begin) / travel).coerceIn(0f, 1f)
-    if (k <= 0f) return FlyState(start, 1f, 3f * sin(t * 1.2f + f.phase), 0f)
-    val e = k * k * (3f - 2f * k)
-    val end = Offset(MOUTH.x, MOUTH.y + 110f)
-    val c1 = Offset(start.x, start.y - 60f)
-    val c2 = Offset(MOUTH.x + (start.x - MOUTH.x) * 0.25f, MOUTH.y - 170f)
-    val pos = cubic(start, c1, c2, end, e)
-    return FlyState(pos, 1f - 0.55f * e, (if (start.x < MOUTH.x) 1f else -1f) * 200f * e, k)
+// Follow the six attachment points in the supplied artwork, including the knots.
+// The rope shortens from the basket while its free end follows the moving tile.
+private class Tether(
+    val start: Offset, val bend1: Offset, val bend2: Offset,
+    val seat: Offset, val angle: Float, val gold: Boolean
+)
+private val tethers = listOf(
+    Tether(Offset(205f,354f),Offset(232f,447f),Offset(366f,405f),Offset(345f,539f),-5f,true),
+    Tether(Offset(250f,216f),Offset(251f,338f),Offset(405f,380f),Offset(405f,542f),-8f,false),
+    Tether(Offset(374f,269f),Offset(385f,339f),Offset(426f,398f),Offset(282f,497f),-4f,true),
+    Tether(Offset(505f,195f),Offset(475f,295f),Offset(459f,388f),Offset(582f,494f),4f,false),
+    Tether(Offset(644f,232f),Offset(611f,324f),Offset(483f,375f),Offset(466f,538f),5f,false),
+    Tether(Offset(677f,372f),Offset(627f,443f),Offset(506f,427f),Offset(522f,532f),-3f,true)
+)
+private class TileState(val center: Offset, val attach: Offset, val scale: Float, val rot: Float, val progress: Float)
+private fun tileState(i:Int, t:Float):TileState {
+    val f=FLYERS[i]
+    val a=tethers[i]
+    val home=Offset(f.piece.cx,f.piece.cy)
+    val k=((t/TIMELINE - (.32f + .073f*f.order))/.235f).coerceIn(0f,1f)
+    val free=1f-smooth(.03f,.76f,k)
+    val pull=smooth(0f,.91f,k)
+    val swing=sin(k*PI.toFloat())
+    val lift=Offset(4.5f*sin(t*1.46f+f.phase),4f*sin(t*1.87f+f.phase))*free
+    val target=a.seat+Offset(0f,6f*sin(smooth(.79f,1f,k)*PI.toFloat()))
+    val center=cubic(home,home+Offset(0f,64f),Offset(a.seat.x+(home.x-a.seat.x)*.29f,a.seat.y-95f),target,pull)+lift
+    val rot=3f*sin(t*1.4f+f.phase)*free+a.angle*pull+(if(home.x<432f) -10f else 10f)*swing
+    val scale=1f-.385f*pull
+    val off=(a.start-home)*scale
+    val r=rot*PI.toFloat()/180f
+    val attach=center+Offset(off.x*kotlin.math.cos(r)-off.y*sin(r), off.x*sin(r)+off.y*kotlin.math.cos(r))
+    return TileState(center,attach,scale,rot,k)
 }
 
-private fun ropePath(from: Offset, color: Color): Pair<Path, List<Offset>> {
-    val c1 = Offset(from.x, from.y + 90f)
-    val c2 = Offset(MOUTH.x + (from.x - MOUTH.x) * 0.35f, MOUTH.y - 100f)
-    val path = Path()
-    val pts = ArrayList<Offset>()
-    for (s in 0..24) {
-        val p = cubic(from, c1, c2, MOUTH, s / 24f)
-        pts.add(p)
-        if (s == 0) path.moveTo(p.x, p.y) else path.lineTo(p.x, p.y)
-    }
-    return path to pts
-}
-
-private fun DrawScope.drawRopesAndFiles(t: Float, total: Float, imgs: List<ImageBitmap>) {
-    val ropeIn = smooth(0.2f, 1.2f, t)
-    // ropes first so the files sit on top
-    FLYERS.forEach { f ->
-        val st = flyState(f, t, total)
-        if (st.k >= 0.62f) return@forEach
-        val from = Offset(st.pos.x, st.pos.y + f.piece.h * 0.42f * st.scale)
-        val (path, pts) = ropePath(from, f.rope)
-        val a = ropeIn * (1f - smooth(0.35f, 0.62f, st.k))
-        drawPath(path, f.rope.copy(alpha = (0.16f * a).coerceIn(0f, 1f)), style = Stroke(12f, cap = StrokeCap.Round))
-        drawPath(path, f.rope.copy(alpha = (0.38f * a).coerceIn(0f, 1f)), style = Stroke(5f, cap = StrokeCap.Round))
-        drawPath(path, Color.White.copy(alpha = (0.75f * a).coerceIn(0f, 1f)), style = Stroke(1.6f, cap = StrokeCap.Round), blendMode = BlendMode.Plus)
-        // energy beads running down into the basket
-        for (b in 0 until 3) {
-            val u = ((t * 0.42f + f.phase * 0.21f + b / 3f) % 1f)
-            val p = pts[(u * (pts.size - 1)).toInt().coerceIn(0, pts.size - 1)]
-            glint(p.x, p.y, 4.2f, a * (0.6f + 0.4f * sin(u * PI.toFloat())), f.rope)
-        }
-    }
-    // the files, clipped at the front rim so they drop inside the basket
-    clipRect(0f, 0f, IW, RIM_Y) {
-        FLYERS.forEachIndexed { i, f ->
-            val st = flyState(f, t, total)
-            if (st.k >= 1f) return@forEachIndexed
-            val p = f.piece
-            val appear = 1f
-            piece(
-                imgs[i], p,
-                dx = st.pos.x - p.cx, dy = st.pos.y - p.cy,
-                rot = st.rot, sc = st.scale, alpha = appear
-            )
-            if (st.k > 0f && st.k < 0.9f) {
-                // motion trail while flying
-                glint(st.pos.x, st.pos.y, 10f * st.scale, 0.35f * (1f - st.k), f.rope)
+// Each strand wraps around the cord. Offset the highlight to keep the lay of the braid visible.
+private class Cord(val gold:Boolean) {
+    private val paint=Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+    private val path=android.graphics.Path()
+    private val measure=android.graphics.PathMeasure()
+    private val pos=FloatArray(2)
+    private val tan=FloatArray(2)
+    private val verts=FloatArray(4*97)
+    private val texture=Bitmap.createBitmap(40, 1536, Bitmap.Config.ARGB_8888).apply {
+        val palette=if(gold) intArrayOf(0xFF925A27.toInt(),0xFFEEAF52.toInt(),0xFFFFEDAD.toInt())
+                    else intArrayOf(0xFF12606D.toInt(),0xFF53C4C4.toInt(),0xFFBBFAE6.toInt())
+        val data=IntArray(width*height)
+        for(y in 0 until height) for(x in 0 until width){
+            val nx=(x+.5)/20.0-1.0
+            val theta=kotlin.math.asin(nx)
+            val twist=2.0*Math.PI*y/32.0+(if(gold) -1 else 1)*2.8*theta
+            val strand=(.5+.5*kotlin.math.cos(twist))
+            val shine=((.19+.81*kotlin.math.cos(theta+.24).coerceAtLeast(0.0))*(.21+.68*strand+.11*kotlin.math.sin(twist*3))).coerceIn(0.0,1.0)
+            val left=if(shine<.48) 0 else 1
+            val u=if(left==0) shine/.48 else (shine-.48)/.52
+            var rgb=0xFF000000.toInt()
+            for(shift in 0..16 step 8) {
+                val l=(palette[left] ushr shift) and 255
+                val h=(palette[left+1] ushr shift) and 255
+                rgb=rgb or ((l+(h-l)*u).toInt() shl shift)
             }
+            data[y*width+x]=rgb
+        }
+        setPixels(data,0,width,0,0,width,height)
+    }
+    fun draw(canvas:android.graphics.Canvas,a:Tether,st:TileState) {
+        val p=st.attach
+        val end=Offset(a.bend2.x,552f)
+        val remain=1f-smooth(0f,.79f,st.progress)
+        if(remain<.01f) return
+        val b=p+(a.bend1-a.start)*remain
+        val c=end+(a.bend2-end)*remain
+        path.reset()
+        path.moveTo(p.x,p.y)
+        path.cubicTo(b.x,b.y,c.x,c.y,end.x,end.y)
+        measure.setPath(path,false)
+        val len=measure.length
+        val radius=5.3f*st.scale
+        val rows=96
+        for (j in 0..rows) {
+            measure.getPosTan(minOf(len, j*radius*.86f),pos,tan)
+            val dx=tan[1]*radius
+            val dy=-tan[0]*radius
+            val m=j*4
+            verts[m]=pos[0]-dx; verts[m+1]=pos[1]-dy
+            verts[m+2]=pos[0]+dx; verts[m+3]=pos[1]+dy
+        }
+        paint.alpha=(255f*(1f-smooth(.63f,.79f,st.progress))).toInt()
+        canvas.drawBitmapMesh(texture,1,rows,verts,0,null,0,paint)
+        canvas.save()
+        measure.getPosTan(minOf(17f*st.scale,len),pos,tan)
+        canvas.translate(pos[0],pos[1])
+        canvas.rotate(Math.toDegrees(kotlin.math.atan2(tan[1],tan[0]).toDouble()).toFloat())
+        val knot=android.graphics.RectF(-radius,-radius*1.65f,radius,radius*1.65f)
+        canvas.drawBitmap(texture,android.graphics.Rect(0,0,40,58),knot,paint)
+        canvas.restore()
+    }
+}
+
+
+private val linkMask = Path().apply {
+    fillType = androidx.compose.ui.graphics.PathFillType.EvenOdd
+    moveTo(282f,448f)
+    cubicTo(225f,380f,312f,294f,373f,358f)
+    lineTo(419f,405f); lineTo(434f,389f)
+    cubicTo(417f,358f,423f,334f,444f,312f)
+    lineTo(492f,264f)
+    cubicTo(551f,210f,637f,298f,583f,357f)
+    lineTo(532f,408f)
+    quadraticBezierTo(500f,438f,459f,411f)
+    lineTo(444f,427f)
+    cubicTo(485f,502f,398f,558f,348f,508f)
+    close()
+    moveTo(303f,425f);cubicTo(273f,390f,315f,349f,348f,378f)
+    lineTo(394f,427f);quadraticBezierTo(378f,464f,418f,450f)
+    cubicTo(430f,481f,392f,504f,369f,481f);close()
+    moveTo(459f,364f);quadraticBezierTo(453f,348f,467f,333f)
+    lineTo(513f,288f);cubicTo(542f,263f,588f,303f,558f,336f)
+    lineTo(509f,384f);quadraticBezierTo(495f,395f,480f,386f)
+    quadraticBezierTo(503f,349f,472f,350f);close()
+}
+private val insideRim = Path().apply {
+    moveTo(0f,0f);lineTo(864f,0f);lineTo(864f,521f)
+    lineTo(559f,521f);cubicTo(532f,521f,526f,571f,500f,571f)
+    lineTo(368f,571f);cubicTo(340f,570f,338f,522f,306f,522f)
+    lineTo(0f,522f);close()
+}
+private fun DrawScope.drawRopesAndFiles(t:Float, imgs:List<ImageBitmap>,base:ImageBitmap,cords:List<Cord>){
+    val states=FLYERS.indices.map { tileState(it,t) }
+    drawIntoCanvas { canvas ->
+        tethers.forEachIndexed { i,a ->
+            cords[if(a.gold) 1 else 0].draw(canvas.nativeCanvas,a,states[i])
         }
     }
-    // sparkle bursts where each file lands
-    FLYERS.forEach { f ->
-        val begin = total * (0.55f + 0.05f * f.order)
-        val land = begin + total * 0.12f * 0.72f
-        val u = (t - land) / 0.55f
-        if (u in 0f..1f) {
-            val c = Offset(MOUTH.x, MOUTH.y + 38f)
-            drawCircle(
-                Brush.radialGradient(listOf(f.rope.copy(alpha = (0.7f * (1f - u)).coerceIn(0f, 1f)), Color.Transparent), c, 120f * (0.4f + u)),
-                120f * (0.4f + u), c, blendMode = BlendMode.Plus
-            )
-            for (j in 0 until 10) {
-                val ang = j * (2f * PI.toFloat() / 10f) + f.phase
-                val d = 26f + 90f * u
-                glint(c.x + kotlin.math.cos(ang) * d * 1.3f, c.y + sin(ang) * d * 0.7f - 30f * u, 5f * (1f - u) + 1f, 1f - u, f.rope)
+    clipPath(linkMask) { drawImage(base) }
+    clipPath(insideRim) {
+        states.forEachIndexed { i,st ->
+            val p=FLYERS[i].piece
+            piece(imgs[i],p,st.center.x-p.cx,st.center.y-p.cy,st.rot,st.scale)
+            val landing=(st.progress-.80f)/.20f
+            if(landing in 0f..1f){
+                val a=sin(landing*PI.toFloat()).coerceAtLeast(0f)
+                glint(st.center.x-24f,st.center.y-15f,7f,a,Color(0xFFFFD887))
+                glint(st.center.x+25f,st.center.y-23f,5f,a)
             }
         }
     }
@@ -445,7 +493,8 @@ private fun DrawScope.drawPulse(t: Float) {
     if (u <= 1f) {
         var idx = 0
         while (idx < len.size - 1 && len[idx] < head) idx++
-        val p = pts[idx]
+        val j = maxOf(0, idx-1)
+        val p = pts[j] + (pts[idx]-pts[j])*((head-len[j])/(len[idx]-len[j]).coerceAtLeast(.001f))
         val c = pulseColor(p.x)
         drawCircle(Brush.radialGradient(listOf(c.copy(alpha = (0.9f).coerceIn(0f, 1f)), Color.Transparent), p, 26f), 26f, p, blendMode = BlendMode.Plus)
         drawCircle(Color.White, 3.2f, p)
@@ -470,7 +519,7 @@ private fun DrawScope.drawGatherPill(t: Float, total: Float) {
         )
         // progress line along the bottom of the pill
         val prog = (t / total).coerceIn(0f, 1f)
-        val y = b - 14f
+        val y = b - 10f
         val x0 = l + rad * 0.9f
         val x1 = r - rad * 0.9f
         drawRoundRect(Color.White.copy(alpha = (0.14f).coerceIn(0f, 1f)), Offset(x0, y - 2f), Size(x1 - x0, 4f), CornerRadius(2f))
@@ -482,15 +531,10 @@ private fun DrawScope.drawGatherPill(t: Float, total: Float) {
     }
 }
 
-private fun DrawScope.drawFinale(t: Float, total: Float) {
-    val last = total * (0.55f + 0.05f * 5) + total * 0.12f * 0.72f
-    val u = (t - last) / (total - last).coerceAtLeast(0.3f)
-    if (u <= 0f) return
-    val c = Offset(MOUTH.x, MOUTH.y + 40f)
-    val a = sin(u.coerceIn(0f, 1f) * PI.toFloat()).coerceIn(0f, 1f)
-    drawCircle(
-        Brush.radialGradient(listOf(Color(0xFFFFE6A0).copy(alpha = (0.75f * a).coerceIn(0f, 1f)), Color(0xFFFF8A3D).copy(alpha = (0.25f * a).coerceIn(0f, 1f)), Color.Transparent), c, 300f),
-        300f, c, blendMode = BlendMode.Plus
-    )
-    drawCircle(Color.White.copy(alpha = (0.5f * (1f - u).coerceIn(0f, 1f)).coerceIn(0f, 1f)), 60f + 260f * u, c, style = Stroke(4f * (1f - u).coerceIn(0f, 1f) + 0.5f))
+private fun DrawScope.drawFinale(t:Float,total:Float) {
+    val u=smooth(.90f,1f,t/total)
+    if (u<=0f) return
+    val alpha=sin(PI.toFloat()*u).coerceAtLeast(0f)
+    glint(290f,612f,10f,alpha,Color(0xFFFFDE89))
+    glint(574f,686f,8f,alpha)
 }

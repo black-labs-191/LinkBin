@@ -135,7 +135,7 @@ private fun Dock(local:SoulsLocal, selected:String, pick:(String)->Unit) {
                     "Auto" -> if(symbols=="Tiles") RoundedCornerShape(11.dp) else CircleShape
                     else -> CircleShape
                 }
-                val tint=if(solid) { if(color.luminance()>.179f) Color.Black else Color.White } else ink
+                val tint=if(active && frame=="Plain") look.accent else if(solid) { if(color.luminance()>.179f) Color.Black else Color.White } else ink
                 Column(Modifier.weight(1f).clip(RoundedCornerShape(18.dp)).clickable { pick(dest.name) }.padding(vertical=3.dp),
                     horizontalAlignment=Alignment.CenterHorizontally) {
                     Box(contentAlignment=Alignment.Center) {
@@ -217,6 +217,36 @@ internal fun Choices(local:SoulsLocal, title:String, key:String, vararg choices:
     }
 }
 
+private val dockLooks = listOf(
+    listOf("B1 · Float", "Float","Color","All","Auto"),
+    listOf("B2 · Colour tiles", "Square","Tiles","All","Soft"),
+    listOf("B3 · Capsule", "Capsule","Theme","Active","Circle"),
+    listOf("B4 · Midnight", "Night","Color","All","Circle"),
+    listOf("B5 · Iris", "Tint","Theme","All","Soft"),
+    listOf("B6 · Minimal", "Flat","Mono","Hidden","Plain")
+)
+private val sideLooks = listOf(
+    listOf("S1 · Tiles","Left","Tiles","Show","Normal"),
+    listOf("S2 · Circles","Left","Round","Show","Normal"),
+    listOf("S3 · Slim","Left","Plain","Hide","Slim"),
+    listOf("S4 · Theme","Left","Theme","Show","Wide"),
+    listOf("S5 · Right","Right","Tiles","Show","Normal"),
+    listOf("S6 · Simple","Left","Plain","Show","Normal")
+)
+
+@Composable
+internal fun NavigationLooks(local: SoulsLocal, sidebar: Boolean) {
+    val keys = if(sidebar) listOf("layout","rail","railNames","railSize") else listOf("dock","icons","labels","frame")
+    Text(if(sidebar) "Sidebar presets" else "Bottom bar presets",Modifier.padding(start=16.dp,top=10.dp),fontWeight=FontWeight.SemiBold)
+    LazyRow(contentPadding=PaddingValues(horizontal=14.dp),horizontalArrangement=Arrangement.spacedBy(6.dp)) {
+        items(if(sidebar) sideLooks else dockLooks) { row ->
+            FilterChip(keys.indices.all { local.bar(keys[it])==row[it+1] },
+                { keys.forEachIndexed { i,k -> local.change(k,row[i+1]) } },
+                label={Text(row.first())})
+        }
+    }
+}
+
 @Composable
 fun ShellControls(local:SoulsLocal) {
     var section by remember { mutableStateOf("Navigation") }
@@ -230,6 +260,8 @@ fun ShellControls(local:SoulsLocal) {
         when(section) {
             "Navigation" -> {
                 Dock(local,demo) {demo=it}
+                NavigationLooks(local,false)
+                NavigationLooks(local,true)
                 Choices(local,"Bottom bar","dock","Float","Capsule","Glass","Tint","Square","Flat","Night")
                 Choices(local,"Icon colour","icons","Color","Theme","Tiles","Mono")
                 Choices(local,"Symbols","symbol","Classic","Alternate")
@@ -265,7 +297,7 @@ fun ShellControls(local:SoulsLocal) {
                 SwitchRow("Show stories in Chats","Always available in Updates",local.enabled("stories")) {local.show("stories",it)}
                 Text("Visible actions",Modifier.padding(16.dp),fontWeight=FontWeight.Bold)
                 listOf("Themes","Saved","New group","Channel","My ID","Join","Archive").forEach { key ->
-                    SwitchRow(key,null,local.enabled("action.$key")) {local.show("action.$key",it)}
+                    SwitchRow(if(key=="My ID") "My Soul ID" else key,null,local.enabled("action.$key")) {local.show("action.$key",it)}
                 }
             }
             else -> {

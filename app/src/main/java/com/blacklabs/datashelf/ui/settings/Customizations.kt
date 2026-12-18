@@ -165,7 +165,7 @@ fun CustomizationsScreen(vm: VaultViewModel) {
             HubRow(Icons.Rounded.Home, "Home page", "Sections, order, tiles and header", { pin("page:HOMEPAGE", "Home page") }) { vm.page = Page.HOMEPAGE }
         }
         Group("Icon & home screen") {
-            HubRow(Icons.Rounded.Apps, "App icon", "${com.blacklabs.datashelf.ui.settings.AppIcons.shapes.size} shapes × ${com.blacklabs.datashelf.ui.settings.AppIcons.colors.size} colours for the LinkBin icon", { pin("page:ICONS", "App icon") }) { vm.page = Page.ICONS }
+            HubRow(Icons.Rounded.Apps, "App icon", "6 LinkBin backgrounds, 3 borders and classic shapes", { pin("page:ICONS", "App icon") }) { vm.page = Page.ICONS }
             HubRow(Icons.Rounded.AddToHomeScreen, "Home-screen shortcuts", "Hold any row here, any tool or any service to put it on your home screen") { vm.say("Hold a row, a tool or a service, then tap Add") }
             HubRow(Icons.Rounded.Dashboard, "Widgets", "Add the LinkBin widgets from your home screen's widget list") { vm.say("Long-press your home screen → Widgets → LinkBin") }
         }

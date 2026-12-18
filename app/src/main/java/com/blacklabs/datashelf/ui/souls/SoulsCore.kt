@@ -308,8 +308,8 @@ fun shareText(ctx: Context, text: String) {
     try { ctx.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text), "Share").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (_: Exception) { }
 }
 
-fun inviteText(me: Soul) = "Chat with me on LinkSouls (inside the LinkBin app). My Soul ID is ${prettyId(me.code)}" +
-    (if (me.username.isNotBlank()) " or find @${me.username}" else "") + ".\nGet LinkBin: https://github.com/black-labs-191/LinkBin/releases/latest"
+fun inviteText(me: Soul) = "Message me on LinkSouls in LinkBin. Search for my Soul ID ${prettyId(me.code)}" +
+    (if (me.username.isNotBlank()) " or @${me.username}" else "") + ".\nGet LinkBin: https://github.com/black-labs-191/LinkBin/releases/latest"
 
 fun qrBitmap(text: String, px: Int = 640): Bitmap? = try { BarcodeEncoder().encodeBitmap(text, BarcodeFormat.QR_CODE, px, px) } catch (e: Throwable) { null }
 

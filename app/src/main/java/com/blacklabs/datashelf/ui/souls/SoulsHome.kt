@@ -195,7 +195,7 @@ fun SetupNotices(vm: VaultViewModel): Boolean {
     when {
         SoulsRepo.db() == null -> { Notice("LinkSouls needs Firebase", "This build has no Firebase set up, so chats can't connect."); return false }
         SoulsState.uid == null -> {
-            Notice("Sign in to start chatting", "LinkSouls gives you a free Soul ID — like a phone number, but private. Friends use it to find you. Sign in once to get yours.") {
+            Notice("Sign in to start chatting", "Sign in to get your Soul ID. Friends can use it to find you and start a chat without your phone number.") {
                 Button(onClick = { vm.page = Page.AUTH }) { Text("Sign in") }
             }
             return false
@@ -288,7 +288,7 @@ fun SoulsHome(vm: VaultViewModel, padding: PaddingValues?, archived: Boolean = f
                 Row(Modifier.fillMaxWidth().then(if (padding == null) Modifier.statusBarsPadding() else Modifier).padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     IconButton(onClick = { search = false; query = "" }) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Close search") }
                     TextField(
-                        query, { query = it }, Modifier.weight(1f).focusRequester(focus), singleLine = true, placeholder = { Text("Search chats and messages") },
+                        query, { query = it }, Modifier.weight(1f).focusRequester(focus), singleLine = true, placeholder = { Text("Search chats, messages or Soul ID") },
                         shape = RoundedCornerShape(24.dp),
                         colors = TextFieldDefaults.colors(focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent)
                     )
@@ -307,7 +307,7 @@ fun SoulsHome(vm: VaultViewModel, padding: PaddingValues?, archived: Boolean = f
                     val status = when {
                         SoulsState.uid == null -> "Not signed in"
                         all == null -> "Connecting…"
-                        else -> me?.let { "Soul ID " + prettyId(it.code) } ?: ""
+                        else -> me?.let { "My Soul ID · " + prettyId(it.code) } ?: ""
                     }
                     val sub = when(local.bar("title")) {
                         "Hidden" -> ""
@@ -315,7 +315,7 @@ fun SoulsHome(vm: VaultViewModel, padding: PaddingValues?, archived: Boolean = f
                         "Unread" -> "${all.orEmpty().count { it.unread(uid)>0 && it.id !in arch }} unread chats"
                         else -> status
                     }
-                    if(sub.isNotEmpty()) Text(sub, maxLines=1,overflow=TextOverflow.Ellipsis,fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    if(sub.isNotEmpty()) Text(sub, modifier=if (me != null && local.bar("title") == "Soul ID") Modifier.clickable { vm.soulsOpen(SRoute.MyProfile) } else Modifier, maxLines=1,overflow=TextOverflow.Ellipsis,fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 if (rail) IconButton(onClick={vm.soulsOpen(SRoute.Contacts)}) { Icon(Icons.Rounded.Edit,"New message") }
                 if (!rail || !local.enabled("search")) IconButton(onClick = { search = true }) { Icon(Icons.Rounded.Search, "Search") }
@@ -358,7 +358,7 @@ fun SoulsHome(vm: VaultViewModel, padding: PaddingValues?, archived: Boolean = f
                             .clip(RoundedCornerShape(14.dp)).background(MaterialTheme.colorScheme.surfaceVariant)
                             .clickable { search=true }.padding(12.dp),verticalAlignment=Alignment.CenterVertically) {
                             Icon(Icons.Rounded.Search,null,Modifier.size(18.dp))
-                            Text("Search chats",Modifier.padding(start=8.dp),fontSize=14.sp)
+                            Text("Search chats or Soul ID",Modifier.padding(start=8.dp),fontSize=14.sp)
                         }
                     }
                     if(rail) item {
@@ -448,14 +448,14 @@ private fun WelcomeCard(vm: VaultViewModel) {
     Surface(shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.primaryContainer, modifier = Modifier.fillMaxWidth().padding(14.dp)) {
         Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             SoulsLogo(150.dp, Modifier.align(Alignment.CenterHorizontally))
-            Text("Welcome to LinkSouls", fontWeight = FontWeight.ExtraBold, fontSize = 18.sp, color = MaterialTheme.colorScheme.onPrimaryContainer)
+            Text(me.name.trim().substringBefore(" ").take(24).takeIf { it.isNotEmpty() }?.let { "Welcome, $it" } ?: "Welcome to LinkSouls", fontWeight = FontWeight.ExtraBold, fontSize = 18.sp, color = MaterialTheme.colorScheme.onPrimaryContainer)
             Text(
-                "Your Soul ID is ${prettyId(me.code)}. It works like a phone number — share it and friends can message you. Nobody sees your real number or email.",
+                "Your Soul ID is ${prettyId(me.code)}. Share it with a friend so they can message you without needing your phone number.",
                 fontSize = 13.sp, color = MaterialTheme.colorScheme.onPrimaryContainer
             )
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(onClick = { vm.soulsOpen(SRoute.Contacts) }) { Text("Start a chat") }
-                OutlinedButton(onClick = { shareText(ctx, inviteText(me)) }) { Text("Invite friends") }
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(modifier = Modifier.fillMaxWidth(), onClick = { vm.soulsOpen(SRoute.Contacts) }) { Text("Start a chat") }
+                OutlinedButton(modifier = Modifier.fillMaxWidth(), onClick = { shareText(ctx, inviteText(me)) }) { Text("Share Soul ID") }
             }
         }
     }
@@ -657,11 +657,11 @@ fun NewMessage(vm: VaultViewModel, back:(()->Unit)?=null) {
             } else {
                 item { ActionRow(Icons.Rounded.Groups, "New group") { go(SRoute.NewRoom(false)) } }
                 item { ActionRow(Icons.Rounded.Campaign, "New channel") { go(SRoute.NewRoom(true)) } }
-                item { ActionRow(Icons.Rounded.QrCodeScanner, "Scan a Soul ID or invite QR") { scan.launch(ScanOptions().setDesiredBarcodeFormats(ScanOptions.QR_CODE).setPrompt("Scan a LinkSouls QR code").setBeepEnabled(false).setOrientationLocked(false)) } }
+                item { ActionRow(Icons.Rounded.QrCodeScanner, "Scan a Soul ID or invite QR code") { scan.launch(ScanOptions().setDesiredBarcodeFormats(ScanOptions.QR_CODE).setPrompt("Scan a LinkSouls QR code").setBeepEnabled(false).setOrientationLocked(false)) } }
                 item { ActionRow(Icons.Rounded.QrCode2, "Join with invite code") { join = true } }
                 item { ActionRow(Icons.Rounded.Bookmark, "Saved Messages") { SoulsState.me?.let { m -> vm.launchSafe { go(SRoute.Room(SoulsRepo.savedChat(m))) } } } }
                 item { Text("People", Modifier.padding(start = 16.dp, top = 14.dp, bottom = 4.dp), color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold, fontSize = 13.sp) }
-                if (people.isEmpty()) item { Text("Type a friend's Soul ID above to find them.", Modifier.padding(16.dp), color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                if (people.isEmpty()) item { Text("Enter a friend's Soul ID or scan their QR code.", Modifier.padding(16.dp), color = MaterialTheme.colorScheme.onSurfaceVariant) }
                 items(people, key = { it }) { id ->
                     val s by produceState<Soul?>(null, id) { value = SoulsRepo.user(id) }
                     s?.let { p -> PersonRow(p, local, sub = lastSeen(p)) { openChatWith(vm, p, replace = back==null) } }

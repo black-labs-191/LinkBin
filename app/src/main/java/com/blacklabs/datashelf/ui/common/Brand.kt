@@ -121,30 +121,9 @@ fun PlusBadge(size: Dp, modifier: Modifier = Modifier) {
     ) { Icon(Icons.Rounded.Add, "Add", tint = Color.White, modifier = Modifier.size(size * 0.66f)) }
 }
 
-/**
- * The empty LinkBin basket (from the logo, without the chain) with a plus on it.
- * plus = "top" puts the plus on the rim, "center" on the orange label.
- */
 @Composable
 fun BasketButton(width: Dp, plus: String = "top", modifier: Modifier = Modifier, onClick: () -> Unit) {
-    val press = remember { MutableInteractionSource() }
-    val pressed by press.collectIsPressedAsState()
-    val s by animateFloatAsState(if (pressed) 0.86f else 1f, spring(dampingRatio = 0.45f, stiffness = 520f), label = "basket")
-    val bh = width * (248f / 378f)
-    val badge = width * 0.40f
-    val total = if (plus == "top") bh + badge * 0.5f else bh
-    Box(
-        modifier.size(width, total)
-            .graphicsLayer { scaleX = s; scaleY = s }
-            .clickable(interactionSource = press, indication = null, onClick = onClick)
-    ) {
-        Image(
-            painterResource(R.drawable.basket_empty), "Add to LinkBin",
-            Modifier.align(Alignment.BottomCenter).size(width, bh)
-        )
-        if (plus == "top") PlusBadge(badge, Modifier.align(Alignment.TopCenter))
-        else PlusBadge(badge * 0.92f, Modifier.align(Alignment.Center).offset(y = -bh * 0.08f))
-    }
+    Image(painterResource(R.drawable.basket_add), "Add to LinkBin", modifier.size(width).clickable(onClick = onClick))
 }
 
 fun basketWidth(size: String): Dp = when (size) { "s" -> 50.dp; "l" -> 66.dp; else -> 58.dp }

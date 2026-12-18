@@ -173,7 +173,7 @@ object BarKit {
         BarOption("bubbleisland", "Bubble island", "Round island with big margins")
     )
     val baskets = listOf(
-        BarOption("logo", "Basket + plus", "Plus on the rim"),
+        BarOption("logo", "LinkBin basket", "Orange plus in the centre"),
         BarOption("label", "Plus on label"),
         BarOption("plain", "Basket only"),
         BarOption("corner", "Corner plus"),
@@ -234,6 +234,10 @@ object BarKit {
     val iconSizes = listOf(BarOption("s", "Small icons"), BarOption("m", "Normal icons"), BarOption("l", "Big icons"))
 
     private val presetLines = listOf(
+        "Galaxy Split|split|logo|pill|rounded|jewel|all|glass|m|m",
+        "Pearl Float|floating|logo|dot|outlined|none|all|white|m|m",
+        "Midnight Dock|docked|logo|dot|rounded|halo|all|twilight|m|m",
+        "Mint Island|capsule|logo|lift|play|soda|selected|lagoon|m|m",
         "LinkSouls Bloom|split|logo|dot|play|jewel|all|lagoon|m|m",
         "Lavender Soda|floating|ring|underline|studio|soda|all|lilac|m|m",
         "Orchid Lights|capsule|glow|dot|outlined|halo|selected|orchid|m|l",
@@ -925,7 +929,8 @@ fun BasketView(kind: String, width: Dp, paint: BarPaint, onClick: () -> Unit, mo
     val tap = Modifier.graphicsLayer { scaleX = s; scaleY = s }.clickable(interactionSource = press, indication = null, onClick = onClick)
 
     when (kind) {
-        "label", "plain", "corner", "tilted", "glow", "logo", "mono", "light", "line", "bottomplus" -> Box(modifier.size(width, bh).then(tap)) {
+        "logo" -> Image(painterResource(R.drawable.basket_add), "Add to LinkBin", modifier.size(width).then(tap))
+        "label", "plain", "corner", "tilted", "glow", "mono", "light", "line", "bottomplus" -> Box(modifier.size(width, bh).then(tap)) {
             if (kind == "glow") {
                 Box(Modifier.align(Alignment.Center).size(width * 1.25f).drawBehind {
                     drawCircle(Brush.radialGradient(listOf(look.accent.copy(alpha = 0.45f), Color.Transparent), center, size.minDimension / 2f), size.minDimension / 2f, center)
@@ -938,7 +943,7 @@ fun BasketView(kind: String, width: Dp, paint: BarPaint, onClick: () -> Unit, mo
                 else -> Image(colored, "Add to LinkBin", Modifier.fillMaxSize().then(if (kind == "tilted") Modifier.rotate(-9f) else Modifier))
             }
             when (kind) {
-                "logo", "glow", "tilted", "mono", "light", "line" -> PlusBadge(badge, Modifier.align(Alignment.TopCenter).offset(y = -badge * 0.55f))
+                "glow", "tilted", "mono", "light", "line" -> PlusBadge(badge, Modifier.align(Alignment.TopCenter).offset(y = -badge * 0.55f))
                 "label" -> PlusBadge(badge * 0.9f, Modifier.align(Alignment.BottomCenter).offset(y = -bh * 0.12f))
                 "corner" -> PlusBadge(badge * 0.74f, Modifier.align(Alignment.TopEnd).offset(x = badge * 0.25f, y = -badge * 0.3f))
                 "bottomplus" -> PlusBadge(badge * 0.8f, Modifier.align(Alignment.BottomCenter).offset(y = badge * 0.45f))

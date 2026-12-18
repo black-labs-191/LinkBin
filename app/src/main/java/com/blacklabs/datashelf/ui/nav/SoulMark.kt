@@ -26,7 +26,7 @@ import com.blacklabs.datashelf.ui.theme.LocalLook
 object SoulsBarIcon {
     var style by mutableStateOf("logo")
     val options = listOf("heart" to "Heart", "duo" to "Duo", "orbit" to "Orbit", "bolt" to "Spark",
-        "send" to "Plane", "icon" to "Chat", "logo" to "Original")
+        "send" to "Plane", "icon" to "Chat", "logo" to "Selected logo")
 }
 
 @Composable
@@ -34,7 +34,7 @@ fun SoulMark(modifier: Modifier, style: String = SoulsBarIcon.style, tint: Color
              tile: Boolean = false, label: String = "LinkSouls") {
     val look = LocalLook.current
     if (style == "logo") {
-        Image(painterResource(R.drawable.linksouls_icon), label, modifier.clip(RoundedCornerShape(28)))
+        Image(painterResource(com.blacklabs.datashelf.ui.souls.currentSoulLogo()), label, modifier.clip(RoundedCornerShape(28)))
         return
     }
     val ink = if (tile) Color.White else tint

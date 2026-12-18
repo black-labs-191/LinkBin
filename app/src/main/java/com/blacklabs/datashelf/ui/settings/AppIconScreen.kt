@@ -49,6 +49,10 @@ import com.blacklabs.datashelf.ui.common.softShadow
 
 /** The launcher icon styles. Each one is an <activity-alias> in the manifest. */
 object AppIcons {
+    val finishes = listOf("clean" to "Clean", "gold" to "Gold rim", "double" to "Double rim")
+    val backgrounds = listOf("galaxy", "pearl", "lagoon", "iris", "apricot", "midnight")
+    fun featured(shape: String) = finishes.any { it.first == shape }
+
     val shapes = listOf(
         "system" to "Phone's shape", "circle" to "Circle", "rounded" to "Rounded", "soft" to "Extra round",
         "squircle" to "Squircle", "teardrop" to "Teardrop", "leaf" to "Leaf", "pebble" to "Pebble", "square" to "Square",
@@ -77,10 +81,15 @@ object AppIcons {
 
     private fun noColor(shape: String) = shape == "none" || shape == "nonelight"
 
-    fun aliasClass(shape: String, color: String): String =
-        "com.blacklabs.datashelf.Icon" + cap(shape) + (if (noColor(shape)) "" else cap(color))
+    // Retain the default component on upgrade so existing home shortcuts still resolve.
+    fun aliasClass(shape: String, color: String): String = "com.blacklabs.datashelf.Icon" + when {
+        shape == "clean" && color == "galaxy" -> "SystemCream"
+        shape == "system" && color == "cream" -> "ClassicCream"
+        else -> cap(shape) + (if (noColor(shape)) "" else cap(color))
+    }
 
     private fun all(): List<String> =
+        finishes.flatMap { (s, _) -> backgrounds.map { aliasClass(s, it) } } +
         shapes.flatMap { (s, _) -> if (noColor(s)) listOf(aliasClass(s, "")) else colors.map { (c, _) -> aliasClass(s, c) } }
 
     /** Turns on the chosen icon and turns every other one off (only touching the ones that need it). */
@@ -119,7 +128,12 @@ fun IconSample(shape: String, color: String, size: Dp, selected: Boolean = false
             .then(if (selected) Modifier.border(2.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(18.dp)) else Modifier),
         contentAlignment = Alignment.Center
     ) {
-        when (shape) {
+        if (AppIcons.featured(shape)) {
+            val id = remember(shape, color) {
+                ctx.resources.getIdentifier("bin_${shape}_$color", "drawable", ctx.packageName)
+            }
+            if (id != 0) Image(painterResource(id), color, Modifier.size(size))
+        } else when (shape) {
             "none" -> Image(painterResource(R.drawable.ic_launcher_logo_big), null, Modifier.size(size * 1.25f))
             "nonelight" -> Image(painterResource(R.drawable.ic_launcher_logo_big_light), null, Modifier.size(size * 1.25f))
             "system" -> Box(
@@ -152,9 +166,12 @@ fun IconSample(shape: String, color: String, size: Dp, selected: Boolean = false
 fun AppIconScreen(vm: VaultViewModel) {
     val prefs = vm.prefs
     val ctx = LocalContext.current
-    var shape by remember { mutableStateOf(prefs.custom("app.icon.shape", "system")) }
-    var color by remember { mutableStateOf(prefs.custom("app.icon.color", "cream")) }
-    val applied = prefs.custom("app.icon.shape", "system") == shape && prefs.custom("app.icon.color", "cream") == color
+    val savedShape = prefs.custom("app.icon.shape", "clean")
+    val savedColor = prefs.custom("app.icon.color", "galaxy")
+    var shape by remember { mutableStateOf(savedShape) }
+    var color by remember { mutableStateOf(savedColor) }
+    val applied = savedShape == shape && savedColor == color
+    val featured = AppIcons.featured(shape)
     SettingsPage("App icon", "Shape and colour of the LinkBin icon", onBack = { vm.page = com.blacklabs.datashelf.Page.CUSTOMS }) {
         Box(Modifier.fillMaxWidth().height(170.dp).clip(RoundedCornerShape(24.dp)).background(Brush.linearGradient(listOf(Color(0xFF3B3240), Color(0xFF1E2A2A)))), contentAlignment = Alignment.Center) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -162,12 +179,43 @@ fun AppIconScreen(vm: VaultViewModel) {
                 Text("LinkBin", color = Color.White, fontSize = 14.sp, modifier = Modifier.padding(top = 4.dp))
             }
         }
+        Group("LinkBin backgrounds") {
+            AppIcons.backgrounds.chunked(3).forEach { row ->
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                    row.forEach { key ->
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            IconSample(if (featured) shape else "clean", key, 60.dp, featured && color == key) {
+                                if (!featured) shape = "clean"
+                                color = key
+                            }
+                            Text(key.replaceFirstChar { it.uppercaseChar() }, fontSize = 12.sp)
+                        }
+                    }
+                }
+            }
+        }
+        Group("LinkBin borders") {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                AppIcons.finishes.forEach { (key, label) ->
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        IconSample(key, if (featured) color else "galaxy", 52.dp, shape == key) {
+                            if (!featured) color = "galaxy"
+                            shape = key
+                        }
+                        Text(label, fontSize = 12.sp)
+                    }
+                }
+            }
+        }
         Group("Border shape (${AppIcons.shapes.size})") {
             AppIcons.shapes.chunked(3).forEach { row ->
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
                     row.forEach { (k, label) ->
                         Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(4.dp)) {
-                            IconSample(k, color, 54.dp, selected = shape == k) { shape = k }
+                            IconSample(k, if (featured) "cream" else color, 54.dp, selected = shape == k) {
+                                if (featured) color = "cream"
+                                shape = k
+                            }
                             Text(label, fontSize = 12.sp, textAlign = TextAlign.Center, fontWeight = if (shape == k) FontWeight.Bold else FontWeight.Normal)
                         }
                     }
@@ -178,7 +226,7 @@ fun AppIconScreen(vm: VaultViewModel) {
                 fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
-        if (shape != "none" && shape != "nonelight") Group("Colour (${AppIcons.colors.size})") {
+        if (!featured && shape != "none" && shape != "nonelight") Group("Colour (${AppIcons.colors.size})") {
             AppIcons.colors.chunked(5).forEach { row ->
                 Row(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
                     row.forEach { (k, label) ->

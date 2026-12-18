@@ -419,10 +419,26 @@ private fun CompositionSample(look: ItemLook) {
 @Composable
 fun CustomizeScreen(vm: VaultViewModel) {
     val prefs = vm.prefs
+    var preview by remember { mutableStateOf(false) }
+    if (preview) {
+        androidx.compose.ui.window.Dialog(
+            onDismissRequest = { preview = false },
+            properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)
+        ) {
+            com.blacklabs.datashelf.ui.splash.SplashScreen(
+                seconds = if (prefs.splashSeconds > 0) prefs.splashSeconds.toFloat() else 5f,
+                tapToSkip = prefs.splashTapSkip
+            ) { preview = false }
+        }
+    }
     SettingsPage("Text, motion & opening", null, onBack = { vm.page = com.blacklabs.datashelf.Page.CUSTOMS }) {
         Group("Opening animation") {
             Text("Length: ${if (prefs.splashSeconds == 0) "off" else "${prefs.splashSeconds} seconds"}", fontWeight = FontWeight.Medium)
-            Choices(listOf("7" to "7 s", "10" to "10 s", "5" to "5 s", "3" to "3 s", "0" to "Off"), prefs.splashSeconds.toString()) { prefs.saveSplashSeconds(it.toInt()) }
+            Choices(listOf("3" to "3 s", "5" to "5 s", "7" to "7 s", "10" to "10 s", "0" to "Off"), prefs.splashSeconds.toString()) { prefs.saveSplashSeconds(it.toInt()) }
+            Text("Shorter times speed up the whole animation. Longer times slow it down.", fontSize = 12.sp)
+            OutlinedButton(onClick = { preview = true }, modifier = Modifier.fillMaxWidth()) {
+                Text(if (prefs.splashSeconds > 0) "Preview animation · ${prefs.splashSeconds} s" else "Preview animation · 5 s (opening stays off)")
+            }
             Toggle("Tap to skip", "A tap on the opening screen goes straight in", prefs.splashTapSkip) { prefs.saveSplashTapSkip(it) }
         }
         Group("Text and motion") {

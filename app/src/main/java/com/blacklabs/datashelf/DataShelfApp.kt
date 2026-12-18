@@ -76,7 +76,7 @@ class DataShelfApp : Application(), coil.ImageLoaderFactory {
         }
         if (restored) {
             try {
-                com.blacklabs.datashelf.ui.settings.AppIcons.apply(this, prefs.custom("app.icon.shape", "system"), prefs.custom("app.icon.color", "cream"))
+                com.blacklabs.datashelf.ui.settings.AppIcons.apply(this, prefs.custom("app.icon.shape", "clean"), prefs.custom("app.icon.color", "galaxy"))
             } catch (_: Throwable) { }
         }
         com.blacklabs.datashelf.backup.BackupWorker.schedule(this)

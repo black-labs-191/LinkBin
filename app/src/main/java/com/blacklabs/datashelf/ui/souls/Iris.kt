@@ -74,6 +74,7 @@ internal fun InboxControls(local:SoulsLocal) {
     var edit by remember { mutableStateOf(false) }
     if(edit && uid!=null) FolderEditor(local,uid) { edit=false }
     Text("Chats homepage",Modifier.padding(16.dp),fontWeight=FontWeight.Bold)
+    LogoPicker(local.prefs)
     WallpaperPicker(local)
     SoulsCard {
         TextButton(onClick={
@@ -87,6 +88,7 @@ internal fun InboxControls(local:SoulsLocal) {
             listOf("stories","avatar","actions").forEach {local.show(it,false)}
             listOf("search","previewText","time","online").forEach {local.show(it,true)}
         }) { Text("Restore Iris homepage and theme") }
+        NavigationLooks(local,true)
         Choices(local,"Folders","layout","Left","Right","Top")
         if(local.bar("layout")=="Top") Choices(local,"Filters","filters","Pills","Squares","Tabs")
         else {
