@@ -26,10 +26,13 @@ import com.blacklabs.datashelf.ui.theme.ThemeEngine
 private data class Action(val title: String, val icon: ImageVector, val color: Color, val click: () -> Unit)
 
 @Composable
-fun SoulsShortcuts(vm: VaultViewModel, join: () -> Unit) {
+fun SoulsShortcuts(vm: VaultViewModel, customize:()->Unit, join: () -> Unit) {
+    val local=SoulsLocal(vm.prefs)
+    val mode=local.bar("shortcuts")
+    val primary=MaterialTheme.colorScheme.primary
     val me = SoulsState.me
     val actions = listOf(
-        Action("Themes", Icons.Rounded.Palette, Color(0xFF8750DD)) { vm.soulsOpen(SRoute.Settings) },
+        Action("Themes", Icons.Rounded.Palette, Color(0xFF8750DD)) { customize() },
         Action("Saved", Icons.Rounded.Bookmark, Color(0xFF1879D8)) {
             if (me == null) vm.say("Still connecting") else vm.launchSafe {
                 val id = SoulsRepo.savedChat(me)
@@ -43,11 +46,12 @@ fun SoulsShortcuts(vm: VaultViewModel, join: () -> Unit) {
         Action("Archive", Icons.Rounded.Archive, Color(0xFF486579)) { vm.soulsOpen(SRoute.Archived) }
     )
     LazyRow(Modifier.fillMaxWidth(),contentPadding=PaddingValues(horizontal=12.dp,vertical=6.dp),horizontalArrangement=Arrangement.spacedBy(7.dp)) {
-        items(actions) { a ->
+        items(actions.filter { local.enabled("action."+it.title) }) { a ->
+            val hue = if(mode=="Theme") primary else a.color
             Column(Modifier.width(66.dp).clip(RoundedCornerShape(16.dp)).clickable(onClick=a.click).padding(vertical=5.dp),
                 horizontalAlignment=Alignment.CenterHorizontally) {
-                Box(Modifier.size(40.dp).clip(RoundedCornerShape(14.dp)).background(Brush.linearGradient(listOf(lerp(a.color,Color.White,.24f),a.color))),
-                    contentAlignment=Alignment.Center) { Icon(a.icon,null,tint=Color.White,modifier=Modifier.size(23.dp)) }
+                Box(Modifier.size(40.dp).clip(if(mode=="Round") RoundedCornerShape(50) else RoundedCornerShape(14.dp)).background(if(mode=="Plain") SolidColor(Color.Transparent) else Brush.linearGradient(listOf(lerp(hue,Color.White,.24f),hue))),
+                    contentAlignment=Alignment.Center) { Icon(a.icon,null,tint=if(mode=="Plain") hue else if(hue.luminance()>.26f) Color.Black else Color.White,modifier=Modifier.size(23.dp)) }
                 Text(a.title,Modifier.padding(top=4.dp),fontSize=11.sp,fontWeight=FontWeight.SemiBold,maxLines=1)
             }
         }

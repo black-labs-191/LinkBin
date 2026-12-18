@@ -1102,6 +1102,7 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
     fun barKey(): String = tabKey(tab)
 
     fun selectBar(key: String) {
+        if (key=="souls") { page=Page.CHATS; return }
         when (key) {
             "themes" -> { page = Page.THEME; return }
             "cleaner" -> { page = Page.CLEANER; return }

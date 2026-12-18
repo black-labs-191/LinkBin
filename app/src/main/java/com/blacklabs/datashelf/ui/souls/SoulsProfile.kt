@@ -162,7 +162,7 @@ fun SoulIdCard(vm: VaultViewModel, me: Soul) {
 
 /** Your profile: photo, name, bio, @username and Soul ID. */
 @Composable
-fun MyProfile(vm: VaultViewModel) {
+fun MyProfile(vm: VaultViewModel,back:(()->Unit)?=null) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     val me = SoulsState.me
@@ -181,8 +181,8 @@ fun MyProfile(vm: VaultViewModel) {
         }
     }
     Column(Modifier.fillMaxSize()) {
-        SoulsTopBar("My profile", null, onBack = { SoulsNav.pop() }) {
-            IconButton(onClick = { SoulsNav.push(SRoute.Settings) }) { Icon(Icons.Rounded.Settings, "Settings") }
+        SoulsTopBar("My profile", null, onBack = { if(back==null) SoulsNav.pop() else back() }) {
+            IconButton(onClick = { vm.soulsOpen(SRoute.Settings) }) { Icon(Icons.Rounded.Settings, "Settings") }
         }
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).navigationBarsPadding().padding(bottom = 30.dp)) {
             Box(Modifier.fillMaxWidth().padding(top = 8.dp), contentAlignment = Alignment.Center) {

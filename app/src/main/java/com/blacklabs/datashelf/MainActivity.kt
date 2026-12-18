@@ -477,7 +477,7 @@ private fun Shell(vm: VaultViewModel) {
             }
         }
 
-        if (vm.overlay == null && vm.page == null && vm.selected.isEmpty()) {
+        if (vm.tab != Tab.SOULS && vm.overlay == null && vm.page == null && vm.selected.isEmpty()) {
             LinkBinBottomBar(
                 cfg = barCfg,
                 tabs = barTabsFrom(prefs.navTabs),

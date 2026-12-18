@@ -103,6 +103,7 @@ import com.blacklabs.datashelf.souls.SoulsRepo
 fun SoulsPage(vm: VaultViewModel) {
     val ctx = LocalContext.current
     val local = remember(vm) { SoulsLocal(vm.prefs) }
+    var active by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("Chats") }
     val startedEmpty = remember { SoulsNav.stack.isEmpty() }
     val stack = SoulsNav.stack
     LaunchedEffect(stack.isEmpty()) { if (stack.isEmpty() && !startedEmpty) vm.page = null }
@@ -115,7 +116,7 @@ fun SoulsPage(vm: VaultViewModel) {
             }
             AnimatedContent(stack.lastOrNull(), transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(120)) }, label = "souls") { r ->
                 when (r) {
-                    null -> SoulsHome(vm, null)
+                    null -> SoulsShell(vm,active,{ active=it }) { vm.page=null }
                     is SRoute.Room -> {
                         var access by remember(r.id, SoulsState.uid) { mutableStateOf(false) }
                         if (local.isLocked(r.id) && !access) LockedView {
@@ -142,7 +143,10 @@ fun SoulsTab(vm: VaultViewModel, padding: PaddingValues) {
     val local = remember(vm) { SoulsLocal(vm.prefs) }
     SoulsTheme(vm, background = true) {
         if (local.lockAll && !SoulsState.unlocked) Box(Modifier.padding(padding)) { LockedView { unlock(ctx, "Unlock LinkSouls") { SoulsState.unlocked = true } } }
-        else SoulsHome(vm, padding)
+        else {
+            var active by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("Chats") }
+            SoulsShell(vm,active,{active=it}) {vm.tab=com.blacklabs.datashelf.Tab.HOME}
+        }
     }
 }
 
@@ -213,7 +217,8 @@ fun SetupNotices(vm: VaultViewModel): Boolean {
 /** The LinkSouls chat list: stories, filters, pinned and archived chats. [padding] is set when shown as a bottom-bar tab. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun SoulsHome(vm: VaultViewModel, padding: PaddingValues?, archived: Boolean = false) {
+fun SoulsHome(vm: VaultViewModel, padding: PaddingValues?, archived: Boolean = false,
+    exit:(()->Unit)?=null, customize:()->Unit={vm.soulsOpen(SRoute.Settings)}) {
     val ctx = LocalContext.current
     val local = remember(vm) { SoulsLocal(vm.prefs) }
     val me = SoulsState.me
@@ -265,12 +270,13 @@ fun SoulsHome(vm: VaultViewModel, padding: PaddingValues?, archived: Boolean = f
                     )
                 }
             } else Row(
-                Modifier.fillMaxWidth().then(if (padding == null) Modifier.statusBarsPadding() else Modifier).heightIn(min = 60.dp).padding(start = 6.dp, end = 4.dp),
+                Modifier.fillMaxWidth().then(if (padding == null) Modifier.statusBarsPadding() else Modifier).background(barSurface(local,"header")).heightIn(min = 60.dp).padding(start = 2.dp, end = 4.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
+                if (exit!=null) IconButton(onClick=exit,modifier=Modifier.size(40.dp)) { Icon(Icons.AutoMirrored.Rounded.ArrowBack,"Back to LinkBin") }
                 if (padding == null) IconButton(onClick = { if (!SoulsNav.pop()) vm.page = null }) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back") }
                 com.blacklabs.datashelf.ui.nav.SoulMark(
-                    Modifier.padding(start = if (padding == null) 0.dp else 8.dp, end = 9.dp).size(40.dp).clickable { vm.soulsOpen(SRoute.Settings) },
+                    Modifier.padding(start = 0.dp, end = 6.dp).size(35.dp).clickable { customize() },
                     tile = true, label = "LinkSouls themes and settings")
                 Column(Modifier.weight(1f)) {
                     Text(if (archived) "Archived chats" else "LinkSouls", maxLines=1, fontSize = 20.sp, fontWeight = FontWeight.ExtraBold)
@@ -279,11 +285,17 @@ fun SoulsHome(vm: VaultViewModel, padding: PaddingValues?, archived: Boolean = f
                         all == null -> "Connecting…"
                         else -> me?.let { "Soul ID " + prettyId(it.code) } ?: ""
                     }
-                    Text(status, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    val sub = when(local.bar("title")) {
+                        "Hidden" -> ""
+                        "Name" -> me?.name ?: status
+                        "Unread" -> "${all.orEmpty().count { it.unread(uid)>0 && it.id !in arch }} unread chats"
+                        else -> status
+                    }
+                    if(sub.isNotEmpty()) Text(sub, maxLines=1,overflow=TextOverflow.Ellipsis,fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                if (!archived && !local.enabled("actions")) IconButton(onClick = { vm.soulsOpen(SRoute.Settings) }) { Icon(Icons.Rounded.Settings, "Themes and settings") }
+                if (!archived && !local.enabled("actions")) IconButton(onClick = { customize() }) { Icon(Icons.Rounded.Settings, "Themes and settings") }
                 IconButton(onClick = { search = true }) { Icon(Icons.Rounded.Search, "Search") }
-                if (me != null) Box(Modifier.padding(horizontal = 4.dp).clip(CircleShape).clickable { vm.soulsOpen(SRoute.MyProfile) }) { SoulAvatar(me.name, me.photo, me.avatar, 34.dp) }
+                if (me != null && local.enabled("avatar") && !archived && local.enabled("actions")) Box(Modifier.padding(horizontal = 4.dp).clip(CircleShape).clickable { vm.soulsOpen(SRoute.MyProfile) }) { SoulAvatar(me.name, me.photo, me.avatar, 34.dp) }
                 Box {
                     IconButton(onClick = { menu = true }) { Icon(Icons.Rounded.MoreVert, "Menu") }
                     DropdownMenu(menu, { menu = false }) {
@@ -300,14 +312,14 @@ fun SoulsHome(vm: VaultViewModel, padding: PaddingValues?, archived: Boolean = f
                         DropdownMenuItem({ Text("Read all") }, {
                             menu = false; all.orEmpty().filter { it.unread(uid) > 0 }.forEach { c -> vm.launchSafe { SoulsRepo.markRead(c, local.receipts) } }
                         }, leadingIcon = { Icon(Icons.Rounded.DoneAll, null) })
-                        DropdownMenuItem({ Text("Settings") }, { menu = false; vm.soulsOpen(SRoute.Settings) }, leadingIcon = { Icon(Icons.Rounded.Settings, null) })
+                        DropdownMenuItem({ Text("Settings") }, { menu = false; customize() }, leadingIcon = { Icon(Icons.Rounded.Settings, null) })
                     }
                 }
             }
 
             if (!archived && !search && local.enabled("actions")) {
-                if (SoulsState.uid != null) SoulsShortcuts(vm) { join = true }
-                else TextButton(onClick = { vm.soulsOpen(SRoute.Settings) }) { Text("Themes and settings") }
+                if (SoulsState.uid != null) SoulsShortcuts(vm,customize) { join = true }
+                else TextButton(onClick = { customize() }) { Text("Themes and settings") }
             }
             val ok = SetupNotices(vm)
             if (ok && SoulsState.uid != null) {
@@ -318,7 +330,15 @@ fun SoulsHome(vm: VaultViewModel, padding: PaddingValues?, archived: Boolean = f
                             val chips = listOf("all" to "All", "unread" to "Unread", "favorites" to "Favorites") + folders.map { "list:$it" to it } + listOf("personal" to "Personal", "groups" to "Groups", "channels" to "Channels", "drafts" to "Drafts", "pinned" to "Pinned", "muted" to "Muted")
                             items(chips) { (k, l) ->
                                 val n = when (k) { "unread" -> all.orEmpty().count { it.id !in arch && it.unread(uid) > 0 }; else -> 0 }
-                                FilterChip(filter == k, { filter = k }, label = { Text(if (n > 0) "$l  $n" else l) }, shape = RoundedCornerShape(50))
+                                val label = if (n > 0) "$l  $n" else l
+                                when(local.bar("filters")) {
+                                    "Tabs" -> TextButton(onClick={ filter=k }) {
+                                        Text(label,fontWeight=if(filter==k) FontWeight.Bold else FontWeight.Normal,
+                                            color=if(filter==k) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
+                                    }
+                                    else -> FilterChip(filter==k,{filter=k},label={Text(label)},
+                                        shape=if(local.bar("filters")=="Squares") RoundedCornerShape(8.dp) else RoundedCornerShape(50))
+                                }
                             }
                         }
                     }
@@ -524,7 +544,8 @@ fun JoinDialog(vm: VaultViewModel, onClose: () -> Unit) {
 
 /** New message: search by Soul ID / @username / email, contacts, and new group / channel. */
 @Composable
-fun NewMessage(vm: VaultViewModel) {
+fun NewMessage(vm: VaultViewModel, back:(()->Unit)?=null) {
+    fun go(r:SRoute) { if(back==null) SoulsNav.replace(r) else vm.soulsOpen(r) }
     val local = remember(vm) { SoulsLocal(vm.prefs) }
     val uid = SoulsState.uid ?: ""
     var query by remember { mutableStateOf("") }
@@ -537,15 +558,15 @@ fun NewMessage(vm: VaultViewModel) {
     val scan = rememberLauncherForActivityResult(ScanContract()) { r ->
         val t = r.contents ?: return@rememberLauncherForActivityResult
         when {
-            t.startsWith("linksouls-join:") -> SoulsState.me?.let { m -> vm.launchSafe { val id = SoulsRepo.join(m, t.removePrefix("linksouls-join:")); SoulsNav.replace(SRoute.Room(id)) } }
+            t.startsWith("linksouls-join:") -> SoulsState.me?.let { m -> vm.launchSafe { val id = SoulsRepo.join(m, t.removePrefix("linksouls-join:")); go(SRoute.Room(id)) } }
             else -> vm.launchSafe {
                 val s = SoulsRepo.find(t.removePrefix("linksouls:"))
-                if (s == null) vm.say("That QR code isn't a Soul ID") else SoulsNav.replace(SRoute.User(s.uid))
+                if (s == null) vm.say("That QR code isn't a Soul ID") else go(SRoute.User(s.uid))
             }
         }
     }
     Column(Modifier.fillMaxSize()) {
-        SoulsTopBar("New message", "${people.size} people", onBack = { SoulsNav.pop() })
+        SoulsTopBar(if(back==null) "New message" else "People", "${people.size} people", onBack = { if(back==null) SoulsNav.pop() else back() })
         TextField(
             query, { query = it; found = null }, Modifier.fillMaxWidth().padding(horizontal = 12.dp), singleLine = true,
             placeholder = { Text("Soul ID, @username or email") }, leadingIcon = { Icon(Icons.Rounded.Search, null) },
@@ -567,16 +588,16 @@ fun NewMessage(vm: VaultViewModel) {
                 }
                 found?.let { s -> PersonRow(s, local, sub = if (s.username.isNotBlank()) "@" + s.username else "Soul ID " + prettyId(s.code)) { vm.soulsOpen(SRoute.User(s.uid)) } }
             } else {
-                item { ActionRow(Icons.Rounded.Groups, "New group") { SoulsNav.replace(SRoute.NewRoom(false)) } }
-                item { ActionRow(Icons.Rounded.Campaign, "New channel") { SoulsNav.replace(SRoute.NewRoom(true)) } }
+                item { ActionRow(Icons.Rounded.Groups, "New group") { go(SRoute.NewRoom(false)) } }
+                item { ActionRow(Icons.Rounded.Campaign, "New channel") { go(SRoute.NewRoom(true)) } }
                 item { ActionRow(Icons.Rounded.QrCodeScanner, "Scan a Soul ID or invite QR") { scan.launch(ScanOptions().setDesiredBarcodeFormats(ScanOptions.QR_CODE).setPrompt("Scan a LinkSouls QR code").setBeepEnabled(false).setOrientationLocked(false)) } }
                 item { ActionRow(Icons.Rounded.QrCode2, "Join with invite code") { join = true } }
-                item { ActionRow(Icons.Rounded.Bookmark, "Saved Messages") { SoulsState.me?.let { m -> vm.launchSafe { SoulsNav.replace(SRoute.Room(SoulsRepo.savedChat(m))) } } } }
+                item { ActionRow(Icons.Rounded.Bookmark, "Saved Messages") { SoulsState.me?.let { m -> vm.launchSafe { go(SRoute.Room(SoulsRepo.savedChat(m))) } } } }
                 item { Text("People", Modifier.padding(start = 16.dp, top = 14.dp, bottom = 4.dp), color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold, fontSize = 13.sp) }
                 if (people.isEmpty()) item { Text("Type a friend's Soul ID above to find them.", Modifier.padding(16.dp), color = MaterialTheme.colorScheme.onSurfaceVariant) }
                 items(people, key = { it }) { id ->
                     val s by produceState<Soul?>(null, id) { value = SoulsRepo.user(id) }
-                    s?.let { p -> PersonRow(p, local, sub = lastSeen(p)) { openChatWith(vm, p, replace = true) } }
+                    s?.let { p -> PersonRow(p, local, sub = lastSeen(p)) { openChatWith(vm, p, replace = back==null) } }
                 }
             }
         }

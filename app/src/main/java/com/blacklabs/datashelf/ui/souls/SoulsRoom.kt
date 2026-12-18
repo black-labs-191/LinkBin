@@ -378,7 +378,7 @@ fun SoulsRoom(vm: VaultViewModel, chatId: String) {
         ChatWallpaper(wall.substringBefore('?'))
         Column(Modifier.fillMaxSize().imePadding()) {
             // ------------------------------------------------ top bar
-            Surface(color = MaterialTheme.colorScheme.surface.copy(alpha = 0.96f), shadowElevation = 2.dp) {
+            Surface(color = barSurface(local,"toolbar"), shadowElevation = 2.dp) {
                 Row(Modifier.fillMaxWidth().statusBarsPadding().height(62.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                     when {
                         selected.isNotEmpty() -> {
@@ -585,6 +585,12 @@ fun SoulsRoom(vm: VaultViewModel, chatId: String) {
                             }
                         }
                     }
+                    if (local.bar("compose")=="Quick" && c?.canPost(uid)==true && !recording && !blocked && editing==null) {
+                        ComposeTools({repliesOpen=true},{
+                            if(androidx.core.content.ContextCompat.checkSelfPermission(ctx, Manifest.permission.CAMERA)==android.content.pm.PackageManager.PERMISSION_GRANTED) launchCamera()
+                            else camPerm.launch(Manifest.permission.CAMERA)
+                        },{pickGallery.launch("image/*")},{pickFiles.launch("*/*")},{pollPick=true})
+                    }
                     when {
                         c == null -> Spacer(Modifier.height(56.dp))
                         blocked -> TextButton(onClick = { local.toggleBlock(c.other(uid)) }, modifier = Modifier.fillMaxWidth().height(56.dp)) { Text("Unblock to send messages") }
@@ -595,7 +601,7 @@ fun SoulsRoom(vm: VaultViewModel, chatId: String) {
                             Text("  " + dur(recSecs), fontWeight = FontWeight.SemiBold)
                             Text("  Recording…", Modifier.weight(1f), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
                             Box(
-                                Modifier.size(48.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary).clickable { stopRec(true) },
+                                Modifier.size(48.dp).clip(local.sendShape()).background(MaterialTheme.colorScheme.primary).clickable { stopRec(true) },
                                 contentAlignment = Alignment.Center
                             ) { Icon(Icons.AutoMirrored.Rounded.Send, "Send voice", tint = MaterialTheme.colorScheme.onPrimary) }
                         }
@@ -611,7 +617,7 @@ fun SoulsRoom(vm: VaultViewModel, chatId: String) {
                                     }
                                 },
                                 Modifier.weight(1f).heightIn(min = 48.dp), placeholder = { Text(if (c.isChannel) "Broadcast" else "Message") }, maxLines = 6,
-                                shape = RoundedCornerShape(24.dp),
+                                shape = RoundedCornerShape(when(local.bar("input")) {"Soft" -> 14.dp; "Square" -> 4.dp; else -> 24.dp}),
                                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = if (local.enterSends) ImeAction.Send else ImeAction.Default),
                                 keyboardActions = KeyboardActions(onSend = { sendText() }),
                                 colors = TextFieldDefaults.colors(focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent)
@@ -619,14 +625,14 @@ fun SoulsRoom(vm: VaultViewModel, chatId: String) {
                             if (text.text.isBlank()) {
                                 IconButton(onClick = { attach = true }) { Icon(Icons.Rounded.AttachFile, "Attach") }
                                 Box(
-                                    Modifier.padding(start = 2.dp, end = 4.dp).size(48.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary).clickable {
+                                    Modifier.padding(start = 2.dp, end = 4.dp).size(48.dp).clip(local.sendShape()).background(MaterialTheme.colorScheme.primary).clickable {
                                         if (androidx.core.content.ContextCompat.checkSelfPermission(ctx, Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED) startRec()
                                         else micPerm.launch(Manifest.permission.RECORD_AUDIO)
                                     },
                                     contentAlignment = Alignment.Center
                                 ) { Icon(Icons.Rounded.Mic, "Voice message", tint = MaterialTheme.colorScheme.onPrimary) }
                             } else Box(
-                                Modifier.padding(start = 6.dp, end = 4.dp).size(48.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary).clickable { sendText() },
+                                Modifier.padding(start = 6.dp, end = 4.dp).size(48.dp).clip(local.sendShape()).background(MaterialTheme.colorScheme.primary).clickable { sendText() },
                                 contentAlignment = Alignment.Center
                             ) { Icon(if (editing != null) Icons.Rounded.Edit else Icons.AutoMirrored.Rounded.Send, "Send", tint = MaterialTheme.colorScheme.onPrimary) }
                         }

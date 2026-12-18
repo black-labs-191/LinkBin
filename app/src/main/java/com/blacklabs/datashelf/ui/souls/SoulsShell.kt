@@ -1,0 +1,246 @@
+package com.blacklabs.datashelf.ui.souls
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.*
+import androidx.compose.foundation.shape.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.*
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.blacklabs.datashelf.VaultViewModel
+import com.blacklabs.datashelf.souls.SoulsLocal
+import com.blacklabs.datashelf.ui.nav.SoulMark
+import com.blacklabs.datashelf.ui.theme.LocalLook
+
+private data class Destination(val name:String,val icon:ImageVector,val alt:ImageVector,val color:Color)
+private val destinations = listOf(
+    Destination("Chats",Icons.Rounded.Forum,Icons.Rounded.ChatBubble,Color(0xFF00786E)),
+    Destination("People",Icons.Rounded.People,Icons.Rounded.Contacts,Color(0xFF2F63CE)),
+    Destination("Updates",Icons.Rounded.AutoAwesome,Icons.Rounded.Campaign,Color(0xFFD45319)),
+    Destination("Customize",Icons.Rounded.Palette,Icons.Rounded.Tune,Color(0xFF7141C3)),
+    Destination("Me",Icons.Rounded.Person,Icons.Rounded.AccountCircle,Color(0xFFC92B6B))
+)
+private val controlDefaults = mapOf("dock" to "Float","icons" to "Color","labels" to "All",
+    "header" to "Glass","shortcuts" to "Tiles","filters" to "Pills","input" to "Round",
+    "order" to "Chats,People,Updates,Customize,Me","toolbar" to "Tint","title" to "Soul ID",
+    "send" to "Circle","compose" to "Quick","symbol" to "Classic")
+internal fun SoulsLocal.bar(part:String) = prefs.custom("souls.ui.$part",controlDefaults.getValue(part))
+private fun SoulsLocal.change(part:String,value:String) = prefs.saveCustom("souls.ui.$part",value)
+private fun SoulsLocal.ordered() = (bar("order").split(',').mapNotNull { key -> destinations.find { it.name==key } } + destinations).distinctBy { it.name }
+
+@Composable
+internal fun barSurface(local: SoulsLocal, part:String): Color {
+    val cs=MaterialTheme.colorScheme
+    return when(local.bar(part)) {
+        "Tint" -> cs.primaryContainer
+        "Glass" -> cs.surface.copy(alpha=.68f)
+        "Clear" -> Color.Transparent
+        else -> cs.surface
+    }
+}
+
+@Composable
+private fun Dock(local:SoulsLocal, selected:String, pick:(String)->Unit) {
+    val look=LocalLook.current
+    val cs=MaterialTheme.colorScheme
+    val mode=local.bar("dock")
+    val dark=mode=="Night"
+    val flat=mode=="Flat"
+    val symbols=local.bar("icons")
+    val labels=local.bar("labels")
+    val alternate=local.bar("symbol")=="Alternate"
+    val shape=when(mode) {
+        "Capsule" -> RoundedCornerShape(50)
+        "Square" -> RoundedCornerShape(12.dp)
+        "Flat" -> RectangleShape
+        else -> RoundedCornerShape(25.dp)
+    }
+    val back=when(mode) {
+        "Night" -> Color(0xFF172038)
+        "Glass" -> cs.surface.copy(alpha=.76f)
+        "Tint" -> cs.primaryContainer
+        else -> cs.surface
+    }
+    val onBack=if(dark) Color.White else if(mode=="Tint") cs.onPrimaryContainer else cs.onSurface
+    val unread=SoulsState.uid?.let { uid -> SoulsState.chats.orEmpty().count {
+        !local.isMuted(it.id) && !local.isArchived(it.id) && !(it.isDirect && local.isBlocked(it.other(uid))) && it.unread(uid)>0
+    }} ?: 0
+    Surface(Modifier.fillMaxWidth().padding(horizontal=if(flat) 0.dp else 10.dp,vertical=if(flat) 0.dp else 7.dp),
+        color=back, shape=shape,shadowElevation=if(flat) 1.dp else 7.dp) {
+        Row(Modifier.fillMaxWidth().padding(horizontal=if(mode=="Capsule") 10.dp else 4.dp,vertical=5.dp)) {
+            local.ordered().forEach { dest ->
+                val active=selected==dest.name
+                val color=when(symbols) {
+                    "Theme" -> look.accent
+                    "Mono" -> onBack
+                    else -> dest.color
+                }
+                val ink=if(dark || look.dark) lerp(color,Color.White,.35f) else color
+                val solid=active || symbols=="Tiles"
+                val tint=if(solid) { if(color.luminance()>.179f) Color.Black else Color.White } else ink
+                Column(Modifier.weight(1f).clip(RoundedCornerShape(18.dp)).clickable { pick(dest.name) }.padding(vertical=3.dp),
+                    horizontalAlignment=Alignment.CenterHorizontally) {
+                    Box(contentAlignment=Alignment.Center) {
+                        Box(Modifier.size(if(active) 46.dp else 33.dp,32.dp).clip(if(symbols=="Tiles") RoundedCornerShape(11.dp) else CircleShape)
+                            .background(if(solid) color else Color.Transparent),contentAlignment=Alignment.Center) {
+                            if(dest.name=="Chats") SoulMark(Modifier.size(23.dp),tint=tint,label="Chats")
+                            else Icon(if(alternate) dest.alt else dest.icon,dest.name,Modifier.size(22.dp),tint=tint)
+                        }
+                        if(dest.name=="Chats" && unread>0 && local.enabled("badge")) Box(Modifier.align(Alignment.TopEnd).offset(4.dp,(-2).dp)
+                            .clip(CircleShape).background(Color(0xFFCB2953)).padding(horizontal=4.dp)) {
+                            Text(if(unread>99) "99+" else unread.toString(),color=Color.White,fontSize=10.sp,lineHeight=14.sp)
+                        }
+                    }
+                    if(labels=="All" || (labels=="Active" && active)) Text(dest.name,fontSize=10.sp,lineHeight=14.sp,
+                        fontWeight=if(active) FontWeight.Bold else FontWeight.Medium,color=onBack.copy(alpha=if(active) 1f else .76f),
+                        maxLines=1,overflow=TextOverflow.Ellipsis)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun SoulsShell(vm:VaultViewModel,active:String,pick:(String)->Unit,exit:()->Unit) {
+    val local=remember(vm){ SoulsLocal(vm.prefs) }
+    val home={pick("Chats")}
+    BackHandler(enabled=vm.page==null || SoulsNav.stack.isEmpty()) { if(active=="Chats") exit() else home() }
+    Column(Modifier.fillMaxSize()) {
+        Box(Modifier.weight(1f).fillMaxWidth()) {
+            if (active!="Customize" && active!="Chats" && SoulsState.me==null) {
+                Column(Modifier.fillMaxSize().statusBarsPadding()) {
+                    if (SetupNotices(vm)) CircularProgressIndicator(Modifier.align(Alignment.CenterHorizontally).padding(28.dp))
+                }
+            } else when(active) {
+                "People" -> NewMessage(vm,home)
+                "Updates" -> Updates(vm,local,home)
+                "Customize" -> SoulsSettings(vm,home)
+                "Me" -> MyProfile(vm,home)
+                else -> Box(Modifier.fillMaxSize().statusBarsPadding()) {
+                    SoulsHome(vm,PaddingValues(0.dp),exit=exit,customize={pick("Customize")})
+                }
+            }
+        }
+        Box(Modifier.navigationBarsPadding()) { Dock(local,active,pick) }
+    }
+}
+
+@Composable
+private fun Updates(vm:VaultViewModel,local:SoulsLocal,back:()->Unit) {
+    var add by remember { mutableStateOf(false) }
+    var join by remember { mutableStateOf(false) }
+    val channels=SoulsState.chats.orEmpty().filter { it.isChannel && !local.isArchived(it.id) }.sortedByDescending { it.lastAt }
+    Column(Modifier.fillMaxSize()) {
+        SoulsTopBar("Updates","Stories and channels",onBack=back)
+        LazyColumn(Modifier.fillMaxSize()) {
+            item { StoriesRow(vm) }
+            item {
+                SoulsCard {
+                    ActionRow(Icons.Rounded.AddCircle,"Add a story") { add=true }
+                    ActionRow(Icons.Rounded.Campaign,"Create a channel") { vm.soulsOpen(SRoute.NewRoom(true)) }
+                    ActionRow(Icons.Rounded.Link,"Join by invite code") { join=true }
+                }
+                Text("My channels",Modifier.padding(16.dp),fontSize=18.sp,fontWeight=FontWeight.Bold)
+            }
+            if(channels.isEmpty()) item { Text("Channels you join will appear here.",Modifier.padding(horizontal=16.dp)) }
+            items(channels,key={it.id}) { ChatRow(vm,it,local) }
+        }
+    }
+    if(add) StoryComposer(vm) {add=false}
+    if(join) JoinDialog(vm) {join=false}
+}
+
+@Composable
+private fun Choices(local:SoulsLocal, title:String, key:String, vararg choices:String) {
+    Text(title,Modifier.padding(start=16.dp,top=10.dp),fontSize=14.sp,fontWeight=FontWeight.SemiBold)
+    LazyRow(contentPadding=PaddingValues(horizontal=14.dp),horizontalArrangement=Arrangement.spacedBy(6.dp)) {
+        items(choices.toList()) { value -> FilterChip(local.bar(key)==value,{local.change(key,value)}, label={Text(value)}) }
+    }
+}
+
+@Composable
+fun ShellControls(local:SoulsLocal) {
+    var section by remember { mutableStateOf("Navigation") }
+    var demo by remember { mutableStateOf("Customize") }
+    LazyRow(contentPadding=PaddingValues(horizontal=12.dp),horizontalArrangement=Arrangement.spacedBy(6.dp)) {
+        items(listOf("Navigation","Header","Shortcuts","Chat bar")) { label ->
+            FilterChip(section==label,{section=label},label={Text(label)})
+        }
+    }
+    SoulsCard {
+        when(section) {
+            "Navigation" -> {
+                Dock(local,demo) {demo=it}
+                Choices(local,"Bottom bar","dock","Float","Capsule","Glass","Tint","Square","Flat","Night")
+                Choices(local,"Icon colour","icons","Color","Theme","Tiles","Mono")
+                Choices(local,"Symbols","symbol","Classic","Alternate")
+                Choices(local,"Tab names","labels","All","Active","Hidden")
+                SwitchRow("Unread badge","Counts unmuted chats",local.enabled("badge")) {local.show("badge",it)}
+                Text("Reorder tabs",Modifier.padding(horizontal=16.dp),fontWeight=FontWeight.Bold)
+                val order=local.ordered()
+                order.forEachIndexed { i,d ->
+                    fun move(to:Int) {
+                        val next=order.toMutableList()
+                        next.add(to,next.removeAt(i))
+                        local.change("order",next.joinToString(","){it.name})
+                    }
+                    Row(Modifier.fillMaxWidth().padding(horizontal=14.dp),verticalAlignment=Alignment.CenterVertically) {
+                        Icon(d.icon,null,tint=d.color)
+                        Text(d.name,Modifier.weight(1f).padding(start=12.dp))
+                        IconButton(onClick={move(i-1)},enabled=i>0) {Icon(Icons.Rounded.ArrowUpward,"Move earlier")}
+                        IconButton(onClick={move(i+1)},enabled=i<order.lastIndex) {Icon(Icons.Rounded.ArrowDownward,"Move later")}
+                    }
+                }
+            }
+            "Header" -> {
+                Choices(local,"Chat list header","header","Glass","Tint","Solid","Clear")
+                Choices(local,"Subtitle","title","Soul ID","Name","Unread","Hidden")
+                Choices(local,"Conversation header","toolbar","Tint","Solid","Glass")
+                SwitchRow("Show profile photo",null,local.enabled("avatar")) {local.show("avatar",it)}
+            }
+            "Shortcuts" -> {
+                Choices(local,"Action icons","shortcuts","Tiles","Round","Theme","Plain")
+                Choices(local,"Chat filters","filters","Pills","Squares","Tabs")
+                SwitchRow("Show shortcuts",null,local.enabled("actions")) {local.show("actions",it)}
+                SwitchRow("Show stories in Chats","Always available in Updates",local.enabled("stories")) {local.show("stories",it)}
+                Text("Visible actions",Modifier.padding(16.dp),fontWeight=FontWeight.Bold)
+                listOf("Themes","Saved","New group","Channel","My ID","Join","Archive").forEach { key ->
+                    SwitchRow(key,null,local.enabled("action.$key")) {local.show("action.$key",it)}
+                }
+            }
+            else -> {
+                Choices(local,"Message box","input","Round","Soft","Square")
+                Choices(local,"Send and voice buttons","send","Circle","Tile","Petal")
+                Choices(local,"Composer shortcuts","compose","Quick","Minimal")
+                Text("Quick adds replies, camera, photos, files and polls above the keyboard.",Modifier.padding(14.dp),fontSize=13.sp)
+            }
+        }
+        TextButton(onClick={local.prefs.clearCustom("souls.ui.");local.prefs.clearCustom("souls.show.")},modifier=Modifier.padding(horizontal=8.dp)) {Text("Reset LinkSouls bars")}
+    }
+}
+
+@Composable
+fun ComposeTools(replies:()->Unit, camera:()->Unit, photos:()->Unit, files:()->Unit, poll:()->Unit) {
+    LazyRow(contentPadding=PaddingValues(horizontal=10.dp),horizontalArrangement=Arrangement.spacedBy(6.dp)) {
+        items(listOf("Replies" to replies,"Camera" to camera,"Photos" to photos,"Files" to files,"Poll" to poll)) { (label,action) ->
+            TextButton(onClick=action) {Text(label,fontSize=13.sp)}
+        }
+    }
+}
+
+fun SoulsLocal.sendShape() = when(bar("send")) {
+    "Tile" -> RoundedCornerShape(13.dp)
+    "Petal" -> RoundedCornerShape(50,50,12,50)
+    else -> RoundedCornerShape(50)
+}
