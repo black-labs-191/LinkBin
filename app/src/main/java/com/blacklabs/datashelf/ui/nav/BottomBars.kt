@@ -235,7 +235,7 @@ object BarKit {
 
     private val presetLines = listOf(
         "LinkSouls Bloom|split|logo|dot|play|jewel|all|lagoon|m|m",
-        "Lavender Soda|floating|ring|line|studio|soda|all|lilac|m|m",
+        "Lavender Soda|floating|ring|underline|studio|soda|all|lilac|m|m",
         "Orchid Lights|capsule|glow|dot|outlined|halo|selected|orchid|m|l",
         "Sunrise Petals|split|logo|lift|rounded|petal|all|sand|m|m",
         "Blue Hour|docked|raised|dot|studio|jewel|all|twilight|m|m",
@@ -332,6 +332,7 @@ object BarKit {
         "sharp" to "Edge", "dockline" to "Line Dock", "bubbleisland" to "Bubble"
     )
     private val colorNames = mapOf(
+        "lagoon" to "Sea glass", "lilac" to "Lilac", "orchid" to "Berry", "twilight" to "Blue hour",
         "glass" to "Glass", "theme" to "Theme", "white" to "Snow", "tinted" to "Tint", "pastel" to "Pastel",
         "outline" to "Outline", "accent" to "Accent", "gradient" to "Gradient", "dark" to "Dark", "black" to "Onyx",
         "neon" to "Neon", "frost" to "Frost", "sunset" to "Sunset", "ocean" to "Ocean", "forest" to "Forest",

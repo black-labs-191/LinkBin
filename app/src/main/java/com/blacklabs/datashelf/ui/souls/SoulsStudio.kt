@@ -27,15 +27,13 @@ private data class Action(val title: String, val icon: ImageVector, val color: C
 
 @Composable
 fun SoulsShortcuts(vm: VaultViewModel, join: () -> Unit) {
-    val ctx = androidx.compose.ui.platform.LocalContext.current
     val me = SoulsState.me
     val actions = listOf(
         Action("Themes", Icons.Rounded.Palette, Color(0xFF8750DD)) { vm.soulsOpen(SRoute.Settings) },
         Action("Saved", Icons.Rounded.Bookmark, Color(0xFF1879D8)) {
             if (me == null) vm.say("Still connecting") else vm.launchSafe {
                 val id = SoulsRepo.savedChat(me)
-                val open = { vm.soulsOpen(SRoute.Room(id)) }
-                if (SoulsLocal(vm.prefs).isLocked(id)) unlock(ctx, "Open saved messages", open) else open()
+                vm.soulsOpen(SRoute.Room(id))
             }
         },
         Action("New group", Icons.Rounded.Groups, Color(0xFF07867A)) { vm.soulsOpen(SRoute.NewRoom(false)) },
@@ -153,4 +151,41 @@ fun RoomFilters(selected: String, pick: (String)->Unit) {
             FilterChip(selected==k,{pick(k)},label={Text(k)})
         }
     }
+}
+
+@Composable
+fun FolderEditor(local: SoulsLocal, uid: String, chatId: String? = null, close: () -> Unit) {
+    val names = local.folders(uid)
+    var draft by remember { mutableStateOf("") }
+    var remove by remember { mutableStateOf<String?>(null) }
+    val name = draft.trim()
+    val unique = names.none { it.equals(name,true) }
+    AlertDialog(onDismissRequest=close,title={Text("Chat folders")},text={
+        Column {
+            Text(if(chatId==null) "Organize chats on this device. Hold a conversation to add it to a folder."
+                else "Select one or more folders for this conversation.",fontSize=13.sp)
+            LazyColumn(Modifier.heightIn(max=224.dp)) {
+                items(names,key={it}) { folder ->
+                    val members = local.folderChats(uid,folder)
+                    Row(Modifier.fillMaxWidth().then(if(chatId!=null) Modifier.clickable { local.toggleFolder(uid,folder,chatId) } else Modifier),
+                        verticalAlignment=Alignment.CenterVertically) {
+                        if(chatId!=null) Checkbox(chatId in members,null,Modifier.padding(end=10.dp))
+                        Text(folder,Modifier.weight(1f).padding(vertical=12.dp))
+                        if(chatId==null) {
+                            Text(members.size.toString())
+                            if(remove==folder) TextButton(onClick={local.removeFolder(uid,folder);remove=null}) { Text("Confirm") }
+                            else IconButton(onClick={remove=folder}) { Icon(Icons.Rounded.DeleteOutline,"Remove folder") }
+                        }
+                    }
+                }
+            }
+            if(remove!=null) Text("Only the folder will be removed. Chats stay in All.",fontSize=12.sp)
+            OutlinedTextField(draft,{draft=it.replace(",","").take(22)},label={Text("New folder")},singleLine=true,isError=!unique)
+            TextButton(enabled=name.isNotBlank() && unique,onClick={
+                local.createFolder(uid,name)
+                if(chatId!=null) local.toggleFolder(uid,name,chatId)
+                draft=""
+            }) { Text(if(chatId==null) "Create folder" else "Create and add chat") }
+        }
+    },confirmButton={TextButton(onClick=close) { Text("Done") }})
 }

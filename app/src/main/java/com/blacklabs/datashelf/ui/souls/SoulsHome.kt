@@ -116,7 +116,12 @@ fun SoulsPage(vm: VaultViewModel) {
             AnimatedContent(stack.lastOrNull(), transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(120)) }, label = "souls") { r ->
                 when (r) {
                     null -> SoulsHome(vm, null)
-                    is SRoute.Room -> SoulsRoom(vm, r.id)
+                    is SRoute.Room -> {
+                        var access by remember(r.id, SoulsState.uid) { mutableStateOf(false) }
+                        if (local.isLocked(r.id) && !access) LockedView {
+                            unlock(ctx,"Open locked chat") { access = true }
+                        } else SoulsRoom(vm, r.id)
+                    }
                     is SRoute.User -> UserProfile(vm, r.uid)
                     is SRoute.Info -> RoomInfo(vm, r.chatId)
                     is SRoute.NewRoom -> NewRoom(vm, r.channel)
@@ -215,7 +220,11 @@ fun SoulsHome(vm: VaultViewModel, padding: PaddingValues?, archived: Boolean = f
     val uid = SoulsState.uid ?: ""
     var search by remember { mutableStateOf(false) }
     var query by remember { mutableStateOf("") }
-    var filter by remember { mutableStateOf("all") }
+    var filter by remember(uid) { mutableStateOf("all") }
+    var editFolders by remember(uid) { mutableStateOf(false) }
+    val folders = local.folders(uid)
+    if (editFolders) FolderEditor(local,uid) { editFolders=false }
+    LaunchedEffect(folders) { if(filter.startsWith("list:") && filter.removePrefix("list:") !in folders) filter="all" }
     var menu by remember { mutableStateOf(false) }
     var join by remember { mutableStateOf(false) }
     if (search) BackHandler { search = false; query = "" }
@@ -236,7 +245,7 @@ fun SoulsHome(vm: VaultViewModel, padding: PaddingValues?, archived: Boolean = f
                 "personal" -> c.isDirect || c.isSaved
                 "groups" -> c.isGroup
                 "channels" -> c.isChannel
-                else -> true
+                else -> !filter.startsWith("list:") || c.id in local.folderChats(uid,filter.removePrefix("list:"))
             }
         }
         .filter { c -> query.isBlank() || c.titleFor(uid).contains(query, true) || local.nick(c.other(uid)).contains(query, true) || (!local.isLocked(c.id) && c.lastText.contains(query, true)) }
@@ -278,13 +287,14 @@ fun SoulsHome(vm: VaultViewModel, padding: PaddingValues?, archived: Boolean = f
                 Box {
                     IconButton(onClick = { menu = true }) { Icon(Icons.Rounded.MoreVert, "Menu") }
                     DropdownMenu(menu, { menu = false }) {
+                        DropdownMenuItem({ Text("Chat folders") }, { menu=false; editFolders=true })
                         DropdownMenuItem({ Text("New group") }, { menu = false; vm.soulsOpen(SRoute.NewRoom(false)) }, leadingIcon = { Icon(Icons.Rounded.Groups, null) })
                         DropdownMenuItem({ Text("New channel") }, { menu = false; vm.soulsOpen(SRoute.NewRoom(true)) }, leadingIcon = { Icon(Icons.Rounded.Campaign, null) })
                         DropdownMenuItem({ Text("Join with invite code") }, { menu = false; join = true }, leadingIcon = { Icon(Icons.Rounded.QrCode2, null) })
                         DropdownMenuItem({ Text("Contacts") }, { menu = false; vm.soulsOpen(SRoute.Contacts) }, leadingIcon = { Icon(Icons.Rounded.Contacts, null) })
                         DropdownMenuItem({ Text("Saved Messages") }, {
                             menu = false
-                            me?.let { m -> vm.launchSafe { val id = SoulsRepo.savedChat(m); if (local.isLocked(id)) unlock(ctx,"Open saved messages") { vm.soulsOpen(SRoute.Room(id)) } else vm.soulsOpen(SRoute.Room(id)) } }
+                            me?.let { m -> vm.launchSafe { val id = SoulsRepo.savedChat(m); vm.soulsOpen(SRoute.Room(id)) } }
                         }, leadingIcon = { Icon(Icons.Rounded.Bookmark, null) })
                         DropdownMenuItem({ Text("My profile & Soul ID") }, { menu = false; vm.soulsOpen(SRoute.MyProfile) }, leadingIcon = { Icon(Icons.Rounded.QrCode2, null) })
                         DropdownMenuItem({ Text("Read all") }, {
@@ -305,7 +315,7 @@ fun SoulsHome(vm: VaultViewModel, padding: PaddingValues?, archived: Boolean = f
                     if (!archived && !search && local.enabled("stories")) item { StoriesRow(vm) }
                     if (!archived) item {
                         LazyRow(contentPadding = PaddingValues(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(vertical = 4.dp)) {
-                            val chips = listOf("all" to "All", "unread" to "Unread", "favorites" to "Favorites", "personal" to "Personal", "groups" to "Groups", "channels" to "Channels", "drafts" to "Drafts", "pinned" to "Pinned", "muted" to "Muted")
+                            val chips = listOf("all" to "All", "unread" to "Unread", "favorites" to "Favorites") + folders.map { "list:$it" to it } + listOf("personal" to "Personal", "groups" to "Groups", "channels" to "Channels", "drafts" to "Drafts", "pinned" to "Pinned", "muted" to "Muted")
                             items(chips) { (k, l) ->
                                 val n = when (k) { "unread" -> all.orEmpty().count { it.id !in arch && it.unread(uid) > 0 }; else -> 0 }
                                 FilterChip(filter == k, { filter = k }, label = { Text(if (n > 0) "$l  $n" else l) }, shape = RoundedCornerShape(50))
@@ -329,7 +339,7 @@ fun SoulsHome(vm: VaultViewModel, padding: PaddingValues?, archived: Boolean = f
                             else if (filter != "all") Notice("No matching chats", when(filter) {
                                 "favorites" -> "Hold a chat and choose Add to favorites."
                                 "drafts" -> "Unsent messages appear here."
-                                else -> "Choose All to return to your conversations."
+                                else -> if(filter.startsWith("list:")) "Hold a chat in All and choose Chat folders." else "Choose All to return to your conversations."
                             })
                             else WelcomeCard(vm)
                         }
@@ -406,6 +416,8 @@ fun ChatRow(vm: VaultViewModel, c: SoulChat, local: SoulsLocal) {
     val ctx = LocalContext.current
     val uid = SoulsState.uid ?: ""
     var menu by remember { mutableStateOf(false) }
+    var editFolders by remember(uid,c.id) { mutableStateOf(false) }
+    if(editFolders) FolderEditor(local,uid,c.id) { editFolders=false }
     val other by produceState<Soul?>(null, c.id) { if (c.isDirect) value = SoulsRepo.user(c.other(uid)) }
     val unread = c.unread(uid)
     val muted = local.isMuted(c.id)
@@ -419,7 +431,7 @@ fun ChatRow(vm: VaultViewModel, c: SoulChat, local: SoulsLocal) {
                 .then(if (local.listStyle=="cards") Modifier.padding(horizontal=12.dp,vertical=4.dp).clip(RoundedCornerShape(20.dp)).background(MaterialTheme.colorScheme.surface.copy(alpha=.86f)) else Modifier)
                 .background(if (local.isPinned(c.id)) MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f) else Color.Transparent)
                 .combinedClickable(onLongClick = { menu = true }) {
-                    if (locked) unlock(ctx, "Open locked chat") { vm.soulsOpen(SRoute.Room(c.id)) } else vm.soulsOpen(SRoute.Room(c.id))
+                    vm.soulsOpen(SRoute.Room(c.id))
                 }
                 .padding(horizontal = 14.dp, vertical = if (compact) 6.dp else 9.dp),
             verticalAlignment = Alignment.CenterVertically
@@ -466,6 +478,7 @@ fun ChatRow(vm: VaultViewModel, c: SoulChat, local: SoulsLocal) {
             }
         }
         DropdownMenu(menu, { menu = false }) {
+            DropdownMenuItem({ Text("Chat folders") }, { menu=false; editFolders=true })
             DropdownMenuItem({ Text(if(local.favorite(c.id)) "Remove from favorites" else "Add to favorites") }, { menu=false; local.flipFavorite(c.id) })
             DropdownMenuItem({ Text(if (local.isPinned(c.id)) "Unpin" else "Pin") }, { menu = false; local.togglePin(c.id) }, leadingIcon = { Icon(Icons.Rounded.PushPin, null) })
             if (unread > 0) DropdownMenuItem({ Text("Mark as read") }, { menu = false; vm.launchSafe { SoulsRepo.markRead(c, local.receipts) } }, leadingIcon = { Icon(Icons.Rounded.MarkChatRead, null) })

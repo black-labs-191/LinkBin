@@ -20,6 +20,14 @@ class SoulsLocal(val prefs: Prefs) {
         save(k, if (on) l + id else l - id); return on
     }
 
+    fun folders(uid:String) = list("souls.lists.$uid")
+    fun folderChats(uid:String, name:String) = list("souls.members.$uid.$name")
+    fun toggleFolder(uid:String,name:String,id:String) = toggle("souls.members.$uid.$name",id)
+    fun createFolder(uid:String,name:String) = save("souls.lists.$uid", folders(uid)+name)
+    fun removeFolder(uid:String,name:String) {
+        save("souls.lists.$uid", folders(uid)-name)
+        save("souls.members.$uid.$name", emptyList())
+    }
     fun favorite(id: String) = id in list("souls.favorites")
     fun flipFavorite(id: String) = toggle("souls.favorites",id)
     fun stars(chatId: String) = list("souls.stars.$chatId").toSet()

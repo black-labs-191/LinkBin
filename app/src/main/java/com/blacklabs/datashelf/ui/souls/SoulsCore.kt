@@ -333,14 +333,17 @@ fun avatarBytes(f: File): ByteArray? = try {
     java.io.ByteArrayOutputStream().use { out.compress(Bitmap.CompressFormat.JPEG, 80, it); it.toByteArray() }
 } catch (e: Throwable) { null }
 
-/** Fingerprint, face or screen lock. Calls [ok] at once when the phone has no lock. */
+/** Fingerprint, face or screen lock. Only authentication success opens protected content. */
 fun unlock(ctx: Context, title: String, ok: () -> Unit) {
+    fun unavailable() {
+        android.widget.Toast.makeText(ctx, "Device authentication unavailable. Check your screen lock and try again.", android.widget.Toast.LENGTH_LONG).show()
+    }
     val act = ctx as? FragmentActivity
     val auth = BiometricManager.Authenticators.BIOMETRIC_WEAK or BiometricManager.Authenticators.DEVICE_CREDENTIAL
-    if (act == null || BiometricManager.from(ctx).canAuthenticate(auth) != BiometricManager.BIOMETRIC_SUCCESS) { ok(); return }
+    if (act == null || BiometricManager.from(ctx).canAuthenticate(auth) != BiometricManager.BIOMETRIC_SUCCESS) { unavailable(); return }
     try {
         BiometricPrompt(act, ContextCompat.getMainExecutor(ctx), object : BiometricPrompt.AuthenticationCallback() {
             override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) { ok() }
         }).authenticate(BiometricPrompt.PromptInfo.Builder().setTitle(title).setSubtitle("LinkSouls").setAllowedAuthenticators(auth).build())
-    } catch (e: Exception) { ok() }
+    } catch (e: Exception) { unavailable() }
 }

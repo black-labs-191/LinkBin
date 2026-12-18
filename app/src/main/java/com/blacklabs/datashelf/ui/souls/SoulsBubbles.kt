@@ -228,6 +228,7 @@ fun MessageBubble(
                     }
                     BubbleBody(vm, chatId, m, mine, local, fg, sub, jumbo, onOpenMedia, onUser)
                     Row(Modifier.align(Alignment.End).padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                        if (!m.deleted && m.id in local.stars(chatId)) Text("★ ",color=fg,fontSize=12.sp)
                         if (m.edited > 0 && !m.deleted) Text("edited ", color = sub, fontSize = 11.sp)
                         Text(clock(m.at), color = if (media && m.text.isBlank()) Color.White else sub, fontSize = 11.sp)
                         if (mine && chat != null && !chat.isSaved && !chat.isChannel) {
