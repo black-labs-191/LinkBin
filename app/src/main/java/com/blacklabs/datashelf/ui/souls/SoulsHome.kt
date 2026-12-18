@@ -85,6 +85,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Color
@@ -271,9 +273,16 @@ fun SoulsHome(vm: VaultViewModel, padding: PaddingValues?, archived: Boolean = f
     val archivedCount = all.orEmpty().count { it.id in arch }
     val archivedUnread = all.orEmpty().filter { it.id in arch }.sumOf { it.unread(uid) }
 
+    var selection by remember(uid,filter,query) { mutableStateOf(emptySet<String>()) }
+    val selectedChats=shown.filter { it.id in selection }
+    val selecting=selectedChats.isNotEmpty()
+    LaunchedEffect(selectedChats.map { it.id }) { selection=selectedChats.map {it.id}.toSet() }
     Box(Modifier.fillMaxSize()) {
+        if(!archived) InboxBackground(local)
         Column(Modifier.fillMaxSize().then(if (padding != null) Modifier.padding(top = padding.calculateTopPadding()) else Modifier)) {
-            if (search) {
+            if(selecting) Box(if(padding==null) Modifier.statusBarsPadding() else Modifier) {
+                SelectionBar(vm,local,selectedChats,shown) {selection=it}
+            } else if (search) {
                 val focus = remember { FocusRequester() }
                 LaunchedEffect(Unit) { focus.requestFocus() }
                 Row(Modifier.fillMaxWidth().then(if (padding == null) Modifier.statusBarsPadding() else Modifier).padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -332,19 +341,19 @@ fun SoulsHome(vm: VaultViewModel, padding: PaddingValues?, archived: Boolean = f
                 }
             }
 
-            if (!archived && !search && local.enabled("actions")) {
+            if (!archived && !search && !selecting && local.enabled("actions")) {
                 if (SoulsState.uid != null) SoulsShortcuts(vm,customize) { join = true }
                 else TextButton(onClick = { customize() }) { Text("Themes and settings") }
             }
             val ok = SetupNotices(vm)
             if (ok && SoulsState.uid != null) {
                 Row(Modifier.fillMaxSize()) {
-                    if(rail && local.bar("layout")=="Left") InboxRail(local,chips,filter,::pick)
+                    if(!selecting && rail && local.bar("layout")=="Left") InboxRail(local,chips,filter,::pick)
                     val state=androidx.compose.foundation.lazy.rememberLazyListState()
                     LaunchedEffect(filter,sort,query) { state.scrollToItem(0) }
                     LazyColumn(Modifier.weight(1f).fillMaxHeight(), state=state,
                         contentPadding=PaddingValues(bottom=(padding?.calculateBottomPadding() ?: 0.dp) + if(rail) 12.dp else 90.dp)) {
-                    if(rail && !search && local.enabled("search")) item {
+                    if(rail && !search && !selecting && local.enabled("search")) item {
                         Row(Modifier.fillMaxWidth().padding(horizontal=8.dp,vertical=5.dp)
                             .clip(RoundedCornerShape(14.dp)).background(MaterialTheme.colorScheme.surfaceVariant)
                             .clickable { search=true }.padding(12.dp),verticalAlignment=Alignment.CenterVertically) {
@@ -359,8 +368,8 @@ fun SoulsHome(vm: VaultViewModel, padding: PaddingValues?, archived: Boolean = f
                             TextButton(onClick={local.change("sort",when(sort) {"Newest"->"Unread"; "Unread"->"Name"; else->"Newest"})}) { Text(sort) }
                         }
                     }
-                    if (!archived && !search && local.enabled("stories")) item { StoriesRow(vm) }
-                    if (!archived && !rail) item {
+                    if (!archived && !search && !selecting && local.enabled("stories")) item { StoriesRow(vm) }
+                    if (!archived && !rail && !selecting) item {
                         LazyRow(contentPadding = PaddingValues(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(vertical = 4.dp)) {
                             items(chips) { (k, l) ->
                                 val n = when (k) { "unread" -> all.orEmpty().count { it.id !in arch && it.unread(uid) > 0 }; else -> 0 }
@@ -376,7 +385,7 @@ fun SoulsHome(vm: VaultViewModel, padding: PaddingValues?, archived: Boolean = f
                             }
                         }
                     }
-                    if (!archived && archivedCount > 0 && filter == "all" && query.isBlank()) item {
+                    if (!selecting && !archived && archivedCount > 0 && filter == "all" && query.isBlank()) item {
                         Row(Modifier.fillMaxWidth().clickable { vm.soulsOpen(SRoute.Archived) }.padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                             Box(Modifier.size(52.dp).clip(CircleShape).background(MaterialTheme.colorScheme.secondaryContainer), contentAlignment = Alignment.Center) {
                                 Icon(Icons.Rounded.Archive, null, tint = MaterialTheme.colorScheme.onSecondaryContainer)
@@ -401,16 +410,20 @@ fun SoulsHome(vm: VaultViewModel, padding: PaddingValues?, archived: Boolean = f
                             else WelcomeCard(vm)
                         }
                         else -> {
-                            items(shown, key = { it.id }) { c -> ChatRow(vm, c, local) }
-                            if (query.isNotBlank()) item { FindByIdRow(vm, query) }
+                            items(shown, key = { it.id }) { c ->
+                                ChatRow(vm,c,local,c.id in selection,selecting) {
+                                    selection=if(c.id in selection) selection-c.id else selection+c.id
+                                }
+                            }
+                            if (!selecting && query.isNotBlank()) item { FindByIdRow(vm, query) }
                         }
                     }
                     }
-                    if(rail && local.bar("layout")=="Right") InboxRail(local,chips,filter,::pick)
+                    if(!selecting && rail && local.bar("layout")=="Right") InboxRail(local,chips,filter,::pick)
                 }
             }
         }
-        if (SoulsState.uid != null && me != null && !archived && !rail) FloatingActionButton(
+        if (SoulsState.uid != null && me != null && !archived && !rail && !selecting) FloatingActionButton(
             onClick = { vm.soulsOpen(SRoute.Contacts) },
             modifier = Modifier.align(Alignment.BottomEnd).padding(end = 18.dp, bottom = (padding?.calculateBottomPadding() ?: 0.dp) + 18.dp).then(if (padding == null) Modifier.navigationBarsPadding() else Modifier),
             shape = RoundedCornerShape(20.dp)
@@ -471,7 +484,8 @@ private fun FindByIdRow(vm: VaultViewModel, query: String) {
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun ChatRow(vm: VaultViewModel, c: SoulChat, local: SoulsLocal) {
+fun ChatRow(vm: VaultViewModel, c: SoulChat, local: SoulsLocal, picked:Boolean=false,
+            selecting:Boolean=false, toggle:(()->Unit)?=null) {
     val ctx = LocalContext.current
     val uid = SoulsState.uid ?: ""
     var menu by remember { mutableStateOf(false) }
@@ -492,13 +506,17 @@ fun ChatRow(vm: VaultViewModel, c: SoulChat, local: SoulsLocal) {
             Modifier.fillMaxWidth()
                 .then(if (local.listStyle=="cards") Modifier.padding(horizontal=7.dp,vertical=3.dp).clip(RoundedCornerShape(radius.dp)).background(MaterialTheme.colorScheme.surface) else Modifier)
                 .background(if (local.isPinned(c.id)) MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f) else Color.Transparent)
-                .combinedClickable(onLongClick = { menu = true }) {
-                    vm.soulsOpen(SRoute.Room(c.id))
+                .background(if(picked) MaterialTheme.colorScheme.primaryContainer else Color.Transparent)
+                .semantics { selected=picked }
+                .combinedClickable(onLongClick = { if(toggle!=null) toggle() else menu=true }) {
+                    if(selecting) toggle?.invoke() else vm.soulsOpen(SRoute.Room(c.id))
                 }
                 .padding(horizontal = if(narrow) 8.dp else 14.dp, vertical = if (compact) 6.dp else 9.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            if(portrait!="Hidden") SoulAvatar(
+            if(picked) Icon(Icons.Rounded.Done,"Selected",Modifier.size(37.dp).clip(CircleShape)
+                .background(MaterialTheme.colorScheme.primary).padding(6.dp),tint=MaterialTheme.colorScheme.onPrimary)
+            else if(portrait!="Hidden") SoulAvatar(
                 nick.ifBlank { c.titleFor(uid) }, if (c.isDirect) other?.photo ?: c.photoFor(uid) else "", if (c.isDirect) other?.avatar else c.avatar,
                 if(narrow) 37.dp else if (compact) 44.dp else 54.dp, online = local.enabled("online") && c.isDirect && other?.online == true, kind = c.type,
                 corners=when(portrait) {"Circle"->50; "Square"->6; else->32}
