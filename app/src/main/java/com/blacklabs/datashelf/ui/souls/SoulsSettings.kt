@@ -159,7 +159,7 @@ fun SoulsSettings(vm: VaultViewModel,back:(()->Unit)?=null) {
                 }
                 "Icons" -> {
                     SoulsCard { IconEditor(local) }
-                    Title("LinkBin bar & LinkSouls icon")
+                    Title("LinkBin bottom bar")
                     SoulsCard { BarGallery(vm) }
                 }
                 "Chats" -> {
@@ -235,7 +235,6 @@ fun SoulsSettings(vm: VaultViewModel,back:(()->Unit)?=null) {
                     }
 
                     Column(Modifier.fillMaxWidth().padding(top = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                        SoulsLogo(140.dp)
                         Text("LinkSouls", Modifier.padding(top = 8.dp), fontWeight = FontWeight.ExtraBold, fontSize = 18.sp)
                         Text("Chats, groups, channels and stories inside LinkBin.\nVoice and video calls are coming in a later update.", textAlign = TextAlign.Center, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
