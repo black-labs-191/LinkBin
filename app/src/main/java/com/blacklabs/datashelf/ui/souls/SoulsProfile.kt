@@ -96,7 +96,7 @@ import java.io.File
 @Composable
 fun SoulsLogo(size: androidx.compose.ui.unit.Dp, modifier: Modifier = Modifier, small: Boolean = size < 72.dp) {
     Image(
-        painterResource(currentSoulLogo(small)), "LinkSouls",
+        painterResource(if (small) com.blacklabs.datashelf.R.drawable.linksouls_icon else com.blacklabs.datashelf.R.drawable.linksouls_logo), "LinkSouls",
         modifier.size(size).clip(if (small) CircleShape else RoundedCornerShape(size / 5)), contentScale = ContentScale.Crop
     )
 }

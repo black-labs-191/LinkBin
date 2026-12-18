@@ -142,7 +142,7 @@ fun PinnedSection(vm: VaultViewModel, onEdit: () -> Unit) {
                                 .background(if (colorful) Brush.linearGradient(listOf(mix(c, Color.White, 0.18f), c)) else Brush.linearGradient(listOf(look.accent, look.accent2))),
                             contentAlignment = Alignment.Center
                         ) {
-                            if (p.target == "page:CHATS") com.blacklabs.datashelf.ui.nav.SoulMark(Modifier.size(32.dp), tint = Color.White)
+                            if (p.target == "page:CHATS") com.blacklabs.datashelf.ui.nav.SoulMark(Modifier.size(48.dp))
                             else if (p.target.startsWith("service:")) {
                                 val sv = com.blacklabs.datashelf.services.ServiceStore.byId(prefs, p.target.removePrefix("service:"))
                                 if (sv != null) Box(Modifier.size(34.dp).clip(CircleShape).background(Color.White), contentAlignment = Alignment.Center) { AsyncImage(sv.iconUrl, null, Modifier.size(24.dp)) }

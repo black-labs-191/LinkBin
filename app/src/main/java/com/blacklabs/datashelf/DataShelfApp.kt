@@ -74,9 +74,15 @@ class DataShelfApp : Application(), coil.ImageLoaderFactory {
             try { repo.fixFilePaths(oldDir, filesDir.absolutePath) } catch (_: Exception) { }
             prefs.saveCustom("restore.oldFilesDir", "")
         }
+        if (prefs.custom("app.icon.pearl.migrated", "") != "yes") {
+            if (prefs.custom("app.icon.shape", "clean") == "clean" && prefs.custom("app.icon.color", "") == "galaxy") {
+                prefs.saveCustom("app.icon.color", "pearl")
+            }
+            prefs.saveCustom("app.icon.pearl.migrated", "yes")
+        }
         if (restored) {
             try {
-                com.blacklabs.datashelf.ui.settings.AppIcons.apply(this, prefs.custom("app.icon.shape", "clean"), prefs.custom("app.icon.color", "galaxy"))
+                com.blacklabs.datashelf.ui.settings.AppIcons.apply(this, prefs.custom("app.icon.shape", "clean"), prefs.custom("app.icon.color", "pearl"))
             } catch (_: Throwable) { }
         }
         com.blacklabs.datashelf.backup.BackupWorker.schedule(this)

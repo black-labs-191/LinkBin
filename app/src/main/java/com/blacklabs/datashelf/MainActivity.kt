@@ -147,6 +147,7 @@ class MainActivity : FragmentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (android.os.Build.VERSION.SDK_INT >= 31) splashScreen.setOnExitAnimationListener { it.remove() }
         enableEdgeToEdge()
         if (savedInstanceState == null) handle(intent)
         setContent { Root(vm, this) }
@@ -233,7 +234,7 @@ private fun Root(vm: VaultViewModel, activity: ComponentActivity) {
         }
     }
     LinkBinTheme(prefs) {
-        val dark = LocalLook.current.dark
+        val dark = showSplash || LocalLook.current.dark
         DisposableEffect(dark) {
             val transparent = android.graphics.Color.TRANSPARENT
             val style = if (dark) SystemBarStyle.dark(transparent) else SystemBarStyle.light(transparent, transparent)
@@ -251,7 +252,7 @@ private fun Root(vm: VaultViewModel, activity: ComponentActivity) {
                     !prefs.onboarded -> AuthScreen(vm, firstRun = true)
                     else -> Shell(vm)
                 }
-                AnimatedVisibility(visible = showSplash, enter = fadeIn(tween(1)), exit = fadeOut(tween(450))) {
+                if (showSplash) {
                     SplashScreen(prefs.splashSeconds.toFloat().coerceAtLeast(2f), prefs.splashTapSkip) { showSplash = false }
                 }
                 if (!showSplash) CrashReport()

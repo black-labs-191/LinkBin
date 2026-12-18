@@ -54,7 +54,7 @@ private fun SearchField(text: String, onText: (String) -> Unit, modifier: Modifi
 fun HomeHeader(vm: VaultViewModel, text: String, onText: (String) -> Unit) {
     val links by vm.allLinks.collectAsStateWithLifecycle()
     val folders by vm.folders.collectAsStateWithLifecycle()
-    val logo = painterResource(R.drawable.linkbin_logo)
+    val logo = painterResource(R.drawable.bin_clean_pearl)
     val pad = Modifier.fillMaxWidth().padding(horizontal = 16.dp)
     when (vm.prefs.headerStyle) {
         "search" -> SearchField(text, onText, pad.padding(vertical = 6.dp))

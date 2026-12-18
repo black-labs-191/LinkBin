@@ -57,7 +57,7 @@ fun LogoTitle(
     titleSize: Int = 24
 ) {
     Row(modifier, verticalAlignment = Alignment.CenterVertically) {
-        Image(painterResource(R.drawable.linkbin_logo), "LinkBin logo", Modifier.size(logo))
+        Image(painterResource(R.drawable.bin_clean_pearl), "LinkBin logo", Modifier.size(logo))
         Column(Modifier.padding(start = 9.dp).offset(y = logo * 0.12f)) {
             Text(
                 title,

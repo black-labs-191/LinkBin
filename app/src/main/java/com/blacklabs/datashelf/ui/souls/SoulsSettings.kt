@@ -61,7 +61,6 @@ import com.blacklabs.datashelf.chat.ChatRepo
 import com.blacklabs.datashelf.souls.Soul
 import com.blacklabs.datashelf.souls.SoulsLocal
 import com.blacklabs.datashelf.souls.SoulsRepo
-import com.blacklabs.datashelf.ui.nav.SoulsBarIcon
 import com.blacklabs.datashelf.ui.theme.Palettes
 import com.blacklabs.datashelf.ui.theme.ThemeEngine
 import com.blacklabs.datashelf.ui.theme.ThemeFamilies

@@ -83,12 +83,13 @@ object AppIcons {
 
     // Retain the default component on upgrade so existing home shortcuts still resolve.
     fun aliasClass(shape: String, color: String): String = "com.blacklabs.datashelf.Icon" + when {
-        shape == "clean" && color == "galaxy" -> "SystemCream"
+        shape == "clean" && color == "pearl" -> "SystemCream"
         shape == "system" && color == "cream" -> "ClassicCream"
         else -> cap(shape) + (if (noColor(shape)) "" else cap(color))
     }
 
     private fun all(): List<String> =
+        listOf("com.blacklabs.datashelf.IconCleanPearl") + // legacy explicit Pearl shortcut
         finishes.flatMap { (s, _) -> backgrounds.map { aliasClass(s, it) } } +
         shapes.flatMap { (s, _) -> if (noColor(s)) listOf(aliasClass(s, "")) else colors.map { (c, _) -> aliasClass(s, c) } }
 
@@ -167,7 +168,7 @@ fun AppIconScreen(vm: VaultViewModel) {
     val prefs = vm.prefs
     val ctx = LocalContext.current
     val savedShape = prefs.custom("app.icon.shape", "clean")
-    val savedColor = prefs.custom("app.icon.color", "galaxy")
+    val savedColor = prefs.custom("app.icon.color", "pearl")
     var shape by remember { mutableStateOf(savedShape) }
     var color by remember { mutableStateOf(savedColor) }
     val applied = savedShape == shape && savedColor == color
@@ -198,8 +199,8 @@ fun AppIconScreen(vm: VaultViewModel) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
                 AppIcons.finishes.forEach { (key, label) ->
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        IconSample(key, if (featured) color else "galaxy", 52.dp, shape == key) {
-                            if (!featured) color = "galaxy"
+                        IconSample(key, if (featured) color else "pearl", 52.dp, shape == key) {
+                            if (!featured) color = "pearl"
                             shape = key
                         }
                         Text(label, fontSize = 12.sp)

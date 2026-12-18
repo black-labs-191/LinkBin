@@ -4,10 +4,8 @@
         <item name="android:statusBarColor">@android:color/transparent</item>
         <item name="android:navigationBarColor">@android:color/transparent</item>
         <item name="android:windowLayoutInDisplayCutoutMode">shortEdges</item>
-        <!-- Android always shows a system splash; make it an empty cream page with no logo so the
-             app looks like it opens straight into the animated LinkBin screen. -->
         <item name="android:windowSplashScreenBackground">@color/splash_bg</item>
-        <item name="android:windowSplashScreenAnimatedIcon">@drawable/splash_none</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@mipmap/bin_clean_pearl</item>
         <item name="android:windowSplashScreenAnimationDuration">0</item>
     </style>
 </resources>

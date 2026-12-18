@@ -512,7 +512,7 @@ private fun tabColor(key: String, look: ThemeSpec): Color = when (key) {
 
 @Composable
 fun TabGlyph(key: String, icon: ImageVector, desc: String?, tint: Color, modifier: Modifier) {
-    if (key == "souls") SoulMark(modifier, tint = tint)
+    if (key == "souls") SoulMark(modifier)
     else Icon(icon, desc, tint = tint, modifier = modifier)
 }
 

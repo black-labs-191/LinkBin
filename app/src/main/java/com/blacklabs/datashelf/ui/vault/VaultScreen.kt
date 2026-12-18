@@ -196,7 +196,7 @@ fun VaultScreen(vm: VaultViewModel, padding: PaddingValues) {
 
         if (links.isEmpty()) {
             Column(Modifier.fillMaxSize().padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-                androidx.compose.foundation.Image(painterResource(R.drawable.linkbin_logo), null, Modifier.height(120.dp))
+                androidx.compose.foundation.Image(painterResource(R.drawable.bin_clean_pearl), null, Modifier.height(120.dp))
                 Text("Nothing here yet", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 12.dp))
                 Text(
                     "Share a link from any app to LinkBin, or tap + to add one.",

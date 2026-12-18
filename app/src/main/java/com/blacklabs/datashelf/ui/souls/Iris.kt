@@ -74,7 +74,6 @@ internal fun InboxControls(local:SoulsLocal) {
     var edit by remember { mutableStateOf(false) }
     if(edit && uid!=null) FolderEditor(local,uid) { edit=false }
     Text("Chats homepage",Modifier.padding(16.dp),fontWeight=FontWeight.Bold)
-    LogoPicker(local.prefs)
     WallpaperPicker(local)
     SoulsCard {
         TextButton(onClick={

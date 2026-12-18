@@ -133,16 +133,6 @@ fun BarGallery(vm: VaultViewModel) {
     LazyRow(contentPadding=PaddingValues(horizontal=14.dp),horizontalArrangement=Arrangement.spacedBy(6.dp)) {
         items(BarKit.presets.take(8)) { (name,style) -> FilterChip(cfg==style,{prefs.saveBar(style)},label={Text(name)}) }
     }
-    Text("LinkSouls icon",Modifier.padding(horizontal=16.dp,vertical=8.dp),fontWeight=FontWeight.SemiBold)
-    LazyRow(contentPadding=PaddingValues(horizontal=12.dp),horizontalArrangement=Arrangement.spacedBy(4.dp)) {
-        items(SoulsBarIcon.options) { (key,title) ->
-            Column(Modifier.clip(RoundedCornerShape(16.dp)).background(if(SoulsBarIcon.style==key) MaterialTheme.colorScheme.primaryContainer else Color.Transparent)
-                .clickable { SoulsBarIcon.style=key; prefs.saveCustom("souls.mark",key) }.padding(10.dp), horizontalAlignment=Alignment.CenterHorizontally) {
-                SoulMark(Modifier.size(38.dp),style=key,tile=true)
-                Text(title,Modifier.padding(top=4.dp),fontSize=12.sp)
-            }
-        }
-    }
     InfoRow(Icons.Rounded.Tune,"Bottom bar studio","Edit tabs, colours, icons, basket and layout") {
         SoulsNav.stack = emptyList()
         vm.page = com.blacklabs.datashelf.Page.NAVBAR

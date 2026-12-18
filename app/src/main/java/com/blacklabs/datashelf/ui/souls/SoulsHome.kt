@@ -300,8 +300,8 @@ fun SoulsHome(vm: VaultViewModel, padding: PaddingValues?, archived: Boolean = f
                 if (exit!=null) IconButton(onClick=exit,modifier=Modifier.size(40.dp)) { Icon(Icons.AutoMirrored.Rounded.ArrowBack,"Back to LinkBin") }
                 if (padding == null) IconButton(onClick = { if (!SoulsNav.pop()) vm.page = null }) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back") }
                 com.blacklabs.datashelf.ui.nav.SoulMark(
-                    Modifier.padding(start = 0.dp, end = 6.dp).size(46.dp).clickable { customize() }, style="logo",
-                    tile = true, label = "LinkSouls themes and settings")
+                    Modifier.padding(start = 0.dp, end = 6.dp).size(46.dp).clickable { customize() },
+                    label = "LinkSouls themes and settings")
                 Column(Modifier.weight(1f)) {
                     Text(if (archived) "Archived chats" else "LinkSouls", maxLines=1, fontSize = 20.sp, fontWeight = FontWeight.ExtraBold)
                     val status = when {

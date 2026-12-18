@@ -1,5 +1,4 @@
 package com.blacklabs.datashelf.chat
-import com.blacklabs.datashelf.ui.souls.soulLogo
 
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -74,7 +73,7 @@ class ChatWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, 
             val n = NotificationCompat.Builder(ctx, CHANNEL)
                 .setSmallIcon(R.drawable.ic_stat_basket)
                 .setColor(0xFF12857A.toInt())
-                .setLargeIcon(try { android.graphics.BitmapFactory.decodeResource(ctx.resources, (ctx.applicationContext as com.blacklabs.datashelf.DataShelfApp).prefs.soulLogo(false)) } catch (e: Throwable) { null })
+                .setLargeIcon(try { android.graphics.BitmapFactory.decodeResource(ctx.resources, R.drawable.linksouls_logo) } catch (e: Throwable) { null })
                 .setContentTitle(if (lines.size == 1) lines[0].first else "LinkSouls · ${lines.size} chats")
                 .setContentText(lines[0].second)
                 .setStyle(style)
