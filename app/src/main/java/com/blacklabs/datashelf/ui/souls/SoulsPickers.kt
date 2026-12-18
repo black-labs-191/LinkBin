@@ -390,8 +390,7 @@ fun MediaViewer(vm: VaultViewModel, m: SoulMsg, f: File, onClose: () -> Unit, on
                 IconButton(onClick = onForward) { Icon(Icons.Rounded.Share, "Forward", tint = Color.White) }
                 TextButton(onClick = {
                     val name = m.fileName.ifBlank { m.id + if (m.kind == "video") ".mp4" else ".jpg" }
-                    val out = File(ctx.cacheDir, "souls/open/$name").apply { parentFile?.mkdirs() }
-                    try { f.copyTo(out, overwrite = true); vm.saveChatFile(ctx, out, name, m.mime, false) } catch (e: Exception) { vm.say("Could not save") }
+                    vm.saveChatFile(ctx, f, SoulsRepo.attachmentName(name), m.mime, false)
                 }) { Text("Save", color = Color.White) }
             }
             if (m.text.isNotBlank()) Text(

@@ -212,15 +212,18 @@ fun SoulsRoom(vm: VaultViewModel, chatId: String) {
         val r = replyTo
         replyTo = null
         vm.launchSafe {
-            items.forEachIndexed { i, (f, name, mime) ->
-                val kind = kindFor(mime, name)
-                sending = "Sending ${i + 1} of ${items.size}…"
-                val e = SoulsRepo.sendFile(ctx, chatId, me, f, name, mime, kind, if (i == 0) caption else "", reply = if (i == 0) r else null) { p ->
-                    sending = "Sending ${i + 1} of ${items.size} · ${(p * 100).toInt()}%"
+            try {
+                items.forEachIndexed { i, (f, name, mime) ->
+                    val kind = kindFor(mime, name)
+                    sending = "Sending ${i + 1} of ${items.size}…"
+                    val e = SoulsRepo.sendFile(ctx, chatId, me, f, name, mime, kind, if (i == 0) caption else "", reply = if (i == 0) r else null) { p ->
+                        sending = "Sending ${i + 1} of ${items.size} · ${(p * 100).toInt()}%"
+                    }
+                    if (e != null) vm.say("$name: $e")
                 }
-                if (e != null) vm.say("$name: $e")
+            } finally {
+                sending = null
             }
-            sending = null
         }
     }
 
@@ -236,23 +239,27 @@ fun SoulsRoom(vm: VaultViewModel, chatId: String) {
     fun forwardTo(list: List<SoulMsg>, targets: List<SoulChat>) {
         vm.launchSafe {
             sending = "Forwarding…"
-            targets.forEach { t ->
-                for (m in list.sortedBy { it.at }) {
-                    val from = m.fwd.ifBlank { m.fromName }
-                    if (m.hasFile) {
-                        val f = SoulsRepo.file(ctx, chatId, m) ?: continue
-                        SoulsRepo.sendFile(ctx, t.id, me, f, m.fileName, m.mime, m.kind, m.text, dur = m.dur, fwd = from)
-                    } else {
-                        val extra = mutableMapOf<String, Any>()
-                        if (m.url.isNotBlank()) extra["url"] = m.url
-                        if (m.fileName.isNotBlank()) extra["fileName"] = m.fileName
-                        if (m.options.isNotEmpty()) extra["options"] = m.options
-                        if (m.kind == "location") { extra["lat"] = m.lat; extra["lng"] = m.lng }
-                        SoulsRepo.send(t.id, me, m.kind, m.text, extra, fwd = from)
+            try {
+                targets.forEach { t ->
+                    for (m in list.sortedBy { it.at }) {
+                        val from = m.fwd.ifBlank { m.fromName }
+                        if (m.hasFile) {
+                            val f = SoulsRepo.file(ctx, chatId, m) ?: error("Forwarding stopped. Could not download ${m.fileName}")
+                            SoulsRepo.sendFile(ctx, t.id, me, f, m.fileName, m.mime, m.kind, m.text, dur = m.dur, fwd = from)
+                                ?.let { error("Forwarding stopped. $it") }
+                        } else {
+                            val extra = mutableMapOf<String, Any>()
+                            if (m.url.isNotBlank()) extra["url"] = m.url
+                            if (m.fileName.isNotBlank()) extra["fileName"] = m.fileName
+                            if (m.options.isNotEmpty()) extra["options"] = m.options
+                            if (m.kind == "location") { extra["lat"] = m.lat; extra["lng"] = m.lng }
+                            SoulsRepo.send(t.id, me, m.kind, m.text, extra, fwd = from)
+                        }
                     }
                 }
+            } finally {
+                sending = null
             }
-            sending = null
             vm.say(if (targets.size == 1) "Forwarded to ${targets[0].titleFor(uid)}" else "Forwarded to ${targets.size} chats")
         }
     }

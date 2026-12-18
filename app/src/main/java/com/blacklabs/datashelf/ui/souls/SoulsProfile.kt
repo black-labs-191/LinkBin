@@ -138,11 +138,12 @@ fun SoulIdCard(vm: VaultViewModel, me: Soul) {
     var qr by remember { mutableStateOf(false) }
     Surface(shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.primaryContainer, modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp)) {
         Column(Modifier.padding(18.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            SoulsLogo(72.dp, Modifier.padding(bottom = 8.dp))
             Text("YOUR SOUL ID", fontSize = 12.sp, letterSpacing = 2.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.7f))
             Text(prettyId(me.code), fontSize = 34.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 4.sp, color = MaterialTheme.colorScheme.onPrimaryContainer)
             if (me.username.isNotBlank()) Text("@" + me.username, color = MaterialTheme.colorScheme.onPrimaryContainer, fontWeight = FontWeight.SemiBold)
             Text(
-                "Works like a phone number — share it and friends can message you. Your real number and email stay private.",
+                "Share this ID or QR code with friends so they can message you on LinkSouls.",
                 fontSize = 12.sp, textAlign = TextAlign.Center, color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f), modifier = Modifier.padding(top = 6.dp)
             )
             if (qr) {

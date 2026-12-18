@@ -534,6 +534,8 @@ object SoulsRepo {
             } catch (_: Throwable) { }
             file.readBytes()
         }
+        if (bytes.isEmpty()) return@withContext "The file is empty"
+        if (bytes.size > MAX_FILE) return@withContext "Files can be up to 10 MB on the free plan"
         val parts = (bytes.size + PART - 1) / PART
         val m = base(me, kind, reply, fwd)
         m["text"] = caption
@@ -547,12 +549,14 @@ object SoulsRepo {
             ref.set(m).await()
             for (i in 0 until parts) {
                 val chunk = bytes.copyOfRange(i * PART, minOf(bytes.size, (i + 1) * PART))
-                ref.collection("parts").document(String.format("%05d", i)).set(mapOf("data" to Blob.fromBytes(chunk))).await()
+                ref.collection("parts").document(String.format(java.util.Locale.ROOT, "%05d", i)).set(mapOf("data" to Blob.fromBytes(chunk))).await()
                 withContext(Dispatchers.Main) { progress((i + 1f) / parts) }
             }
             ref.update("uploading", false).await()
             // keep a copy so my own message opens instantly
-            try { File(ctx.cacheDir, "souls").mkdirs(); File(ctx.cacheDir, "souls/${ref.id}").writeBytes(bytes) } catch (_: Exception) { }
+            try {
+                AttachmentCache.write(AttachmentCache.target(ctx.cacheDir, chatId, ref.id), bytes.size.toLong(), 1) { bytes }
+            } catch (_: java.io.IOException) { }
             val probe = msgPreviewFor(kind, caption, m["fileName"].toString())
             touch(chatId, me, probe, m["at"] as Long)
             null
@@ -567,29 +571,46 @@ object SoulsRepo {
         else -> "📎 $name"
     }
 
-    /** The attachment as a local file (downloaded once, then kept in the cache). */
-    suspend fun file(ctx: Context, chatId: String, m: SoulMsg): File? = withContext(Dispatchers.IO) {
-        val out = File(ctx.cacheDir, "souls/${m.id}")
-        if (out.exists() && out.length() > 0 && (m.fileSize == 0L || out.length() == m.fileSize)) return@withContext out
-        val d = db() ?: return@withContext null
-        try {
-            val snap = d.collection("chats").document(chatId).collection("messages").document(m.id).collection("parts").get().await()
-            if (snap.isEmpty) return@withContext null
-            out.parentFile?.mkdirs()
-            val tmp = File(out.path + ".part")
-            tmp.outputStream().use { o -> snap.documents.sortedBy { it.id }.forEach { p -> p.getBlob("data")?.toBytes()?.let { o.write(it) } } }
-            tmp.renameTo(out)
-            out
-        } catch (e: Exception) { null }
+    fun attachmentName(name: String): String = AttachmentCache.safeName(name)
+
+    private fun complete(m: SoulMsg) = !m.deleted && !m.uploading &&
+        m.fileSize in 1L..ChatRepo.MAX_FILE && m.parts.toLong() == (m.fileSize + PART - 1) / PART
+
+    fun cached(ctx: Context, chatId: String, m: SoulMsg): File? {
+        if (!complete(m)) return null
+        return AttachmentCache.target(ctx.cacheDir, chatId, m.id).takeIf { it.isFile && it.length() == m.fileSize }
     }
 
-    /** A copy with the right name and extension, for opening in other apps or saving. */
+    suspend fun file(ctx: Context, chatId: String, m: SoulMsg): File? = withContext(Dispatchers.IO) {
+        if (!complete(m)) return@withContext null
+        cached(ctx, chatId, m)?.let { return@withContext it }
+        val d = db() ?: return@withContext null
+        try {
+            val docs = d.collection("chats").document(chatId).collection("messages").document(m.id)
+                .collection("parts").limit(m.parts + 1L).get().await().documents
+            if (docs.size != m.parts) return@withContext null
+            // Older clients formatted part numbers using the sender's locale.
+            val ordered = docs.sortedBy { it.id.toIntOrNull() ?: -1 }
+            AttachmentCache.write(AttachmentCache.target(ctx.cacheDir, chatId, m.id), m.fileSize, m.parts) { i ->
+                val part = ordered[i]
+                val expected = minOf(PART, m.fileSize.toInt() - i * PART)
+                if (part.id.toIntOrNull() != i) null
+                else part.getBlob("data")?.toBytes()?.takeIf { it.size == expected }
+            }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (_: Exception) { null }
+    }
+
     suspend fun namedCopy(ctx: Context, chatId: String, m: SoulMsg): File? = withContext(Dispatchers.IO) {
         val src = file(ctx, chatId, m) ?: return@withContext null
-        val name = m.fileName.ifBlank { m.id }.replace('/', '_')
-        val out = File(ctx.cacheDir, "souls/open/$name")
-        out.parentFile?.mkdirs()
-        src.copyTo(out, overwrite = true)
+        val out = File(ctx.cacheDir, "souls/open/${src.name}/${attachmentName(m.fileName.ifBlank { m.id })}")
+        try {
+            if (!out.isFile || out.length() != m.fileSize) {
+                AttachmentCache.write(out, m.fileSize, 1) { src.readBytes() }
+            }
+            out
+        } catch (_: java.io.IOException) { null }
     }
 
     suspend fun edit(chatId: String, m: SoulMsg, text: String) {

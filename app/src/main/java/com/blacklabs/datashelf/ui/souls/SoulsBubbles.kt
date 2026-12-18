@@ -120,16 +120,21 @@ fun bubbleShape(style: String, mine: Boolean, last: Boolean): Shape {
 
 fun textSizeFor(k: String) = when (k) { "s" -> 14.sp; "l" -> 18.sp; "xl" -> 20.sp; else -> 16.sp }
 
-/** A message's attachment, loaded from the chat (once) and kept in the cache. */
+private data class Attachment(val file: File? = null, val loading: Boolean = false, val failed: Boolean = false)
+
 @Composable
-fun rememberAttachment(chatId: String, m: SoulMsg, load: Boolean): File? {
+private fun rememberAttachment(chatId: String, m: SoulMsg, load: Boolean, attempt: Int): Attachment {
     val ctx = LocalContext.current
-    val f by produceState<File?>(null, m.id, m.uploading, load) {
-        value = if (!m.hasFile || m.uploading && m.from != SoulsState.uid) null
-        else if (load) SoulsRepo.file(ctx, chatId, m)
-        else File(ctx.cacheDir, "souls/${m.id}").takeIf { it.exists() && it.length() > 0 }
+    var state by remember(chatId, m.id, m.uploading, m.deleted, m.parts, m.fileSize, load, attempt) {
+        mutableStateOf(Attachment(loading = load && !m.uploading && !m.deleted && m.hasFile))
     }
-    return f
+    LaunchedEffect(chatId, m.id, m.uploading, m.deleted, m.parts, m.fileSize, load, attempt) {
+        if (m.hasFile && !m.uploading && !m.deleted) {
+            val file = if (load) SoulsRepo.file(ctx, chatId, m) else SoulsRepo.cached(ctx, chatId, m)
+            state = Attachment(file, failed = load && file == null)
+        }
+    }
+    return state
 }
 
 @Composable
@@ -330,25 +335,26 @@ private fun LinkCard(vm: VaultViewModel, title: String?, url: String, fg: Color,
 
 @Composable
 private fun MediaThumb(chatId: String, m: SoulMsg, local: SoulsLocal, onOpen: (SoulMsg, File) -> Unit) {
-    var want by remember { mutableStateOf(m.kind == "image" && local.autoPhotos) }
-    val f = rememberAttachment(chatId, m, want)
+    var attempt by remember(chatId, m.id) { mutableIntStateOf(0) }
+    val transfer = rememberAttachment(chatId, m, attempt > 0 || (m.kind == "image" && local.autoPhotos), attempt)
+    val f = transfer.file
     val full = if (m.kind == "image") decoded(f, 1080) else null
     val thumb = bytesImage(m.thumb)
     val ratio = if (m.w > 0 && m.h > 0) (m.w.toFloat() / m.h).coerceIn(0.5f, 2.2f) else 1.3f
     Box(
         Modifier.width(260.dp).aspectRatio(ratio).heightIn(max = 340.dp).clip(RoundedCornerShape(14.dp)).background(Color.Black.copy(alpha = 0.25f))
-            .clickable { if (f != null) onOpen(m, f) else want = true },
+            .clickable(enabled = !m.uploading && !transfer.loading) { if (f != null) onOpen(m, f) else attempt++ },
         contentAlignment = Alignment.Center
     ) {
         val img = full ?: thumb
         if (img != null) Image(img, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
         when {
             m.uploading -> CircularProgressIndicator(Modifier.size(36.dp), color = Color.White, strokeWidth = 3.dp)
-            want && f == null -> CircularProgressIndicator(Modifier.size(36.dp), color = Color.White, strokeWidth = 3.dp)
+            transfer.loading -> CircularProgressIndicator(Modifier.size(36.dp), color = Color.White, strokeWidth = 3.dp)
             f == null -> Surface(shape = RoundedCornerShape(50), color = Color.Black.copy(alpha = 0.5f)) {
                 Row(Modifier.padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Rounded.Download, null, tint = Color.White, modifier = Modifier.size(18.dp))
-                    Text(" " + sizeText(m.fileSize), color = Color.White, fontSize = 12.sp)
+                    Text(if (transfer.failed) " Retry" else " " + sizeText(m.fileSize), color = Color.White, fontSize = 12.sp)
                 }
             }
             m.kind == "video" -> Box(Modifier.size(52.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.5f)), contentAlignment = Alignment.Center) {
@@ -363,19 +369,28 @@ private fun MediaThumb(chatId: String, m: SoulMsg, local: SoulsLocal, onOpen: (S
 
 @Composable
 private fun VoiceBar(chatId: String, m: SoulMsg, fg: Color, sub: Color) {
-    var want by remember { mutableStateOf(false) }
-    val f = rememberAttachment(chatId, m, want || m.kind == "voice")
+    var want by remember(chatId, m.id) { mutableStateOf(false) }
+    var attempt by remember(chatId, m.id) { mutableIntStateOf(0) }
+    val transfer = rememberAttachment(chatId, m, attempt > 0 || m.kind == "voice", attempt)
+    val f = transfer.file
     val playing = SoulPlayer.playing == m.id
     var pos by remember { mutableIntStateOf(0) }
     LaunchedEffect(playing) { while (playing) { SoulPlayer.tick(); pos = SoulPlayer.position(); delay(200) } }
     LaunchedEffect(want, f) { if (want && f != null && SoulPlayer.playing != m.id) { want = false; SoulPlayer.toggle(m.id, f) } }
     Row(Modifier.widthIn(min = 200.dp), verticalAlignment = Alignment.CenterVertically) {
         Box(
-            Modifier.size(44.dp).clip(CircleShape).background(fg.copy(alpha = 0.16f)).clickable { if (f != null) SoulPlayer.toggle(m.id, f) else want = true },
+            Modifier.size(44.dp).clip(CircleShape).background(fg.copy(alpha = 0.16f)).clickable(enabled = !m.uploading) {
+                if (f != null) SoulPlayer.toggle(m.id, f)
+                else {
+                    want = true
+                    if (!transfer.loading) attempt++
+                }
+            },
             contentAlignment = Alignment.Center
         ) {
             when {
-                m.uploading || (want && f == null) -> CircularProgressIndicator(Modifier.size(22.dp), color = fg, strokeWidth = 2.dp)
+                m.uploading || (want && transfer.loading) -> CircularProgressIndicator(Modifier.size(22.dp), color = fg, strokeWidth = 2.dp)
+                transfer.failed -> Icon(Icons.Rounded.Download, "Retry download", tint = fg)
                 else -> Icon(if (playing) Icons.Rounded.Pause else if (m.kind == "audio") Icons.Rounded.Audiotrack else Icons.Rounded.PlayArrow, null, tint = fg)
             }
         }
@@ -383,7 +398,7 @@ private fun VoiceBar(chatId: String, m: SoulMsg, fg: Color, sub: Color) {
             if (m.kind == "audio") Text(m.fileName, color = fg, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             else Waves(m.id, if (playing) SoulPlayer.progress else 0f, fg)
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(if (playing) dur(pos) else if (m.dur > 0) dur(m.dur) else sizeText(m.fileSize), color = sub, fontSize = 11.sp)
+                Text(if (transfer.failed) "Tap to retry" else if (playing) dur(pos) else if (m.dur > 0) dur(m.dur) else sizeText(m.fileSize), color = sub, fontSize = 11.sp)
                 if (playing) Text(
                     "  ${SoulPlayer.speed.toString().removeSuffix(".0")}×", color = fg, fontSize = 11.sp, fontWeight = FontWeight.Bold,
                     modifier = Modifier.clickable { SoulPlayer.cycleSpeed() }
