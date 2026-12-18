@@ -136,15 +136,19 @@ data class BarConfig(
     val labels: String = "all",
     val color: String = "glass",
     val size: String = "m",
-    val iconSize: String = "m"
+    val iconSize: String = "m",
+    val gap: Int = 3,
+    val shift: Int = 0
 ) {
-    fun encode(): String = listOf(shape, basket, pill, icons, frame, labels, color, size, iconSize).joinToString("|")
+    fun encode(): String = listOf(shape, basket, pill, icons, frame, labels, color, size, iconSize, gap, shift).joinToString("|")
 
     companion object {
         fun decode(s: String): BarConfig? {
             val p = s.trim().split('|')
             if (p.size < 7) return null
-            return BarConfig(p[0], p[1], p[2], p[3], p[4], p[5], p[6], p.getOrElse(7) { "m" }, p.getOrElse(8) { "m" })
+            return BarConfig(p[0], p[1], p[2], p[3], p[4], p[5], p[6], p.getOrElse(7) { "m" }, p.getOrElse(8) { "m" },
+                p.getOrNull(9)?.toIntOrNull()?.coerceIn(0,10) ?: 3,
+                p.getOrNull(10)?.toIntOrNull()?.coerceIn(-5,5) ?: 0)
         }
     }
 }
@@ -173,7 +177,7 @@ object BarKit {
         BarOption("bubbleisland", "Bubble island", "Round island with big margins")
     )
     val baskets = listOf(
-        BarOption("logo", "LinkBin basket", "Orange plus in the centre"),
+        BarOption("logo", "Big plus"), BarOption("linked", "Chain basket"),
         BarOption("label", "Plus on label"),
         BarOption("plain", "Basket only"),
         BarOption("corner", "Corner plus"),
@@ -208,7 +212,10 @@ object BarKit {
         BarOption("topline", "Top line"), BarOption("lift", "Lift"), BarOption("tint", "Colour only"),
         BarOption("frame", "Frame"), BarOption("cornerdot", "Corner dot"), BarOption("glowline", "Glow line"),
         BarOption("chip", "Name chip"), BarOption("scale", "Grow"), BarOption("softsquare", "Soft square"),
-        BarOption("double", "Dot + line")
+        BarOption("double", "Dot + line"),
+        BarOption("leaf","Leaf"), BarOption("ticket","Ticket"), BarOption("orbit","Orbit"),
+        BarOption("ribbon","Ribbon"), BarOption("frosted","Frost"), BarOption("duet","Duet"),
+        BarOption("lozenge","Lozenge"), BarOption("bookmark","Bookmark")
     )
     val iconSets = listOf(
         BarOption("play", "Playful"), BarOption("studio", "Studio"), BarOption("rounded", "Rounded"), BarOption("outlined", "Outlined"), BarOption("filled", "Filled"),
@@ -218,8 +225,12 @@ object BarKit {
         BarOption("jewel", "Jewels"), BarOption("soda", "Pastel squares"), BarOption("halo", "Colour rings"), BarOption("petal", "Petals"),
         BarOption("none", "Plain"), BarOption("colorful", "Colourful"), BarOption("circle", "Soft circles"),
         BarOption("squircle", "Soft squares"), BarOption("gradient", "Colour discs"),
-        BarOption("ring", "Rings"), BarOption("chips", "White chips")
+        BarOption("ring", "Rings"), BarOption("chips", "White chips"),
+        BarOption("cut","Bevel"), BarOption("drop","Drop"), BarOption("tile","Tile"),
+        BarOption("sun","Sunset"), BarOption("ink","Ink"), BarOption("mint","Mint"),
+        BarOption("prism","Prism"), BarOption("orbit","Double ring")
     )
+    val iconStyles = frames.flatMap { frame -> iconSets.map { set -> set to frame } }
     val labelModes = listOf(BarOption("all", "All names"), BarOption("selected", "Selected only"), BarOption("none", "No names"))
     val colors = listOf(
         BarOption("lagoon", "Sea glass"), BarOption("lilac", "Lilac sky"), BarOption("orchid", "Berry night"), BarOption("twilight", "Blue hour"),
@@ -392,7 +403,9 @@ fun Prefs.barConfig(): BarConfig {
         labels = custom("bar.labels", if (navLabels) "all" else "none"),
         color = custom("bar.color", when (navStyle) { "neon" -> "neon"; "outline" -> "outline"; "classic" -> "theme"; else -> "glass" }),
         size = custom("bar.size", basketSize),
-        iconSize = custom("bar.iconSize", "m")
+        iconSize = custom("bar.iconSize", "m"),
+        gap = custom("bar.gap","3").toIntOrNull()?.coerceIn(0,10) ?: 3,
+        shift = custom("bar.shift","0").toIntOrNull()?.coerceIn(-5,5) ?: 0
     )
 }
 
@@ -400,6 +413,7 @@ fun Prefs.saveBar(c: BarConfig) {
     saveCustom("bar.shape", c.shape); saveCustom("bar.basket", c.basket); saveCustom("bar.pill", c.pill)
     saveCustom("bar.icons", c.icons); saveCustom("bar.frame", c.frame); saveCustom("bar.labels", c.labels)
     saveCustom("bar.color", c.color); saveCustom("bar.size", c.size); saveCustom("bar.iconSize", c.iconSize)
+    saveCustom("bar.gap", c.gap.toString()); saveCustom("bar.shift", c.shift.toString())
 }
 
 /** Bars the user built and saved under a name. */
@@ -414,7 +428,10 @@ fun Prefs.saveSavedBars(list: List<Pair<String, BarConfig>>) {
 }
 
 /** Height of the bar row itself (screens add the navigation inset and some air). */
-fun barHeight(cfg: BarConfig): Dp = when (cfg.labels) { "none" -> 58.dp; "selected" -> 62.dp; else -> 66.dp }
+fun barHeight(cfg: BarConfig): Dp {
+    val extra = (cfg.gap - 4).coerceAtLeast(0) + kotlin.math.abs(cfg.shift) * 2
+    return if (cfg.labels == "none") 58.dp else (66 + extra + if (cfg.iconSize == "l") 4 else 0).dp
+}
 
 /** Extra room above the bar for shapes where the basket rises over the top edge. */
 fun barRise(cfg: BarConfig): Dp = when {
@@ -512,8 +529,7 @@ private fun tabColor(key: String, look: ThemeSpec): Color = when (key) {
 
 @Composable
 fun TabGlyph(key: String, icon: ImageVector, desc: String?, tint: Color, modifier: Modifier) {
-    if (key == "souls") SoulMark(modifier)
-    else Icon(icon, desc, tint = tint, modifier = modifier)
+    Icon(icon, desc, tint = tint, modifier = modifier)
 }
 
 fun tabIcon(key: String, set: String, fallback: ImageVector): ImageVector = alternateIcon(key,set) ?: when (set) {
@@ -719,7 +735,7 @@ private data class BarFrame(val shape: Shape, val side: Dp, val maxWidth: Dp, va
 private fun raisedLift(cfg: BarConfig): Dp = if (cfg.basket == "raised") 10.dp else 0.dp
 
 private fun androidx.compose.foundation.layout.RowScope.tabWeight(cfg: BarConfig, selected: Boolean): Modifier =
-    Modifier.weight(if (cfg.pill == "bubble" && selected) 1.6f else 1f)
+    Modifier.weight(if (cfg.pill in setOf("bubble","chip") && selected) 1.85f else 1f)
 
 @Composable
 private fun BarRow(
@@ -770,24 +786,47 @@ private fun TabItem(tab: BarTab, selected: Boolean, cfg: BarConfig, paint: BarPa
     val labelTint by animateColorAsState(if (selected) selColor else paint.content, tween(240), label = "labelTint")
 
     Box(modifier.fillMaxHeight().clip(RoundedCornerShape(20.dp)).clickable(onClick = onClick), contentAlignment = Alignment.Center) {
+        if (selected) {
+            val panel: Shape? = when (cfg.pill) {
+                "leaf" -> RoundedCornerShape(50,12,50,12)
+                "ticket" -> androidx.compose.foundation.shape.CutCornerShape(9.dp)
+                "orbit" -> RoundedCornerShape(50)
+                "ribbon" -> RoundedCornerShape(4,35,4,35)
+                "frosted" -> RoundedCornerShape(14.dp)
+                "duet" -> RoundedCornerShape(35,4,35,4)
+                "lozenge" -> androidx.compose.foundation.shape.CutCornerShape(32)
+                "bookmark" -> RoundedCornerShape(5,5,45,45)
+                else -> null
+            }
+            if (panel != null) {
+                val soft = selColor.copy(alpha = .18f)
+                val wash = when (cfg.pill) {
+                    "duet","ribbon" -> Brush.linearGradient(listOf(soft,look.accent2.copy(alpha=.22f)))
+                    "frosted","bookmark" -> Brush.verticalGradient(listOf(soft,Color.Transparent))
+                    else -> SolidColor(soft)
+                }
+                Box(Modifier.fillMaxSize().padding(2.dp).background(wash,panel)
+                    .then(if (cfg.pill in setOf("ticket","orbit","frosted")) Modifier.border(1.dp,selColor,panel) else Modifier))
+            }
+        }
         if (cfg.pill == "chip" && selected) {
             Row(
-                Modifier.clip(RoundedCornerShape(16.dp)).background(selColor).padding(horizontal = 10.dp, vertical = 7.dp),
+                Modifier.offset(y = cfg.shift.dp).clip(RoundedCornerShape(16.dp)).background(selColor).padding(horizontal = 3.dp, vertical = 7.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 TabGlyph(tab.key, icon, tab.label, Color.White, Modifier.size(iconDp(cfg) - 3.dp))
-                Text(tab.label, color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, modifier = Modifier.padding(start = 5.dp))
+                Text(tab.label, color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, modifier = Modifier.padding(start = cfg.gap.dp))
             }
         } else if (cfg.pill == "bubble") {
             Row(
-                Modifier.clip(RoundedCornerShape(20.dp))
+                Modifier.offset(y = cfg.shift.dp).clip(RoundedCornerShape(20.dp))
                     .background(if (selected) Brush.horizontalGradient(listOf(look.accent, look.accent2)) else SolidColor(Color.Transparent))
-                    .padding(horizontal = if (selected) 12.dp else 6.dp, vertical = 8.dp),
+                    .padding(horizontal = 3.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 TabGlyph(tab.key, icon, tab.label, if (selected) Color.White else iconTint, Modifier.size(22.dp))
                 AnimatedVisibility(selected, enter = fadeIn() + expandHorizontally(), exit = fadeOut() + shrinkHorizontally()) {
-                    Text(tab.label, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, modifier = Modifier.padding(start = 6.dp))
+                    Text(tab.label, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, modifier = Modifier.padding(start = cfg.gap.dp))
                 }
             }
         } else {
@@ -800,11 +839,15 @@ private fun TabItem(tab: BarTab, selected: Boolean, cfg: BarConfig, paint: BarPa
             if (selected && cfg.pill == "frame") {
                 Box(Modifier.fillMaxSize().padding(horizontal = 3.dp, vertical = 6.dp).border(1.5.dp, selColor, RoundedCornerShape(16.dp)))
             }
-            Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.offset(y = lift)) {
-                IconSlot(tab.key, icon, tab.label, selected, cfg, paint, selColor, own, iconTint, scale)
-                if (showLabel) {
-                    Text(tab.label, color = labelTint, fontSize = 10.5.sp, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal, maxLines = 1, modifier = Modifier.padding(top = 1.dp))
+            Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.offset(y = lift + cfg.shift.dp)) {
+                Box(Modifier.height(iconDp(cfg) + 12.dp), contentAlignment = Alignment.Center) {
+                    IconSlot(tab.key, icon, tab.label, selected, cfg, paint, selColor, own, iconTint, scale)
                 }
+                if (showLabel) {
+                    Text(tab.label, color = labelTint, fontSize = 10.sp, lineHeight = 12.sp, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal, maxLines = 1, modifier = Modifier.padding(top = cfg.gap.dp))
+                }
+            }
+            Box(Modifier.align(Alignment.BottomCenter).padding(bottom = 2.dp)) {
                 when {
                     selected && (cfg.pill == "dot" || cfg.pill == "lift") -> Box(Modifier.padding(top = 3.dp).size(5.dp).clip(CircleShape).background(selColor))
                     selected && cfg.pill == "underline" -> Box(Modifier.padding(top = 3.dp).size(18.dp, 3.dp).clip(CircleShape).background(selColor))
@@ -828,6 +871,38 @@ private fun IconSlot(
     selColor: Color, own: Color?, tint: Color, scale: Float
 ) {
     val look = LocalLook.current
+    if (cfg.frame in setOf("cut","drop","tile","sun","ink","mint","prism","orbit")) {
+        val shape: Shape = when(cfg.frame) {
+            "cut" -> androidx.compose.foundation.shape.CutCornerShape(7.dp)
+            "drop" -> RoundedCornerShape(50,10,50,50)
+            "tile" -> RoundedCornerShape(5.dp)
+            "prism" -> RoundedCornerShape(12,45,12,45)
+            else -> CircleShape
+        }
+        val tone = tabColor(key,look)
+        val dark = if (tone.luminance() > .25f) mix(tone,Color.Black,.38f) else tone
+        val fill = when(cfg.frame) {
+            "sun" -> Brush.verticalGradient(listOf(Color(0xFFE86B13), Color(0xFFAE105E)))
+            "ink" -> SolidColor(Color(0xFF172842))
+            "mint" -> SolidColor(Color(0xFFC9F7E7))
+            "prism" -> Brush.linearGradient(listOf(Color(0xFF4424B8),Color(0xFFB31671)))
+            "orbit" -> SolidColor(Color.Transparent)
+            "drop" -> Brush.verticalGradient(listOf(dark, mix(dark,Color.Black,.32f)))
+            else -> SolidColor(dark)
+        }
+        val ink = when(cfg.frame) {
+            "mint" -> Color(0xFF065746)
+            "orbit" -> if (paint.darkBar) Color.White else dark
+            else -> Color.White
+        }
+        Box(Modifier.size(iconDp(cfg)+10.dp).background(fill,shape)
+            .then(if (cfg.frame=="orbit") Modifier.border(1.dp,ink,shape).padding(3.dp).border(1.dp,ink,shape)
+                  else if (selected) Modifier.border(2.dp,ink.copy(alpha=.62f),shape) else Modifier),
+            contentAlignment=Alignment.Center) {
+            TabGlyph(key, icon, desc, ink, Modifier.size(iconDp(cfg)-3.dp))
+        }
+        return
+    }
     if (cfg.frame in setOf("jewel","soda","halo","petal")) {
         val base = when(key) {
             "home" -> Color(0xFF087B71)
@@ -929,7 +1004,8 @@ fun BasketView(kind: String, width: Dp, paint: BarPaint, onClick: () -> Unit, mo
     val tap = Modifier.graphicsLayer { scaleX = s; scaleY = s }.clickable(interactionSource = press, indication = null, onClick = onClick)
 
     when (kind) {
-        "logo" -> Image(painterResource(R.drawable.basket_add), "Add to LinkBin", modifier.size(width).then(tap))
+        "logo" -> Image(painterResource(R.drawable.basket_plus), "Add to LinkBin", modifier.size(width).then(tap))
+        "linked" -> Image(painterResource(R.drawable.basket_add), "Add to LinkBin", modifier.size(width).then(tap))
         "label", "plain", "corner", "tilted", "glow", "mono", "light", "line", "bottomplus" -> Box(modifier.size(width, bh).then(tap)) {
             if (kind == "glow") {
                 Box(Modifier.align(Alignment.Center).size(width * 1.25f).drawBehind {

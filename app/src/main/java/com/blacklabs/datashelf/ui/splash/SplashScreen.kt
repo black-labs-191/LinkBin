@@ -48,13 +48,12 @@ fun SplashScreen(seconds: Float = 5f, tapToSkip: Boolean = true, onFinished: () 
         delay(if (ready) (duration * 1000).toLong() + 350L else 1800L)
         complete()
     }
-    val night = Color(0xFF131F33)
-    val sky = Brush.horizontalGradient(listOf(Color(0xFF102445), Color(0xFF1A2349), Color(0xFF572666)))
-    Box(Modifier.fillMaxSize().background(night).pointerInput(tapToSkip) {
+    // Poster and TextureView use exactly the same edge-to-edge bounds.
+    BoxWithConstraints(Modifier.fillMaxSize().background(Color(0xFFF0F6FB)).pointerInput(tapToSkip) {
         if (tapToSkip) detectTapGestures { complete() }
     }, contentAlignment = Alignment.Center) {
-        Box(Modifier.align(Alignment.TopCenter).fillMaxWidth().fillMaxHeight(.5f).background(sky))
-        Box(Modifier.aspectRatio(9f / 16f)) {
+        val portrait = maxHeight >= maxWidth * 1.45f
+        Box(if (portrait) Modifier.fillMaxSize() else Modifier.aspectRatio(9f / 16f)) {
             AndroidView(factory = { context ->
                 TextureView(context).apply {
                     isOpaque = false
@@ -63,10 +62,6 @@ fun SplashScreen(seconds: Float = 5f, tapToSkip: Boolean = true, onFinished: () 
             }, modifier = Modifier.matchParentSize())
             if (!ready) Image(painterResource(R.drawable.opening_poster), "LinkBin",
                 Modifier.matchParentSize(), contentScale = ContentScale.FillBounds)
-            // Blend only the outer margins into the sky and lower edge on tall phones.
-            Box(Modifier.fillMaxWidth().fillMaxHeight(.029f).background(Brush.verticalGradient(listOf(Color(0x66152144), Color.Transparent))))
-            Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().fillMaxHeight(.022f)
-                .background(Brush.verticalGradient(listOf(Color.Transparent, night))))
         }
     }
 }

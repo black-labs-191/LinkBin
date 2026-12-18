@@ -7,13 +7,14 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.painterResource
 import com.blacklabs.datashelf.R
 
 @Composable
 fun SoulMark(modifier: Modifier, label: String = "LinkSouls") {
-    Image(painterResource(R.drawable.linksouls_icon), label, modifier.clip(RoundedCornerShape(28)))
+    Image(painterResource(R.drawable.souls_heart), label, modifier.scale(1.23f))
 }
 
 internal fun alternateIcon(key: String, set: String): ImageVector? {

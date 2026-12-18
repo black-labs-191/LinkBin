@@ -223,6 +223,7 @@ fun BarStudioScreen(vm: VaultViewModel) {
     var cfg by remember { mutableStateOf(prefs.barConfig()) }
     var section by remember { mutableStateOf(0) }
     var previewTab by remember { mutableStateOf("home") }
+    var frameFilter by remember { mutableStateOf("all") }
     var naming by remember { mutableStateOf(false) }
     var saved by remember { mutableStateOf(prefs.savedBars()) }
     val tabs = barTabsFrom(prefs.navTabs)
@@ -233,10 +234,11 @@ fun BarStudioScreen(vm: VaultViewModel) {
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         Column(Modifier.fillMaxSize().statusBarsPadding()) {
             PageHeader("Bottom bar studio", "${BarKit.presets.size} ready bars · or build your own", onBack = back)
-            Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp).height(136.dp).clip(RoundedCornerShape(24.dp))) {
+            // Keep preview outside all scroll containers and match actual device width.
+            Box(Modifier.fillMaxWidth().height(132.dp).clip(RoundedCornerShape(24.dp))) {
                 ThemeBackground(LocalLook.current)
                 com.blacklabs.datashelf.ui.nav.LinkBinBottomBar(
-                    cfg, tabs, previewTab, 0.dp, { previewTab = it }, { }, Modifier.align(Alignment.BottomCenter).padding(bottom = 8.dp)
+                    cfg, tabs, previewTab.takeIf { key -> tabs.any { it.key == key } } ?: tabs.first().key, 0.dp, { previewTab = it }, { }, Modifier.align(Alignment.BottomCenter).padding(bottom = 8.dp)
                 )
                 Text(
                     "Live preview · tap the tabs", fontSize = 11.sp, color = Color.White,
@@ -269,6 +271,7 @@ fun BarStudioScreen(vm: VaultViewModel) {
                     Modifier.weight(1f).verticalScroll(rememberScrollState()).navigationBarsPadding().padding(horizontal = 16.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
+                    BarSpacing(cfg, ::use)
                     Group("Bar shape") { OptionChips(BarKit.shapes, cfg.shape) { use(cfg.copy(shape = it)) } }
                     Group("Basket") {
                         val paint = barPaint(cfg.color)
@@ -315,13 +318,19 @@ fun BarStudioScreen(vm: VaultViewModel) {
                 2 -> LazyColumn(Modifier.weight(1f).navigationBarsPadding(),
                     contentPadding=PaddingValues(14.dp),verticalArrangement=Arrangement.spacedBy(10.dp)) {
                     item {
-                        Text("Icon frames",fontWeight=FontWeight.Bold)
-                        OptionChips(BarKit.frames,cfg.frame) { use(cfg.copy(frame=it)) }
-                        Text("Choose a set below to change only the icons.",fontSize=13.sp)
+                        BarSpacing(cfg, ::use)
+                        Text("${BarKit.iconStyles.size} icon styles",fontWeight=FontWeight.Bold)
+                        Text("Filter by frame, then tap a preview to apply.",fontSize=13.sp)
+                        Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(6.dp)) {
+                            (listOf(BarOption("all","All")) + BarKit.frames).forEach { frame ->
+                                FilterChip(frameFilter == frame.key, { frameFilter = frame.key }, label = { Text(frame.label) })
+                            }
+                        }
                     }
-                    items(BarKit.iconSets) { option ->
-                        val sample=cfg.copy(icons=option.key)
-                        PresetCard(option.label,sample,cfg.icons==option.key,tabs,null) { use(sample) }
+                    items(BarKit.iconStyles.filter { frameFilter == "all" || it.second.key == frameFilter },
+                        key = { it.first.key + ":" + it.second.key }) { (option, frame) ->
+                        val sample = cfg.copy(icons=option.key, frame=frame.key)
+                        PresetCard(option.label + " · " + frame.label, sample, cfg == sample, tabs, null) { use(sample) }
                     }
                 }
                 else -> Column(
@@ -382,6 +391,21 @@ private fun OptionChips(options: List<BarOption>, value: String, onPick: (String
 }
 
 @Composable
+private fun BarSpacing(cfg: BarConfig, change: (BarConfig) -> Unit) {
+    Group("Icon and label spacing") {
+        Text("Gap · ${cfg.gap} dp")
+        androidx.compose.material3.Slider(value=cfg.gap.toFloat(), onValueChange={
+            change(cfg.copy(gap=java.lang.Math.round(it)))
+        }, valueRange=0f..10f, steps=9)
+        Text("Vertical position · ${cfg.shift} dp")
+        androidx.compose.material3.Slider(value=cfg.shift.toFloat(), onValueChange={
+            change(cfg.copy(shift=java.lang.Math.round(it)))
+        }, valueRange=-5f..5f, steps=9)
+        TextButton(onClick={ change(cfg.copy(gap=3,shift=0)) }) { Text("Reset spacing") }
+    }
+}
+
+@Composable
 private fun TabsPicker(vm: VaultViewModel) {
     val prefs = vm.prefs
     var tabs by remember { mutableStateOf(barTabsFrom(prefs.navTabs).map { it.key }) }
@@ -404,7 +428,7 @@ private fun TabsPicker(vm: VaultViewModel) {
                 }
             }
         }
-        TextButton(onClick = { saveTabs(listOf("home", "vault", "souls", "files", "tools", "settings")) }) { Text("Reset to Home · Links · LinkSouls | Files · Tools · Settings") }
+        TextButton(onClick = { saveTabs(listOf("home", "vault", "files", "apps", "tools", "settings")) }) { Text("Reset to Home · Links · Files | Apps · Tools · Settings") }
     }
 }
 

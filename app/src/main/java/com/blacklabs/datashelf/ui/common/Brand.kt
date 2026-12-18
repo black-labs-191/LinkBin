@@ -57,8 +57,8 @@ fun LogoTitle(
     titleSize: Int = 24
 ) {
     Row(modifier, verticalAlignment = Alignment.CenterVertically) {
-        Image(painterResource(R.drawable.bin_clean_pearl), "LinkBin logo", Modifier.size(logo))
-        Column(Modifier.padding(start = 9.dp).offset(y = logo * 0.12f)) {
+        Image(painterResource(R.drawable.basket_add), "LinkBin logo", Modifier.size(logo))
+        Column(Modifier.padding(start = 9.dp).offset(y = 0.dp)) {
             Text(
                 title,
                 style = TextStyle(fontSize = titleSize.sp, lineHeight = (titleSize + 2).sp, fontWeight = FontWeight.ExtraBold),
@@ -123,7 +123,7 @@ fun PlusBadge(size: Dp, modifier: Modifier = Modifier) {
 
 @Composable
 fun BasketButton(width: Dp, plus: String = "top", modifier: Modifier = Modifier, onClick: () -> Unit) {
-    Image(painterResource(R.drawable.basket_add), "Add to LinkBin", modifier.size(width).clickable(onClick = onClick))
+    Image(painterResource(R.drawable.basket_plus), "Add to LinkBin", modifier.size(width).clickable(onClick = onClick))
 }
 
 fun basketWidth(size: String): Dp = when (size) { "s" -> 50.dp; "l" -> 66.dp; else -> 58.dp }

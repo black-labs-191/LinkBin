@@ -37,7 +37,7 @@ class CleanerView(context: Context, private val onCancel: () -> Unit) : View(con
 
     private var t = 0f
     private var shown = 0f
-    private val logo: Bitmap? = try { BitmapFactory.decodeResource(resources, R.drawable.ic_widget_logo) } catch (e: Throwable) { null }
+    private val logo: Bitmap? = try { BitmapFactory.decodeResource(resources, R.drawable.basket_add) } catch (e: Throwable) { null }
     private val dp = resources.displayMetrics.density
     private val p = Paint(Paint.ANTI_ALIAS_FLAG)
     private val text = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER; color = Color.WHITE }

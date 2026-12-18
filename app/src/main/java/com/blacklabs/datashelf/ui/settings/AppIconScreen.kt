@@ -133,7 +133,7 @@ fun IconSample(shape: String, color: String, size: Dp, selected: Boolean = false
             val id = remember(shape, color) {
                 ctx.resources.getIdentifier("bin_${shape}_$color", "drawable", ctx.packageName)
             }
-            if (id != 0) Image(painterResource(id), color, Modifier.size(size))
+            if (shape == "clean" && color == "pearl") Box(Modifier.size(size).clip(RoundedCornerShape(20)).background(Color(0xFFF0F6FB)),contentAlignment = Alignment.Center) { Image(painterResource(R.drawable.basket_add), color, Modifier.size(size * .84f)) } else if (id != 0) Image(painterResource(id), color, Modifier.size(size))
         } else when (shape) {
             "none" -> Image(painterResource(R.drawable.ic_launcher_logo_big), null, Modifier.size(size * 1.25f))
             "nonelight" -> Image(painterResource(R.drawable.ic_launcher_logo_big_light), null, Modifier.size(size * 1.25f))

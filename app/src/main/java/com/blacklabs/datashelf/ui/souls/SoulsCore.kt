@@ -170,9 +170,9 @@ fun SoulsTheme(vm: VaultViewModel, background: Boolean, content: @Composable () 
     val spec = remember(id) {
         if (id == "iris") ThemeEngine.default.copy(
             id = id, name = "Iris", dark = false, glow = false,
-            bg = listOf(Color(0xFFF4F3FD), Color(0xFFF4F3FD)),
-            accent = Color(0xFF5842BA), accent2 = Color(0xFF00796E),
-            card = Color.White, cardBorder = Color(0xFFE5E1FF), solid = Color.White,
+            bg = listOf(Color(0xFFFFFAFF), Color(0xFFFFF4EC)),
+            accent = Color(0xFF7920A6), accent2 = Color(0xFFBB225D),
+            card = Color.White, cardBorder = Color(0xFFF1DDF1), solid = Color.White,
             text = Color(0xFF162D34), subText = Color(0xFF546871)
         ) else ThemeEngine.byId(id)
     }

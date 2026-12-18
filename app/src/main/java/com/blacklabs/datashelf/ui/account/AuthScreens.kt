@@ -10,6 +10,7 @@ import android.content.ContextWrapper
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -154,40 +155,16 @@ fun AuthScreen(vm: VaultViewModel, firstRun: Boolean) {
             Modifier.fillMaxSize().navigationBarsPadding().verticalScroll(rememberScrollState()),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            // the LinkBin artwork from the opening screen
-            Box(Modifier.fillMaxWidth()) {
+            // Reuse the illustrated top of the opening frame, including title and feature tags.
+            Box(Modifier.fillMaxWidth().aspectRatio(864f / 1140f).clip(RoundedCornerShape(bottomStart = 28.dp, bottomEnd = 28.dp))) {
                 androidx.compose.foundation.Image(
-                    painter = androidx.compose.ui.res.painterResource(R.drawable.login_hero),
-                    contentDescription = "LinkBin", contentScale = androidx.compose.ui.layout.ContentScale.FillWidth,
-                    modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(bottomStart = 36.dp, bottomEnd = 36.dp))
-                )
-                Box(
-                    Modifier.matchParentSize().clip(RoundedCornerShape(bottomStart = 36.dp, bottomEnd = 36.dp))
-                        .background(Brush.verticalGradient(0.7f to Color.Transparent, 1f to look.bg.first().copy(alpha = 0.55f)))
+                    painter = androidx.compose.ui.res.painterResource(R.drawable.opening_poster),
+                    contentDescription = "LinkBin, Black Labs Tech. Links, chats, documents, media, apps and backup.",
+                    contentScale = ContentScale.Crop, alignment = Alignment.TopCenter,
+                    modifier = Modifier.matchParentSize()
                 )
             }
-            Text("LinkBin", fontSize = 40.sp, fontWeight = FontWeight.ExtraBold, color = cs.onBackground, modifier = Modifier.padding(top = 6.dp))
-            Text("BLACK LABS TECH", fontSize = 11.sp, letterSpacing = 2.sp, color = cs.onSurfaceVariant)
-            // feature chips, like the opening screen
-            androidx.compose.foundation.layout.FlowRow(
-                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally), verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                listOf(
-                    "Web Links" to com.blacklabs.datashelf.ui.theme.Cat.LINKS, "PDFs & Docs" to com.blacklabs.datashelf.ui.theme.Cat.DOCS,
-                    "Excel & Word" to com.blacklabs.datashelf.ui.theme.Cat.SHEETS, "Photos & Videos" to com.blacklabs.datashelf.ui.theme.Cat.MEDIA,
-                    "APKs & Apps" to com.blacklabs.datashelf.ui.theme.Cat.APPS, "Backup & Vault" to com.blacklabs.datashelf.ui.theme.Cat.BACKUP
-                ).forEach { (label, cat) ->
-                    Row(
-                        Modifier.clip(RoundedCornerShape(20.dp)).background(if (look.dark) Color.White.copy(alpha = 0.08f) else Color.White.copy(alpha = 0.9f))
-                            .border(1.dp, look.cat(cat).copy(alpha = 0.35f), RoundedCornerShape(20.dp)).padding(horizontal = 12.dp, vertical = 7.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Box(Modifier.size(8.dp).clip(CircleShape).background(look.cat(cat)))
-                        Text(label, fontSize = 12.sp, color = cs.onSurface, modifier = Modifier.padding(start = 6.dp))
-                    }
-                }
-            }
+            Spacer(Modifier.height(14.dp))
             com.blacklabs.datashelf.ui.home.GlassCard(Modifier.fillMaxWidth().padding(horizontal = 16.dp), corner = 28.dp, topLine = true) {
                 Text(if (signup) "Create your account" else "Welcome to LinkBin", fontWeight = FontWeight.Bold, fontSize = 20.sp, color = cs.onSurface)
                 Text(

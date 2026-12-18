@@ -123,7 +123,7 @@ object QuickSaveNotification {
         val n = NotificationCompat.Builder(context, CHANNEL)
             .setSmallIcon(R.drawable.ic_stat_basket)
             .setColor(0xFF12857A.toInt())
-            .setLargeIcon(try { android.graphics.BitmapFactory.decodeResource(context.resources, R.drawable.ic_widget_logo) } catch (e: Throwable) { null })
+            .setLargeIcon(try { android.graphics.BitmapFactory.decodeResource(context.resources, R.drawable.basket_add) } catch (e: Throwable) { null })
             .setContentTitle("LinkBin")
             .setContentText("Copy a link, then tap to choose a folder and save")
             .setOngoing(true)

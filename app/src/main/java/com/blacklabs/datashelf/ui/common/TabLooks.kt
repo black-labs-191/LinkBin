@@ -164,7 +164,7 @@ fun TabTitle(
             }
         }
         "logo" -> Row(modifier, verticalAlignment = Alignment.CenterVertically) {
-            Image(painterResource(R.drawable.bin_clean_pearl), null, Modifier.size(32.dp))
+            Image(painterResource(R.drawable.basket_add), null, Modifier.size(32.dp))
             Spacer(Modifier.width(8.dp))
             Column {
                 Text(title, style = style, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)

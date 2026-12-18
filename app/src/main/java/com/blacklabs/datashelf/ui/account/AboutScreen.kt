@@ -32,7 +32,7 @@ import com.blacklabs.datashelf.VaultViewModel
 fun AboutScreen(vm: VaultViewModel) {
     PageScaffold("About", onBack = { vm.page = null }) {
         Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-            Image(painterResource(R.drawable.bin_clean_pearl), null, Modifier.height(120.dp))
+            Image(painterResource(R.drawable.basket_add), null, Modifier.height(120.dp))
             Text("LinkBin", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.ExtraBold, modifier = Modifier.padding(top = 12.dp))
             Text("Version 0.1", color = MaterialTheme.colorScheme.onSurfaceVariant)
             Text("Your all-in-one secure bin for links, files, documents, media and apps.", textAlign = TextAlign.Center, modifier = Modifier.padding(top = 8.dp))

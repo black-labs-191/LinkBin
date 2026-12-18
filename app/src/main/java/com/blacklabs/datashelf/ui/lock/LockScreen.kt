@@ -70,7 +70,7 @@ fun LockScreen(vm: VaultViewModel) {
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(14.dp, Alignment.CenterVertically)
         ) {
-            androidx.compose.foundation.Image(painterResource(R.drawable.bin_clean_pearl), null, Modifier.height(100.dp))
+            androidx.compose.foundation.Image(painterResource(R.drawable.basket_add), null, Modifier.height(100.dp))
             Text("LinkBin is locked", style = MaterialTheme.typography.titleLarge)
             OutlinedTextField(
                 value = pin,

@@ -123,15 +123,11 @@ class Prefs(context: Context) {
     var navTabs by mutableStateOf(sp.getString("nav_tabs", "home,vault,files,apps,tools,settings") ?: "home,vault,files,apps,tools,settings")
         private set
     init {
-        // LinkSouls joins the bottom bar once (after Home and Links); with six tabs it takes the place of Apps.
-        if (sp.getString("c.souls.bar", null) == null) {
-            val keys = navTabs.split(',').map { it.trim() }.filter { it.isNotEmpty() }.toMutableList()
-            if ("souls" !in keys) {
-                if (keys.size >= 6) keys.remove(if ("apps" in keys) "apps" else keys.last { it != "settings" && it != "home" })
-                keys.add(minOf(2, keys.size), "souls")
-            }
-            navTabs = keys.joinToString(",")
-            sp.edit().putString("nav_tabs", navTabs).putString("c.souls.bar", "1").apply()
+        // Undo the old automatic promotion. Keep deliberately customised tab lists.
+        if (!sp.getBoolean("plain_nav_v6", false)) {
+            if (navTabs == "home,vault,souls,files,tools,settings")
+                navTabs = "home,vault,files,apps,tools,settings"
+            sp.edit().putString("nav_tabs", navTabs).putBoolean("plain_nav_v6", true).apply()
         }
     }
     var navLabels by mutableStateOf(sp.getBoolean("nav_labels", true))

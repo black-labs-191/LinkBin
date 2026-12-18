@@ -123,7 +123,7 @@ fun SoulsSettings(vm: VaultViewModel,back:(()->Unit)?=null) {
                     Title("Theme family and colour")
                     Text("Use any LinkBin theme just for LinkSouls.", Modifier.padding(horizontal = 18.dp), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     LazyRow(contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        item { FilterChip(local.theme == "iris", { local.theme = "iris"; family = ""; changed() }, label = { Text("Iris") }) }
+                        item { FilterChip(local.theme == "iris", { local.theme = "iris"; family = ""; changed() }, label = { Text("Iris Light") }) }
                         item { FilterChip(local.theme == "app", { local.theme = "app"; family = ""; changed() }, label = { Text("Same as LinkBin") }) }
                         items(ThemeFamilies) { f ->
                             FilterChip(family == f.key, {
