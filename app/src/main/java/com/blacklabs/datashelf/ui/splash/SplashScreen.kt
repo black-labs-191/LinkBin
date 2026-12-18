@@ -38,7 +38,7 @@ fun SplashScreen(seconds: Float = 5f, tapToSkip: Boolean = true, onFinished: () 
 
     val resources = LocalContext.current.resources
     val playback = remember(duration) {
-        OpeningPlayer(resources, { ready = true }, { complete() })
+        OpeningPlayer(resources, duration, { ready = true }, { complete() })
     }
     DisposableEffect(playback) {
         onDispose { playback.release() }
