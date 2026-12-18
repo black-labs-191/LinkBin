@@ -22,7 +22,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Bookmark
 import androidx.compose.material.icons.rounded.Campaign
 import androidx.compose.material.icons.rounded.Groups
-import androidx.compose.material3.Icon
+import com.blacklabs.datashelf.ui.common.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -168,7 +168,12 @@ fun SoulsTheme(vm: VaultViewModel, background: Boolean, content: @Composable () 
     val id = vm.prefs.custom("souls.theme", "iris")
     if (id == "app") { content(); return }
     val spec = remember(id) {
-        if (id == "iris") ThemeEngine.default.copy(
+        val suite=id.removePrefix("suite").toIntOrNull()?.let { suites.getOrNull(it) }
+        if(suite!=null) ThemeEngine.default.copy(id=id,name=suite.title,dark=false,glow=false,
+            bg=listOf(suite.paper,suite.paper),accent=suite.color,accent2=suite.color,
+            card=Color.White,cardBorder=suite.color.copy(alpha=.14f),solid=Color.White,
+            text=Color(0xFF132638),subText=Color(0xFF4A596A))
+        else if (id == "iris") ThemeEngine.default.copy(
             id = id, name = "Iris", dark = false, glow = false,
             bg = listOf(Color(0xFFFFFAFF), Color(0xFFFFF4EC)),
             accent = Color(0xFF7920A6), accent2 = Color(0xFFBB225D),
@@ -178,7 +183,7 @@ fun SoulsTheme(vm: VaultViewModel, background: Boolean, content: @Composable () 
     }
     ThemeProvider(spec, vm.prefs.corners, vm.prefs.fontScale) {
         Box(Modifier.fillMaxSize()) {
-            if (background && id == "iris") Box(Modifier.fillMaxSize().background(spec.bg.first())) else if (background) ThemeBackground(spec)
+            if (background && (id == "iris" || id.startsWith("suite"))) Box(Modifier.fillMaxSize().background(spec.bg.first())) else if (background) ThemeBackground(spec)
             content()
         }
     }

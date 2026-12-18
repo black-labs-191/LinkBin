@@ -47,7 +47,7 @@ import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Tag
 import androidx.compose.material.icons.rounded.Widgets
-import androidx.compose.material3.Icon
+import com.blacklabs.datashelf.ui.common.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -762,7 +762,7 @@ private fun TabItem(tab: BarTab, selected: Boolean, cfg: BarConfig, paint: BarPa
     val look = LocalLook.current
     val own = if (cfg.frame == "colorful" || cfg.frame == "gradient") tabColor(tab.key, look) else null
     val selColor = own ?: paint.selected
-    val icon = tabIcon(tab.key, cfg.icons, tab.icon)
+    val icon = tabIcon(tab.key, if(com.blacklabs.datashelf.ui.common.LocalPack.current>=0) "rounded" else cfg.icons, tab.icon)
     val showLabel = when (cfg.labels) { "none" -> false; "selected" -> selected; else -> true }
     val filled = selected && cfg.pill in setOf("square", "blob", "gradient")
     val onFill = cfg.frame == "gradient" || filled

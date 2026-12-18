@@ -49,7 +49,7 @@ import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.RadioButtonUnchecked
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.Icon
+import com.blacklabs.datashelf.ui.common.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -168,16 +168,15 @@ fun MessageBubble(
     val group = chat != null && (chat.isGroup)
     val channel = chat?.isChannel == true
     val showName = (group && !mine && firstInRun) || (channel && firstInRun)
-    val jumbo = m.kind == "text" && !m.deleted && isJumbo(m.text)
+    val jumbo = m.kind == "text" && !m.deleted && isJumbo(m.text) && m.text.codePointCount(0,m.text.length)<=3
     val media = !m.deleted && (m.kind == "image" || m.kind == "video")
     val accent = messageInk(local,chatId)
     val bubbleColor = when {
-        jumbo -> Color.Transparent
+        jumbo -> if(mine) accent else MaterialTheme.colorScheme.surface
         mine -> accent
         else -> MaterialTheme.colorScheme.surface
     }
     val fg = when {
-        jumbo -> MaterialTheme.colorScheme.onSurface
         mine -> if (accent.luminance() > 0.179f) Color.Black else Color.White
         else -> MaterialTheme.colorScheme.onSurface
     }
@@ -207,10 +206,10 @@ fun MessageBubble(
             )
             Column(horizontalAlignment = if (mine) Alignment.End else Alignment.Start) {
                 Column(
-                    Modifier.widthIn(min = 60.dp, max = 300.dp).clip(shape).background(bubbleColor)
+                    Modifier.widthIn(min = 76.dp, max = (androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp * .80f).dp.coerceAtMost(420.dp)).clip(shape).background(bubbleColor)
                         .draggable(drag, Orientation.Horizontal, onDragStopped = { if (dx >= limit * 0.8f) onReply(); dx = 0f })
                         .combinedClickable(onLongClick = onLong, onDoubleClick = onDouble, onClick = onTap)
-                        .padding(if (media && m.text.isBlank() && m.replyId.isBlank() && m.fwd.isBlank() && !showName) 3.dp else 9.dp)
+                        .padding(horizontal=if(media && m.text.isBlank()) 8.dp else if(local.bubble=="pill") 19.dp else 14.dp,vertical=10.dp)
                 ) {
                     if (showName) Text(
                         if (channel) chat?.titleFor(uid) ?: m.fromName else m.fromName, color = if (mine) sub else avatarColor(m.fromName),
@@ -230,7 +229,7 @@ fun MessageBubble(
                     Row(Modifier.align(Alignment.End).padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically) {
                         if (!m.deleted && m.id in local.stars(chatId)) Text("★ ",color=fg,fontSize=12.sp)
                         if (m.edited > 0 && !m.deleted) Text("edited ", color = sub, fontSize = 11.sp)
-                        Text(clock(m.at), color = if (media && m.text.isBlank()) Color.White else sub, fontSize = 11.sp)
+                        Text(clock(m.at), color = sub, fontSize = 11.sp)
                         if (mine && chat != null && !chat.isSaved && !chat.isChannel) {
                             val seen = local.receipts && chat.seenByAny(uid, m.at)
                             Icon(
@@ -266,7 +265,7 @@ private fun BubbleBody(
 ) {
     val ctx = LocalContext.current
     val size = textSizeFor(local.textSize)
-    if (m.deleted) { Text("🚫 This message was deleted", color = sub, fontStyle = FontStyle.Italic, fontSize = 14.sp); return }
+    if (m.deleted) { Text("🚫 This message was deleted", color = sub, fontStyle = FontStyle.Italic, fontSize = 14.sp,lineHeight=21.sp,modifier=Modifier.padding(end=3.dp)); return }
     when (m.kind) {
         "image", "video" -> MediaThumb(chatId, m, local, onOpenMedia)
         "voice", "audio" -> VoiceBar(chatId, m, fg, sub)
@@ -302,8 +301,8 @@ private fun BubbleBody(
         "poll" -> PollBody(vm, chatId, m, fg, sub)
         "sticker" -> Text(m.text, fontSize = 64.sp)
         else -> {
-            if (jumbo) Text(m.text, fontSize = if (m.text.length <= 2) 56.sp else 42.sp)
-            else Text(m.text, color = fg, fontSize = size, lineHeight = size * 1.3f)
+            if (jumbo) Text(m.text, color=fg,fontSize=36.sp,lineHeight=50.sp,softWrap=true)
+            else Text(m.text, color = fg, modifier=Modifier.padding(vertical=2.dp),softWrap=true,overflow=TextOverflow.Clip,fontSize = size, lineHeight = size * 1.45f)
             firstUrl(m.text)?.let { u -> LinkCard(vm, null, u, fg, sub) }
         }
     }

@@ -1,5 +1,6 @@
 package com.blacklabs.datashelf.ui.souls
 
+import com.blacklabs.datashelf.ui.common.Icon
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*

@@ -1,5 +1,6 @@
 package com.blacklabs.datashelf.ui.souls
 
+import com.blacklabs.datashelf.ui.common.Icon
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
@@ -95,12 +96,15 @@ private fun Dock(local:SoulsLocal, selected:String, pick:(String)->Unit) {
     val cs=MaterialTheme.colorScheme
     val mode=local.bar("dock")
     val dark=mode=="Night"
-    val flat=mode=="Flat"
+    val flat=mode=="Flat" || mode=="Line"
+    val island=mode=="Island"
+    val ribbon=mode=="Ribbon"
     val symbols=local.bar("icons")
     val labels=local.bar("labels")
     val alternate=local.bar("symbol")=="Alternate"
     val shape=when(mode) {
-        "Capsule" -> RoundedCornerShape(50)
+        "Island","Capsule" -> RoundedCornerShape(50)
+        "Line" -> RectangleShape
         "Square" -> RoundedCornerShape(12.dp)
         "Flat" -> RectangleShape
         else -> RoundedCornerShape(25.dp)
@@ -128,18 +132,23 @@ private fun Dock(local:SoulsLocal, selected:String, pick:(String)->Unit) {
                 }
                 val ink=if(dark || look.dark) lerp(color,Color.White,.35f) else color
                 val frame=local.bar("frame")
-                val solid=frame!="Plain" && (active || symbols=="Tiles")
+                val solid=!island && !ribbon && mode!="Line" && frame!="Plain" && (active || symbols=="Tiles")
                 val bubble=when(frame) {
                     "Square" -> RoundedCornerShape(5.dp)
                     "Soft" -> RoundedCornerShape(12.dp)
                     "Auto" -> if(symbols=="Tiles") RoundedCornerShape(11.dp) else CircleShape
                     else -> CircleShape
                 }
-                val tint=if(active && frame=="Plain") look.accent else if(solid) { if(color.luminance()>.179f) Color.Black else Color.White } else ink
-                Column(Modifier.weight(1f).clip(RoundedCornerShape(18.dp)).clickable { pick(dest.name) }.padding(vertical=3.dp),
+                val tint=if(active && island) cs.onPrimary else if(active && (ribbon || mode=="Line" || frame=="Plain")) look.accent else if(solid) { if(color.luminance()>.179f) Color.Black else Color.White } else ink
+                Column(Modifier.weight(if(island && active) 2.3f else 1f).clip(RoundedCornerShape(if(island) 32.dp else 15.dp)).background(when {
+                    active && island -> cs.primary
+                    active && ribbon -> cs.primaryContainer
+                    else -> Color.Transparent
+                }).clickable { pick(dest.name) }.padding(vertical=5.dp),
                     horizontalAlignment=Alignment.CenterHorizontally) {
+                    Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.Center) {
                     Box(contentAlignment=Alignment.Center) {
-                        Box(Modifier.size(if(active && frame!="Circle") 46.dp else 32.dp,32.dp).clip(bubble)
+                        Box(Modifier.size(if(active && frame!="Circle" && !island) 46.dp else 32.dp,36.dp).clip(bubble)
                             .background(if(solid) color else Color.Transparent),contentAlignment=Alignment.Center) {
                             if(overrideIcon!=null) Icon(overrideIcon,dest.name,Modifier.size(22.dp),tint=tint)
                             else if(dest.name=="Chats" && !alternate) Icon(Icons.Rounded.ChatBubbleOutline,"Chats",Modifier.size(22.dp),tint=tint)
@@ -150,7 +159,10 @@ private fun Dock(local:SoulsLocal, selected:String, pick:(String)->Unit) {
                             Text(if(unread>99) "99+" else unread.toString(),color=Color.White,fontSize=10.sp,lineHeight=14.sp)
                         }
                     }
-                    if(labels=="All" || (labels=="Active" && active)) Text(dest.name,fontSize=10.sp,lineHeight=14.sp,
+                    if(island && active && labels!="Hidden") Text(dest.name,color=cs.onPrimary,fontSize=11.sp,maxLines=1,overflow=TextOverflow.Ellipsis,modifier=Modifier.padding(end=6.dp))
+                    }
+                    if(mode=="Line") Box(Modifier.size(26.dp,3.dp).background(if(active) cs.primary else Color.Transparent))
+                    if(!island && (labels=="All" || (labels=="Active" && active))) Text(dest.name,fontSize=10.sp,lineHeight=14.sp,
                         fontWeight=if(active) FontWeight.Bold else FontWeight.Medium,color=onBack.copy(alpha=if(active) 1f else .76f),
                         maxLines=1,overflow=TextOverflow.Ellipsis)
                 }
@@ -262,7 +274,7 @@ fun ShellControls(local:SoulsLocal) {
                 Dock(local,demo) {demo=it}
                 NavigationLooks(local,false)
                 NavigationLooks(local,true)
-                Choices(local,"Bottom bar","dock","Float","Capsule","Glass","Tint","Square","Flat","Night")
+                Choices(local,"Bottom bar","dock","Island","Ribbon","Line","Float","Capsule","Glass","Tint","Square","Flat","Night")
                 Choices(local,"Icon colour","icons","Color","Theme","Tiles","Mono")
                 Choices(local,"Symbols","symbol","Classic","Alternate")
                 Choices(local,"Tab names","labels","All","Active","Hidden")
@@ -315,7 +327,9 @@ fun ShellControls(local:SoulsLocal) {
 fun ComposeTools(replies:()->Unit, camera:()->Unit, photos:()->Unit, files:()->Unit, poll:()->Unit) {
     LazyRow(contentPadding=PaddingValues(horizontal=10.dp),horizontalArrangement=Arrangement.spacedBy(6.dp)) {
         items(listOf("Replies" to replies,"Camera" to camera,"Photos" to photos,"Files" to files,"Poll" to poll)) { (label,action) ->
-            TextButton(onClick=action) {Text(label,fontSize=13.sp)}
+            AssistChip(onClick=action,label={Text(label,fontSize=12.sp)},leadingIcon={
+                Icon(when(label) {"Replies"->Icons.Rounded.Forum;"Camera"->Icons.Rounded.CameraAlt;"Photos"->Icons.Rounded.PhotoLibrary;"Files"->Icons.Rounded.Folder;else->Icons.Rounded.Poll},null,Modifier.size(17.dp))
+            })
         }
     }
 }
@@ -324,4 +338,80 @@ fun SoulsLocal.sendShape() = when(bar("send")) {
     "Tile" -> RoundedCornerShape(13.dp)
     "Petal" -> RoundedCornerShape(50,50,12,50)
     else -> RoundedCornerShape(50)
+}
+
+internal data class Suite(val title:String,val color:Color,val paper:Color,val detail:String,val dock:String,val ink:String)
+internal val suites=listOf(
+    Suite("Lagoon",Color(0xFF006D65),Color(0xFFF1FAF8),"Story strip, full-width chats and a floating active tab","Island","Teal"),
+    Suite("Blossom",Color(0xFFAB245A),Color(0xFFFFF4F7),"Rounded cards, pastel tabs and a quick attachment tray","Ribbon","Berry"),
+    Suite("Ledger",Color(0xFF244A93),Color(0xFFF2F5FC),"Slim folders, compact rows and an underline bar","Line","Ocean")
+)
+private fun SoulsLocal.applySuite(i:Int) {
+    val s=suites[i]
+    theme="suite"+i
+    prefs.saveCustom("souls.paper.home","")
+    listStyle=listOf("comfy","cards","compact")[i]
+    fun set(key:String,a:String,b:String,c:String) = change(key,listOf(a,b,c)[i])
+    change("dock",s.dock)
+    change("icons","Theme")
+    change("frame","Plain")
+    change("labels","All")
+    set("symbol","Classic","Alternate","Classic")
+    set("layout","Top","Top","Left")
+    set("filters","Tabs","Pills","Squares")
+    change("rail","Plain");change("railSize","Slim");change("railNames","Hide")
+    set("portrait","Circle","Rounded","Square")
+    set("radius","Soft","Round","Square")
+    set("header","Solid","Clear","Tint")
+    set("title","Unread","Name","Soul ID")
+    set("toolbar","Solid","Glass","Tint")
+    set("compose","Minimal","Quick","Minimal")
+    set("input","Round","Soft","Square")
+    set("send","Circle","Petal","Tile")
+    show("stories",i==0);show("actions",false);show("avatar",i!=2);show("search",true)
+    bubble=listOf("round","pill","square")[i]
+    prefs.saveCustom("souls.ink",s.ink)
+    setWallpaper(null,"plain")
+}
+@Composable
+internal fun SuitePicker(local:SoulsLocal) {
+    Text("Choose a LinkSouls layout",Modifier.padding(16.dp),style=MaterialTheme.typography.titleLarge)
+    Text("Applies to the inbox, navigation and chats. Individual chat wallpapers and colours stay in place.",Modifier.padding(horizontal=16.dp),style=MaterialTheme.typography.bodySmall)
+    suites.forEachIndexed { i,s ->
+        val active=local.theme=="suite"+i
+        Surface(onClick={local.applySuite(i)},modifier=Modifier.fillMaxWidth().padding(horizontal=14.dp,vertical=6.dp),
+            shape=RoundedCornerShape(22.dp),color=s.paper,contentColor=Color(0xFF192836),
+            border=BorderStroke(if(active) 2.dp else 1.dp,s.color.copy(alpha=if(active) 1f else .18f))) {
+            Column(Modifier.padding(14.dp),verticalArrangement=Arrangement.spacedBy(6.dp)) {
+                Text(s.title+if(active) "  ✓" else "",fontWeight=FontWeight.Bold,color=s.color)
+                Text(s.detail,fontSize=13.sp,lineHeight=18.sp)
+                Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(6.dp)) {
+                    if(i==2) Column(Modifier.clip(RoundedCornerShape(10.dp)).background(Color.White).padding(4.dp)) {
+                        listOf(Icons.Rounded.Forum,Icons.Rounded.Folder,Icons.Rounded.People).forEach {Icon(it,null,Modifier.size(17.dp),s.color)}
+                    }
+                    Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(4.dp)) {
+                        listOf("Sam","Jamie").forEach { name ->
+                            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(if(i==1)Color.White else Color.Transparent).padding(4.dp),verticalAlignment=Alignment.CenterVertically) {
+                                Box(Modifier.size(18.dp).clip(if(i==0) CircleShape else RoundedCornerShape(4.dp)).background(s.color.copy(alpha=.22f)))
+                                Text(name,Modifier.padding(start=5.dp),fontSize=12.sp)
+                            }
+                        }
+                    }
+                    Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(5.dp)) {
+                        Text("Coffee?",Modifier.clip(RoundedCornerShape(12.dp)).background(Color.White).padding(7.dp),fontSize=12.sp)
+                        Text("At five",Modifier.align(Alignment.End).clip(RoundedCornerShape(if(i==2)4.dp else 16.dp)).background(s.color).padding(7.dp),color=Color.White,fontSize=12.sp)
+                    }
+                }
+                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(if(i==2)0.dp else 18.dp)).background(Color.White).padding(6.dp),horizontalArrangement=Arrangement.SpaceAround) {
+                    destinations.forEachIndexed { n,d ->
+                        Row(Modifier.clip(RoundedCornerShape(14.dp)).background(if(n==0 && i<2) s.color else Color.Transparent).padding(4.dp)) {
+                            Icon(if(i==1)d.alt else d.icon,null,Modifier.size(17.dp),if(n==0 && i<2)Color.White else s.color)
+                            if(i==0 && n==0) Text(" Chats",color=Color.White,fontSize=11.sp,lineHeight=16.sp)
+                        }
+                    }
+                }
+            }
+        }
+    }
+    StylePreview(local)
 }

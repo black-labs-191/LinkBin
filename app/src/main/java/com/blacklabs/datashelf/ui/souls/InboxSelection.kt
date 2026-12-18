@@ -1,5 +1,6 @@
 package com.blacklabs.datashelf.ui.souls
 
+import com.blacklabs.datashelf.ui.common.Icon
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons

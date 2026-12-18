@@ -8,6 +8,7 @@ import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.biometric.BiometricManager
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -47,7 +48,7 @@ import com.blacklabs.datashelf.ui.common.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.Icon
+import com.blacklabs.datashelf.ui.common.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.OutlinedButton
@@ -307,10 +308,11 @@ object SettingsLook {
     val icons = listOf("squares" to "Colour squares", "circles" to "Colour circles", "soft" to "Soft tint", "plain" to "Plain icons")
 }
 
+internal val LocalSettingHold = androidx.compose.runtime.compositionLocalOf<(() -> Unit)?> { null }
 val LocalSettingsStyle = androidx.compose.runtime.staticCompositionLocalOf { "cards" to "squares" }
 
 @Composable
-private fun Card(content: @Composable () -> Unit) {
+internal fun Card(content: @Composable () -> Unit) {
     when (LocalSettingsStyle.current.first) {
         "grouped", "plain" -> Surface(
             shape = RoundedCornerShape(24.dp),
@@ -350,11 +352,12 @@ fun SettingRow(
     onClick: () -> Unit
 ) {
     val style = LocalSettingsStyle.current.first
+    val tap=Modifier.combinedClickable(onLongClick=LocalSettingHold.current,onClick=onClick)
     val cs = MaterialTheme.colorScheme
     when (style) {
         "tiles" -> Surface(
-            onClick = onClick, shape = RoundedCornerShape(22.dp), color = cs.surfaceContainer,
-            border = BorderStroke(1.dp, cs.outline.copy(alpha = 0.10f)), modifier = Modifier.fillMaxWidth(0.485f).heightIn(min = 128.dp)
+            shape = RoundedCornerShape(22.dp), color = cs.surfaceContainer,
+            border = BorderStroke(1.dp, cs.outline.copy(alpha = 0.10f)), modifier = Modifier.fillMaxWidth(0.475f).then(tap).heightIn(min = 128.dp)
         ) {
             Column(Modifier.padding(14.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -368,7 +371,7 @@ fun SettingRow(
         }
         "grouped", "plain" -> Column {
             Row(
-                Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 14.dp, vertical = 10.dp),
+                Modifier.fillMaxWidth().then(tap).padding(horizontal = 14.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 SettingIcon(icon, color, 38)
@@ -383,7 +386,6 @@ fun SettingRow(
         else -> {
             val shape = when (style) { "pills" -> RoundedCornerShape(50); "compact" -> RoundedCornerShape(16.dp); else -> MaterialTheme.shapes.extraLarge }
             Surface(
-                onClick = onClick,
                 shape = shape,
                 color = when (style) {
                     "glass" -> if (com.blacklabs.datashelf.ui.theme.LocalLook.current.dark) Color.White.copy(alpha = 0.08f) else Color.White.copy(alpha = 0.55f)
@@ -395,7 +397,7 @@ fun SettingRow(
                     "glass" -> BorderStroke(1.dp, Color.White.copy(alpha = 0.7f))
                     else -> BorderStroke(1.dp, cs.outline.copy(alpha = 0.10f))
                 },
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier.fillMaxWidth().then(tap)
             ) {
                 Row(
                     Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = if (style == "compact") 6.dp else 11.dp),

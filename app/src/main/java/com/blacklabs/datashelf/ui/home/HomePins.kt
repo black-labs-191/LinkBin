@@ -19,7 +19,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
-import androidx.compose.material3.Icon
+import com.blacklabs.datashelf.ui.common.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -139,7 +139,7 @@ fun PinnedSection(vm: VaultViewModel, onEdit: () -> Unit) {
                     ) {
                         val shape = pinShape(style)
                         Box(
-                            if (p.target == "page:CHATS") Modifier.size(if (cols >= 5) 48.dp else 56.dp) else Modifier.size(if (cols >= 5) 48.dp else 56.dp).softShadow(shape, 5.dp, c, 0.25f).clip(shape)
+                            if (p.target == "page:CHATS") Modifier.size(if (cols >= 5) 48.dp else 56.dp).softShadow(shape,5.dp,c,0.22f).clip(shape).background(Color.White).border(1.dp,Color(0xFFE9D7F3),shape).padding(9.dp) else Modifier.size(if (cols >= 5) 48.dp else 56.dp).softShadow(shape, 5.dp, c, 0.25f).clip(shape)
                                 .background(if (colorful) Brush.linearGradient(listOf(mix(c, Color.White, 0.18f), c)) else Brush.linearGradient(listOf(look.accent, look.accent2))),
                             contentAlignment = Alignment.Center
                         ) {

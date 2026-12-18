@@ -68,7 +68,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
+import com.blacklabs.datashelf.ui.common.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -620,7 +620,7 @@ fun SoulsRoom(vm: VaultViewModel, chatId: String) {
                                 shape = RoundedCornerShape(when(local.bar("input")) {"Soft" -> 14.dp; "Square" -> 4.dp; else -> 24.dp}),
                                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = if (local.enterSends) ImeAction.Send else ImeAction.Default),
                                 keyboardActions = KeyboardActions(onSend = { sendText() }),
-                                colors = TextFieldDefaults.colors(focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent)
+                                colors = TextFieldDefaults.colors(focusedContainerColor=MaterialTheme.colorScheme.primary.copy(alpha=.09f),unfocusedContainerColor=MaterialTheme.colorScheme.primary.copy(alpha=.06f),focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent)
                             )
                             if (text.text.isBlank()) {
                                 IconButton(onClick = { attach = true }) { Icon(Icons.Rounded.AttachFile, "Attach") }

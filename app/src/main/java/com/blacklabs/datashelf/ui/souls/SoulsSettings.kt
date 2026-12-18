@@ -33,7 +33,7 @@ import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Wallpaper
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.Icon
+import com.blacklabs.datashelf.ui.common.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -103,15 +103,16 @@ fun SoulsSettings(vm: VaultViewModel,back:(()->Unit)?=null) {
     }
     Column(Modifier.fillMaxSize()) {
         SoulsTopBar("Customize", "LinkSouls", onBack = { if(back==null) SoulsNav.pop() else back() })
-        var section by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("Home") }
+        var section by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("Layouts") }
         LazyRow(contentPadding=PaddingValues(horizontal=12.dp),horizontalArrangement=Arrangement.spacedBy(6.dp)) {
-            items(listOf("Home","Themes","Bars","Icons","Chats","Privacy","Alerts","Storage","Setup")) { name ->
+            items(listOf("Layouts","Home","Themes","Bars","Icons","Chats","Privacy","Alerts","Storage","Setup")) { name ->
                 FilterChip(section==name,{section=name},label={Text(name)})
             }
         }
         val scroll = androidx.compose.runtime.key(section) { rememberScrollState() }
         Column(Modifier.fillMaxSize().verticalScroll(scroll).navigationBarsPadding().padding(bottom = 40.dp)) {
             when(section) {
+                "Layouts" -> SuitePicker(local)
                 "Home" -> InboxControls(local)
                 "Bars" -> {
                     Title("LinkSouls bars")

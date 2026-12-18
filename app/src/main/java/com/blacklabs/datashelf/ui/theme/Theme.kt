@@ -238,6 +238,8 @@ fun currentSpec(prefs: com.blacklabs.datashelf.data.Prefs): ThemeSpec {
 @Composable
 fun LinkBinTheme(prefs: com.blacklabs.datashelf.data.Prefs, content: @Composable () -> Unit) {
     androidx.compose.runtime.CompositionLocalProvider(
+        com.blacklabs.datashelf.ui.common.LocalPack provides (prefs.custom("glyph.pack","-1").toIntOrNull() ?: -1),
+        com.blacklabs.datashelf.ui.settings.LocalSettingsStyle provides (prefs.custom("settings.style","cards") to prefs.custom("settings.icons","squares")),
         LocalFontKey provides prefs.custom("font.family", "app") + "#" + prefs.custom("font.version", "0"),
         LocalPopupStyle provides prefs.custom("popup.style", "classic")
     ) {

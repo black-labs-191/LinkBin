@@ -66,7 +66,7 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FloatingActionButton
-import androidx.compose.material3.Icon
+import com.blacklabs.datashelf.ui.common.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -318,7 +318,7 @@ fun SoulsHome(vm: VaultViewModel, padding: PaddingValues?, archived: Boolean = f
                     if(sub.isNotEmpty()) Text(sub, modifier=if (me != null && local.bar("title") == "Soul ID") Modifier.clickable { vm.soulsOpen(SRoute.MyProfile) } else Modifier, maxLines=1,overflow=TextOverflow.Ellipsis,fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 if (rail) IconButton(onClick={vm.soulsOpen(SRoute.Contacts)}) { Icon(Icons.Rounded.Edit,"New message") }
-                if (!rail || !local.enabled("search")) IconButton(onClick = { search = true }) { Icon(Icons.Rounded.Search, "Search") }
+                if (archived || (!rail && !local.theme.startsWith("suite")) || !local.enabled("search")) IconButton(onClick = { search = true }) { Icon(Icons.Rounded.Search, "Search") }
                 if (me != null && local.enabled("avatar") && !archived) Box(Modifier.padding(horizontal = 4.dp).clip(CircleShape).clickable { vm.soulsOpen(SRoute.MyProfile) }) { SoulAvatar(me.name, me.photo, me.avatar, 34.dp) }
                 Box {
                     IconButton(onClick = { menu = true }) { Icon(Icons.Rounded.MoreVert, "Menu") }
@@ -353,7 +353,7 @@ fun SoulsHome(vm: VaultViewModel, padding: PaddingValues?, archived: Boolean = f
                     LaunchedEffect(filter,sort,query) { state.scrollToItem(0) }
                     LazyColumn(Modifier.weight(1f).fillMaxHeight(), state=state,
                         contentPadding=PaddingValues(bottom=(padding?.calculateBottomPadding() ?: 0.dp) + if(rail) 12.dp else 90.dp)) {
-                    if(rail && !search && !selecting && local.enabled("search")) item {
+                    if((rail || local.theme.startsWith("suite")) && !archived && !search && !selecting && local.enabled("search")) item {
                         Row(Modifier.fillMaxWidth().padding(horizontal=8.dp,vertical=5.dp)
                             .clip(RoundedCornerShape(14.dp)).background(MaterialTheme.colorScheme.surfaceVariant)
                             .clickable { search=true }.padding(12.dp),verticalAlignment=Alignment.CenterVertically) {

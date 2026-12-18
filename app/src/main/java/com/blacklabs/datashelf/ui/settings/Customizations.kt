@@ -59,7 +59,7 @@ import com.blacklabs.datashelf.ui.common.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.Icon
+import com.blacklabs.datashelf.ui.common.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -114,6 +114,8 @@ import com.blacklabs.datashelf.ui.theme.ThemeEngine
 fun CustomizationsScreen(vm: VaultViewModel) {
     val prefs = vm.prefs
     var resetAsk by remember { mutableStateOf(false) }
+    var packs by remember { mutableStateOf(false) }
+    if(packs) com.blacklabs.datashelf.ui.common.PackPicker(prefs) {packs=false}
     var settingsAsk by remember { mutableStateOf(false) }
     if (settingsAsk) {
         var st by remember { mutableStateOf(prefs.custom("settings.style", "cards")) }
@@ -135,10 +137,10 @@ fun CustomizationsScreen(vm: VaultViewModel) {
                     androidx.compose.runtime.CompositionLocalProvider(LocalSettingsStyle provides (st to ic)) {
                         if (st == "tiles") Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             SettingRow(Icons.Rounded.Palette, Color(0xFFE91E63), "Themes", "Pick a look") {}
-                            SettingRow(Icons.Rounded.Widgets, Color(0xFF475569), "Bottom bar", "168 bars") {}
+                            SettingRow(Icons.Rounded.Widgets, Color(0xFF475569), "Bottom bar", "180 bars") {}
                         } else Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             SettingRow(Icons.Rounded.Palette, Color(0xFFE91E63), "Themes", "Pick a look") {}
-                            SettingRow(Icons.Rounded.Widgets, Color(0xFF475569), "Bottom bar", "168 bars") {}
+                            SettingRow(Icons.Rounded.Widgets, Color(0xFF475569), "Bottom bar", "180 bars") {}
                         }
                     }
                 }
@@ -152,34 +154,37 @@ fun CustomizationsScreen(vm: VaultViewModel) {
             BarPreview(prefs.barConfig(), barTabsFrom(prefs.navTabs), Modifier.fillMaxSize().padding(bottom = 8.dp))
         }
         fun pin(target: String, label: String) { vm.pinAsk = com.blacklabs.datashelf.PinAsk(target, label, 0xFF12857A) }
-        Group("Colours & style") {
+        HubGroup("App-wide icons") {
+            HubRow(androidx.compose.material.icons.Icons.Rounded.Widgets,"Icon sets","108 choices for LinkBin and LinkSouls") {packs=true}
+        }
+        HubGroup("Colours & style") {
             HubRow(Icons.Rounded.Palette, "Themes", "${com.blacklabs.datashelf.ui.theme.ThemeFamilies.size} types × ${Palettes.size} colours · ${ThemeEngine.count} themes", { pin("page:THEME", "Themes") }) { vm.page = Page.THEME }
             HubRow(Icons.Rounded.Autorenew, "Auto theme change", com.blacklabs.datashelf.ui.theme.ThemeAuto.label(prefs), { pin("page:THEME", "Themes") }) { vm.page = Page.THEME }
             HubRow(Icons.Rounded.Wallpaper, "Background", "Theme art, colours, gradients or your own photo") { vm.page = null; vm.wallpaperSheet = true }
             HubRow(Icons.Rounded.FontDownload, "Fonts", "${com.blacklabs.datashelf.ui.theme.AppFonts.list.size} fonts for the whole app, or your own .ttf", { pin("page:FONTS", "Fonts") }) { vm.page = Page.FONTS }
             HubRow(Icons.Rounded.ChatBubbleOutline, "Popups", "${com.blacklabs.datashelf.ui.common.PopupStyles.list.size} styles for every question and message box", { pin("page:POPUPS", "Popups") }) { vm.page = Page.POPUPS }
         }
-        Group("Navigation") {
+        HubGroup("Navigation") {
             HubRow(Icons.Rounded.Widgets, "Bottom bar studio", "${BarKit.presets.size} ready bars, or build your own: shape, basket, pill, icons, colours", { pin("page:NAVBAR", "Bottom bar") }) { vm.page = Page.NAVBAR }
             HubRow(Icons.Rounded.Tab, "Every tab", "Own title, header style, background, accent and cards for each tab", { pin("page:TABS", "Tab looks") }) { vm.page = Page.TABS }
             HubRow(Icons.Rounded.Home, "Home page", "Sections, order, tiles and header", { pin("page:HOMEPAGE", "Home page") }) { vm.page = Page.HOMEPAGE }
         }
-        Group("Icon & home screen") {
+        HubGroup("Icon & home screen") {
             HubRow(Icons.Rounded.Apps, "App icon", "6 LinkBin backgrounds, 3 borders and classic shapes", { pin("page:ICONS", "App icon") }) { vm.page = Page.ICONS }
             HubRow(Icons.Rounded.AddToHomeScreen, "Home-screen shortcuts", "Hold any row here, any tool or any service to put it on your home screen") { vm.say("Hold a row, a tool or a service, then tap Add") }
             HubRow(Icons.Rounded.Dashboard, "Widgets", "Add the LinkBin widgets from your home screen's widget list") { vm.say("Long-press your home screen → Widgets → LinkBin") }
         }
-        Group("Settings page") {
+        HubGroup("Settings page") {
             HubRow(Icons.Rounded.ViewAgenda, "Settings page style", "${SettingsLook.styles.size} styles: cards, pills, tiles, grouped list… and ${SettingsLook.icons.size} icon styles") { settingsAsk = true }
         }
-        Group("Lists & text") {
-            HubRow(Icons.Rounded.ViewAgenda, "Links & folders", "Card layout, roundness, icons and folder colours", { pin("page:LOOKS", "Links look") }) { vm.page = Page.LOOKS }
+        HubGroup("Lists & text") {
+            HubRow(Icons.Rounded.Home, "Links & folders", "Card layout, roundness, icons and folder colours", { pin("page:LOOKS", "Links look") }) { vm.page = Page.LOOKS }
             HubRow(Icons.Rounded.TextFields, "Text size, motion & opening", "Text size, corners, animations and the opening screen", { pin("page:CUSTOMIZE", "Text & motion") }) { vm.page = Page.CUSTOMIZE }
         }
-        Group("Apps & services") {
+        HubGroup("Apps & services") {
             HubRow(Icons.Rounded.Language, "Apps & services", "Canva, Adobe, Gemini, YouTube… in folders, opened in their app or inside LinkBin", { pin("page:SERVICES", "Services") }) { vm.page = Page.SERVICES }
         }
-        Group("Start over") {
+        HubGroup("Start over") {
             HubRow(Icons.Rounded.RestartAlt, "Reset all customizations", "Bottom bar, tab looks, fonts and popups go back to normal") { resetAsk = true }
         }
     }
@@ -188,7 +193,7 @@ fun CustomizationsScreen(vm: VaultViewModel) {
             onDismissRequest = { resetAsk = false },
             title = { Text("Reset customizations?") },
             text = { Text("The bottom bar and all tab looks go back to normal. Your theme, links and files are not touched.") },
-            confirmButton = { TextButton(onClick = { prefs.clearCustom("bar."); prefs.clearCustom("tab."); prefs.clearCustom("font."); prefs.clearCustom("popup."); resetAsk = false; vm.say("Customizations reset") }) { Text("Reset") } },
+            confirmButton = { TextButton(onClick = { prefs.clearCustom("glyph."); prefs.clearCustom("settings."); prefs.clearCustom("bar."); prefs.clearCustom("tab."); prefs.clearCustom("font."); prefs.clearCustom("popup."); resetAsk = false; vm.say("Customizations reset") }) { Text("Reset") } },
             dismissButton = { TextButton(onClick = { resetAsk = false }) { Text("Cancel") } }
         )
     }
@@ -196,26 +201,17 @@ fun CustomizationsScreen(vm: VaultViewModel) {
 
 @Composable
 private fun HubRow(icon: ImageVector, title: String, sub: String, onLongClick: (() -> Unit)? = null, onClick: () -> Unit) {
-    val look = LocalLook.current
-    Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).combinedClickable(onClick = onClick, onLongClick = onLongClick).padding(vertical = 6.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Box(
-            Modifier.size(42.dp).clip(RoundedCornerShape(13.dp)).background(Brush.linearGradient(listOf(look.accent, look.accent2))),
-            contentAlignment = Alignment.Center
-        ) { Icon(icon, null, tint = Color.White, modifier = Modifier.size(22.dp)) }
-        Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
-            Text(title, fontWeight = FontWeight.SemiBold)
-            Text(sub, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
-        }
-        Icon(Icons.Rounded.ChevronRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+    val colors = listOf(Color(0xFF006E77),Color(0xFF4659B9),Color(0xFF923FA8),Color(0xFFBB3D6A),Color(0xFFB35214),Color(0xFF24755E))
+    androidx.compose.runtime.CompositionLocalProvider(LocalSettingHold provides onLongClick) {
+        SettingRow(icon, colors[(title.hashCode() and Int.MAX_VALUE)%colors.size], title, sub, onClick=onClick)
     }
 }
 
-// ---------------------------------------------------------------------------------------------
-// Bottom bar studio
-// ---------------------------------------------------------------------------------------------
+@Composable
+private fun HubGroup(title:String, content:@Composable ()->Unit) {
+    Text(title.uppercase(),fontSize=12.sp,letterSpacing=1.sp,color=MaterialTheme.colorScheme.onSurfaceVariant,modifier=Modifier.padding(start=6.dp,top=8.dp))
+    Card(content)
+}
 
 @Composable
 fun BarStudioScreen(vm: VaultViewModel) {
@@ -223,7 +219,8 @@ fun BarStudioScreen(vm: VaultViewModel) {
     var cfg by remember { mutableStateOf(prefs.barConfig()) }
     var section by remember { mutableStateOf(0) }
     var previewTab by remember { mutableStateOf("home") }
-    var frameFilter by remember { mutableStateOf("all") }
+    var packs by remember {mutableStateOf(false)}
+    if(packs) com.blacklabs.datashelf.ui.common.PackPicker(prefs) {packs=false}
     var naming by remember { mutableStateOf(false) }
     var saved by remember { mutableStateOf(prefs.savedBars()) }
     val tabs = barTabsFrom(prefs.navTabs)
@@ -319,18 +316,12 @@ fun BarStudioScreen(vm: VaultViewModel) {
                     contentPadding=PaddingValues(14.dp),verticalArrangement=Arrangement.spacedBy(10.dp)) {
                     item {
                         BarSpacing(cfg, ::use)
-                        Text("${BarKit.iconStyles.size} icon styles",fontWeight=FontWeight.Bold)
-                        Text("Filter by frame, then tap a preview to apply.",fontSize=13.sp)
-                        Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(6.dp)) {
-                            (listOf(BarOption("all","All")) + BarKit.frames).forEach { frame ->
-                                FilterChip(frameFilter == frame.key, { frameFilter = frame.key }, label = { Text(frame.label) })
-                            }
-                        }
-                    }
-                    items(BarKit.iconStyles.filter { frameFilter == "all" || it.second.key == frameFilter },
-                        key = { it.first.key + ":" + it.second.key }) { (option, frame) ->
-                        val sample = cfg.copy(icons=option.key, frame=frame.key)
-                        PresetCard(option.label + " · " + frame.label, sample, cfg == sample, tabs, null) { use(sample) }
+                        Button(onClick={packs=true},modifier=Modifier.fillMaxWidth()) { Text("App-wide icon sets · 108") }
+                        Text("Bar symbols",fontWeight=FontWeight.Bold)
+                        Text("Choose Original in app-wide icons to see the built-in symbols.")
+                        OptionChips(BarKit.iconSets,cfg.icons) { use(cfg.copy(icons=it)) }
+                        Text("Frames",fontWeight=FontWeight.Bold)
+                        OptionChips(BarKit.frames,cfg.frame) { use(cfg.copy(frame=it)) }
                     }
                 }
                 else -> Column(
