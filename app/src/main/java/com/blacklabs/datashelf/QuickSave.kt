@@ -121,7 +121,7 @@ object QuickSaveNotification {
         val i = Intent(context, QuickSaveActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         val pi = PendingIntent.getActivity(context, 1, i, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         val n = NotificationCompat.Builder(context, CHANNEL)
-            .setSmallIcon(R.drawable.ic_stat_basket)
+            .setSmallIcon(R.drawable.linkbin_logo)
             .setColor(0xFF12857A.toInt())
             .setLargeIcon(try { android.graphics.BitmapFactory.decodeResource(context.resources, R.drawable.ic_widget_logo) } catch (e: Throwable) { null })
             .setContentTitle("LinkBin")

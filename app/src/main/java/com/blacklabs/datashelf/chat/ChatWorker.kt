@@ -67,9 +67,9 @@ class ChatWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, 
             val style = NotificationCompat.InboxStyle()
             lines.take(6).forEach { (who, text) -> style.addLine("$who: $text") }
             val n = NotificationCompat.Builder(ctx, CHANNEL)
-                .setSmallIcon(R.drawable.ic_stat_basket)
+                .setSmallIcon(R.drawable.linksouls_logo)
                 .setColor(0xFF12857A.toInt())
-                .setLargeIcon(try { android.graphics.BitmapFactory.decodeResource(ctx.resources, R.drawable.ic_widget_logo) } catch (e: Throwable) { null })
+                .setLargeIcon(try { android.graphics.BitmapFactory.decodeResource(ctx.resources, R.drawable.linksouls_logo) } catch (e: Throwable) { null })
                 .setContentTitle(if (lines.size == 1) lines[0].first else "${lines.size} chats have new messages")
                 .setContentText(lines[0].second)
                 .setStyle(style)

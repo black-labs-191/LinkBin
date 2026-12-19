@@ -35,10 +35,12 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.blacklabs.datashelf.VaultViewModel
+import com.blacklabs.datashelf.ui.common.LinkSoulsLogo
 import com.blacklabs.datashelf.data.Prefs
 import com.blacklabs.datashelf.ui.common.softShadow
 import com.blacklabs.datashelf.ui.theme.LocalLook
@@ -68,11 +70,23 @@ val PinCatalog = listOf(
     HomePin("page:INBOX", "Notifications", "bell", 0xFFF2B705), HomePin("tab:SETTINGS", "Settings", "settings", 0xFF64748B)
 )
 
-fun pinIcon(key: String): ImageVector = when (key) {
+@Composable
+fun PinIcon(pin: HomePin, size: Dp) {
+    when (pin.target) {
+        "page:CHATS" -> LinkSoulsLogo(Modifier.size(size * 1.65f))
+        "action:add" -> androidx.compose.foundation.Image(
+            androidx.compose.ui.res.painterResource(com.blacklabs.datashelf.R.drawable.basket_plus),
+            null, Modifier.size(size * 1.45f)
+        )
+        else -> Icon(pinIcon(pin.icon), null, tint = Color.White, modifier = Modifier.size(size))
+    }
+}
+
+private fun pinIcon(key: String): ImageVector = when (key) {
     "link" -> Icons.Rounded.Link; "folder" -> Icons.Rounded.Folder; "bins" -> Icons.Rounded.FolderSpecial; "photo" -> Icons.Rounded.PhotoLibrary
     "android" -> Icons.Rounded.Android; "table" -> Icons.Rounded.TableChart; "tools" -> Icons.Rounded.Widgets; "tag" -> Icons.Rounded.Sell
     "add" -> Icons.Rounded.AddLink; "upload" -> Icons.Rounded.UploadFile; "doc" -> Icons.Rounded.Description; "magic" -> Icons.Rounded.AutoFixHigh
-    "movie" -> Icons.Rounded.Movie; "pdf" -> Icons.Rounded.PictureAsPdf; "install" -> Icons.Rounded.InstallMobile; "chat" -> Icons.Rounded.Forum
+    "movie" -> Icons.Rounded.Movie; "pdf" -> Icons.Rounded.PictureAsPdf; "install" -> Icons.Rounded.InstallMobile
     "apps" -> Icons.Rounded.Apps; "web" -> Icons.Rounded.Public; "clean" -> Icons.Rounded.CleaningServices; "sleep" -> Icons.Rounded.Bedtime
     "storage" -> Icons.Rounded.SdStorage; "key" -> Icons.Rounded.Key; "cloud" -> Icons.Rounded.CloudSync; "palette" -> Icons.Rounded.Palette
     "brush" -> Icons.Rounded.Brush; "speed" -> Icons.Rounded.Speed; "bell" -> Icons.Rounded.Notifications; "settings" -> Icons.Rounded.Settings; "star" -> Icons.Rounded.Star
@@ -145,8 +159,8 @@ fun PinnedSection(vm: VaultViewModel, onEdit: () -> Unit) {
                             if (p.target.startsWith("service:")) {
                                 val sv = com.blacklabs.datashelf.services.ServiceStore.byId(prefs, p.target.removePrefix("service:"))
                                 if (sv != null) Box(Modifier.size(34.dp).clip(CircleShape).background(Color.White), contentAlignment = Alignment.Center) { AsyncImage(sv.iconUrl, null, Modifier.size(24.dp)) }
-                                else Icon(pinIcon(p.icon), null, tint = Color.White, modifier = Modifier.size(26.dp))
-                            } else Icon(pinIcon(p.icon), null, tint = Color.White, modifier = Modifier.size(26.dp))
+                                else PinIcon(p, 26.dp)
+                            } else PinIcon(p, 26.dp)
                         }
                         if (labels) Text(p.label, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 5.dp))
                     }

@@ -96,6 +96,7 @@ import com.blacklabs.datashelf.Overlay
 import com.blacklabs.datashelf.Page
 import com.blacklabs.datashelf.Tab
 import com.blacklabs.datashelf.VaultViewModel
+import com.blacklabs.datashelf.ui.common.LinkSoulsLogo
 import com.blacklabs.datashelf.data.FileEntity
 import com.blacklabs.datashelf.ui.common.sizeText
 import com.blacklabs.datashelf.ui.files.KindStyle
@@ -111,7 +112,8 @@ private class Tool(val title: String, val about: String, val icon: ImageVector, 
 @Composable
 private fun ToolCard(t: Tool, onPin: (Tool) -> Unit) {
     GlassCard(Modifier.fillMaxWidth().combinedClickable(onClick = t.onClick, onLongClick = { if (t.target != null) onPin(t) }), corner = 22.dp) {
-        Box(Modifier.size(46.dp).clip(RoundedCornerShape(14.dp)).background(Brush.linearGradient(listOf(mix(t.color, Color.White, 0.2f), t.color))), contentAlignment = Alignment.Center) {
+        if (t.target == "page:CHATS") LinkSoulsLogo(Modifier.size(54.dp, 46.dp))
+        else Box(Modifier.size(46.dp).clip(RoundedCornerShape(14.dp)).background(Brush.linearGradient(listOf(mix(t.color, Color.White, 0.2f), t.color))), contentAlignment = Alignment.Center) {
             Icon(t.icon, null, tint = Color.White, modifier = Modifier.size(25.dp))
         }
         Text(t.title, fontWeight = FontWeight.Bold, fontSize = 15.sp, modifier = Modifier.padding(top = 10.dp), color = MaterialTheme.colorScheme.onSurface)

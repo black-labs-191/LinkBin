@@ -71,6 +71,7 @@ import com.blacklabs.datashelf.PinAsk
 import com.blacklabs.datashelf.SnackEvent
 import com.blacklabs.datashelf.Tab
 import com.blacklabs.datashelf.VaultViewModel
+import com.blacklabs.datashelf.ui.common.LinkSoulsLogo
 import com.blacklabs.datashelf.ui.common.AlertDialog
 import com.blacklabs.datashelf.ui.common.sizeText
 import com.blacklabs.datashelf.ui.settings.Group
@@ -160,7 +161,7 @@ fun AccountScreen(vm: VaultViewModel) {
             Item(Icons.Rounded.Apps, "App icon", "Shape and colour on your home screen") { vm.page = Page.ICONS }
         }
         Group("Chat & phone care") {
-            Item(Icons.Rounded.Email, "Chat", "Talk with LinkBin users · send links, files and folders", onLong = { pin("page:CHATS", "Chat") }) { vm.page = Page.CHATS }
+            Item({ LinkSoulsLogo(Modifier.size(40.dp)) }, "Chat", "Talk with LinkBin users · send links, files and folders", onLong = { pin("page:CHATS", "Chat") }) { vm.page = Page.CHATS }
             Item(Icons.Rounded.Storage, "Cleaner & hibernator", "Stop background apps and clear cache", onLong = { pin("page:CLEANER", "Cleaner") }) { vm.page = Page.CLEANER }
             Item(Icons.Rounded.Speed, "Speed test & network", "Internet speed, signal, Wi-Fi, ping", onLong = { pin("page:NETWORK", "Speed test") }) { vm.page = Page.NETWORK }
             Item(Icons.Rounded.SdStorage, "File explorer", "Every file on your phone", onLong = { pin("page:FILEMANAGER", "Files") }) { vm.page = Page.FILEMANAGER }
@@ -230,13 +231,20 @@ private fun Stat(value: String, label: String) {
 @Composable
 private fun Item(icon: ImageVector, title: String, sub: String, onLong: (() -> Unit)? = null, onClick: () -> Unit) {
     val look = LocalLook.current
+    Item({
+        Box(Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)).background(look.accent.copy(alpha = 0.14f)), contentAlignment = Alignment.Center) {
+            Icon(icon, null, tint = look.accent, modifier = Modifier.size(21.dp))
+        }
+    }, title, sub, onLong, onClick)
+}
+
+@Composable
+private fun Item(leading: @Composable () -> Unit, title: String, sub: String, onLong: (() -> Unit)? = null, onClick: () -> Unit) {
     Row(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).combinedClickable(onClick = onClick, onLongClick = onLong).padding(vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Box(Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)).background(look.accent.copy(alpha = 0.14f)), contentAlignment = Alignment.Center) {
-            Icon(icon, null, tint = look.accent, modifier = Modifier.size(21.dp))
-        }
+        leading()
         Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
             Text(title, fontWeight = FontWeight.SemiBold)
             Text(sub, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)

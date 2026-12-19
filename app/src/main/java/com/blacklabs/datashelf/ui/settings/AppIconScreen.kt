@@ -33,6 +33,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
@@ -70,7 +71,7 @@ object AppIcons {
     )
     val colors: List<Pair<String, String>> = palette.map { it.first to it.second }
 
-    /** Dark colours get the basket with light wires so it stays readable. */
+    /** A soft white glow separates the navy basket from dark backgrounds. */
     val darkColors = setOf("night", "berry", "purple", "ocean", "forest", "graphite", "black")
 
     private fun cap(s: String) = s.replaceFirstChar { it.uppercaseChar() }
@@ -112,7 +113,11 @@ object AppIcons {
 @Composable
 fun IconSample(shape: String, color: String, size: Dp, selected: Boolean = false, onClick: (() -> Unit)? = null) {
     val ctx = LocalContext.current
-    val dark = color in AppIcons.darkColors
+    val glow = if (color in AppIcons.darkColors || shape == "nonelight") {
+        Modifier.drawBehind {
+            drawCircle(Brush.radialGradient(listOf(Color.White.copy(alpha = 0.7f), Color.Transparent)))
+        }
+    } else Modifier
     Box(
         Modifier.size(size + 12.dp)
             .then(if (onClick != null) Modifier.clip(RoundedCornerShape(18.dp)).clickable(onClick = onClick) else Modifier)
@@ -120,14 +125,13 @@ fun IconSample(shape: String, color: String, size: Dp, selected: Boolean = false
         contentAlignment = Alignment.Center
     ) {
         when (shape) {
-            "none" -> Image(painterResource(R.drawable.ic_launcher_logo_big), null, Modifier.size(size * 1.25f))
-            "nonelight" -> Image(painterResource(R.drawable.ic_launcher_logo_big_light), null, Modifier.size(size * 1.25f))
+            "none", "nonelight" -> Image(painterResource(R.drawable.linkbin_logo), null, Modifier.size(size * 0.84f).then(glow))
             "system" -> Box(
                 Modifier.size(size).softShadow(RoundedCornerShape(30), 5.dp).clip(RoundedCornerShape(30)).background(AppIcons.brushOf(color))
                     .then(if (color == "white" || color == "cream") Modifier.border(0.5.dp, Color.Black.copy(alpha = 0.12f), RoundedCornerShape(30)) else Modifier),
                 contentAlignment = Alignment.Center
             ) {
-                Image(painterResource(if (dark) R.drawable.ic_launcher_logo_light else R.drawable.ic_launcher_logo), null, Modifier.requiredSize(size * 1.75f))
+                Image(painterResource(R.drawable.linkbin_logo), null, Modifier.size(size * 0.76f).then(glow))
             }
             else -> {
                 // the vector is 108 wide with the border inside 22..86, so draw it 108/64 times bigger
@@ -141,7 +145,7 @@ fun IconSample(shape: String, color: String, size: Dp, selected: Boolean = false
                         )
                         Image(painterResource(id), null, Modifier.fillMaxSize())
                     }
-                    Image(painterResource(if (dark) R.drawable.ic_launcher_logo_light else R.drawable.ic_launcher_logo), null, Modifier.fillMaxSize())
+                    Image(painterResource(R.drawable.linkbin_logo), null, Modifier.fillMaxSize(0.38f).then(glow))
                 }
             }
         }

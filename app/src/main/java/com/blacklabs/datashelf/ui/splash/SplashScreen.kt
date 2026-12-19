@@ -6,6 +6,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -160,6 +161,42 @@ private fun lerpColor(a: Color, b: Color, t: Float) = Color(
  * @param seconds how long the opening animation runs (7 by default, set in Settings).
  * @param tapToSkip lets a tap jump straight into the app.
  */
+// The original poster has a basket baked into the sky. Keep its stars and footer,
+// and render the logo separately so the opening and sign-in art stay in sync.
+private val LOGO = Piece(R.drawable.linkbin_logo, 153f, 390f, 450f, 450f)
+
+private fun DrawScope.drawBrandSky(logo: ImageBitmap) {
+    drawRect(
+        Brush.verticalGradient(
+            0f to Color.Transparent, 0.24f to Color(0xFF314B71),
+            0.48f to Color(0xFF6EAFBB), 0.86f to Color(0xFFF9F8F3),
+            0.97f to Color(0xFFF9F8F3), 1f to Color.Transparent,
+            startY = 230f, endY = 870f
+        ), Offset(0f, 230f), Size(IW, 640f)
+    )
+    val center = Offset(MOUTH.x, MOUTH.y)
+    drawCircle(Brush.radialGradient(listOf(Color.White, Color.Transparent), center, 320f), 320f, center)
+    piece(logo, LOGO)
+}
+
+@Composable
+fun LinkBinHero(modifier: Modifier = Modifier) {
+    val base = ImageBitmap.imageResource(R.drawable.splash_base)
+    val logo = ImageBitmap.imageResource(LOGO.res)
+    val flyers = FLYERS.map { ImageBitmap.imageResource(it.piece.res) }
+    Canvas(modifier.aspectRatio(IW / 670f)) {
+        val scale = size.width / IW
+        withTransform({
+            scale(scale, scale, Offset.Zero)
+            translate(0f, -182f)
+        }) {
+            drawImage(base)
+            drawBrandSky(logo)
+            FLYERS.forEachIndexed { i, f -> piece(flyers[i], f.piece) }
+        }
+    }
+}
+
 @Composable
 fun SplashScreen(seconds: Float = 7f, tapToSkip: Boolean = true, onFinished: () -> Unit) {
     val total = seconds.coerceIn(2f, 20f)
@@ -177,6 +214,7 @@ fun SplashScreen(seconds: Float = 7f, tapToSkip: Boolean = true, onFinished: () 
     }
     val base = ImageBitmap.imageResource(R.drawable.splash_base)
     val flyers = FLYERS.map { ImageBitmap.imageResource(it.piece.res) }
+    val logo = ImageBitmap.imageResource(LOGO.res)
     val rocket = ImageBitmap.imageResource(ROCKET.res)
     val cloud = ImageBitmap.imageResource(CLOUD.res)
     val moon = ImageBitmap.imageResource(MOON.res)
@@ -208,10 +246,15 @@ fun SplashScreen(seconds: Float = 7f, tapToSkip: Boolean = true, onFinished: () 
                 scale(s, s, Offset.Zero)
             }) {
                 drawImage(base)
+                drawBrandSky(logo)
                 drawWaves(band, mesh, meshPaint, t)
                 drawSky(t, cloud, rocket, moon, saturn, planetB, planetO)
                 drawRopesAndFiles(t, total, flyers)
                 drawPulse(t)
+                // Match the small badge at the end of the progress strip.
+                drawCircle(Color(0xFFFFA040), 77f, Offset(592f, 1210f))
+                drawCircle(Color(0xFFFFF8E9), 73f, Offset(592f, 1210f))
+                drawImage(logo, dstOffset = IntOffset(535, 1153), dstSize = IntSize(114, 114))
                 drawGatherPill(t, total)
                 drawFinale(t, total)
             }

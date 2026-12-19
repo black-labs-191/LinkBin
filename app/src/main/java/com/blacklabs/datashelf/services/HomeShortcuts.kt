@@ -12,6 +12,7 @@ import androidx.core.content.pm.ShortcutInfoCompat
 import androidx.core.content.pm.ShortcutManagerCompat
 import androidx.core.graphics.drawable.IconCompat
 import com.blacklabs.datashelf.MainActivity
+import com.blacklabs.datashelf.R
 
 /**
  * Puts a LinkBin feature or service on the phone's home screen (long-press → "Add to home screen").
@@ -29,10 +30,15 @@ object HomeShortcuts {
         if (!supported(ctx)) return false
         val intent = Intent(ctx, MainActivity::class.java).setAction(ACTION).putExtra(EXTRA, target)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+        val shortcutIcon = when (target) {
+            "page:CHATS" -> IconCompat.createWithResource(ctx, R.drawable.linksouls_logo)
+            "action:add" -> IconCompat.createWithResource(ctx, R.drawable.basket_plus)
+            else -> IconCompat.createWithBitmap(badge(label, color, icon))
+        }
         val info = ShortcutInfoCompat.Builder(ctx, "pin-" + target.hashCode())
             .setShortLabel(label.take(24))
             .setLongLabel(label)
-            .setIcon(IconCompat.createWithBitmap(badge(label, color, icon)))
+            .setIcon(shortcutIcon)
             .setIntent(intent)
             .build()
         return try { ShortcutManagerCompat.requestPinShortcut(ctx, info, null) } catch (e: Exception) { false }

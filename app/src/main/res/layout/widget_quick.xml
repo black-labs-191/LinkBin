@@ -11,7 +11,7 @@
             android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1"
             android:orientation="vertical" android:gravity="center"
             android:background="?android:attr/selectableItemBackground">
-            <ImageView android:layout_width="24dp" android:layout_height="24dp" android:src="@drawable/ic_w_add" android:contentDescription="Add link" />
+            <ImageView android:layout_width="36dp" android:layout_height="24dp" android:src="@drawable/basket_plus" android:contentDescription="Add link" />
             <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Add link"
                 android:textSize="11sp" android:textColor="#FF2B3446" android:maxLines="1" android:layout_marginTop="2dp" />
         </LinearLayout>

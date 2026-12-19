@@ -306,6 +306,7 @@ fun QuickCreateCard(
 fun CategoryTile(
     cat: Cat, title: String, line: String, badge: String?, modifier: Modifier = Modifier, tileStyle: String = "theme",
     onClick: () -> Unit, icon: androidx.compose.ui.graphics.vector.ImageVector? = null, height: androidx.compose.ui.unit.Dp = 126.dp,
+    artwork: (@Composable () -> Unit)? = null,
     extra: (@Composable BoxScope.(TileLook) -> Unit)? = null
 ) {
     val s = LocalLook.current
@@ -319,7 +320,8 @@ fun CategoryTile(
             .clickable(onClick = onClick)
             .padding(14.dp)
     ) {
-        Box(Modifier.size(42.dp).clip(RoundedCornerShape(13.dp)).background(look.badge), contentAlignment = Alignment.Center) {
+        if (artwork != null) artwork()
+        else Box(Modifier.size(42.dp).clip(RoundedCornerShape(13.dp)).background(look.badge), contentAlignment = Alignment.Center) {
             Icon(icon ?: catIcon(cat), null, tint = look.badgeIcon, modifier = Modifier.size(23.dp))
         }
         if (badge != null) {

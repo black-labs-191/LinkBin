@@ -1,13 +1,9 @@
 package com.blacklabs.datashelf.ui.common
 
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -16,18 +12,15 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
@@ -110,41 +103,11 @@ fun ProfileAvatar(account: Account?, size: Dp = 40.dp, modifier: Modifier = Modi
 fun bigPhoto(url: String): String =
     if (url.contains("googleusercontent.com") && url.contains("=s")) url.replace(Regex("=s\\d+(-c)?"), "=s256-c") else url
 
-/** Orange "+" disc used on the basket. */
+/** Keep the transparent LinkSouls artwork in color, including on tinted tiles. */
 @Composable
-fun PlusBadge(size: Dp, modifier: Modifier = Modifier) {
-    Box(
-        modifier.size(size).shadow(4.dp, CircleShape).clip(CircleShape)
-            .background(Brush.verticalGradient(listOf(Color(0xFFFF8A3D), Color(0xFFE8561A))))
-            .border(size * 0.07f, Color.White, CircleShape),
-        contentAlignment = Alignment.Center
-    ) { Icon(Icons.Rounded.Add, "Add", tint = Color.White, modifier = Modifier.size(size * 0.66f)) }
+fun LinkSoulsLogo(modifier: Modifier = Modifier, description: String? = null) {
+    Image(
+        painterResource(R.drawable.linksouls_logo), description,
+        modifier.clipToBounds().graphicsLayer { scaleX = 1.24f; scaleY = 1.24f }
+    )
 }
-
-/**
- * The empty LinkBin basket (from the logo, without the chain) with a plus on it.
- * plus = "top" puts the plus on the rim, "center" on the orange label.
- */
-@Composable
-fun BasketButton(width: Dp, plus: String = "top", modifier: Modifier = Modifier, onClick: () -> Unit) {
-    val press = remember { MutableInteractionSource() }
-    val pressed by press.collectIsPressedAsState()
-    val s by animateFloatAsState(if (pressed) 0.86f else 1f, spring(dampingRatio = 0.45f, stiffness = 520f), label = "basket")
-    val bh = width * (248f / 378f)
-    val badge = width * 0.40f
-    val total = if (plus == "top") bh + badge * 0.5f else bh
-    Box(
-        modifier.size(width, total)
-            .graphicsLayer { scaleX = s; scaleY = s }
-            .clickable(interactionSource = press, indication = null, onClick = onClick)
-    ) {
-        Image(
-            painterResource(R.drawable.basket_empty), "Add to LinkBin",
-            Modifier.align(Alignment.BottomCenter).size(width, bh)
-        )
-        if (plus == "top") PlusBadge(badge, Modifier.align(Alignment.TopCenter))
-        else PlusBadge(badge * 0.92f, Modifier.align(Alignment.Center).offset(y = -bh * 0.08f))
-    }
-}
-
-fun basketWidth(size: String): Dp = when (size) { "s" -> 50.dp; "l" -> 66.dp; else -> 58.dp }

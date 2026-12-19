@@ -59,7 +59,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.blacklabs.datashelf.Page
-import com.blacklabs.datashelf.R
+import com.blacklabs.datashelf.ui.splash.LinkBinHero
 import com.blacklabs.datashelf.SnackEvent
 import com.blacklabs.datashelf.VaultViewModel
 import com.blacklabs.datashelf.auth.SocialProvider
@@ -156,11 +156,7 @@ fun AuthScreen(vm: VaultViewModel, firstRun: Boolean) {
         ) {
             // the LinkBin artwork from the opening screen
             Box(Modifier.fillMaxWidth()) {
-                androidx.compose.foundation.Image(
-                    painter = androidx.compose.ui.res.painterResource(R.drawable.login_hero),
-                    contentDescription = "LinkBin", contentScale = androidx.compose.ui.layout.ContentScale.FillWidth,
-                    modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(bottomStart = 36.dp, bottomEnd = 36.dp))
-                )
+                LinkBinHero(Modifier.fillMaxWidth().clip(RoundedCornerShape(bottomStart = 36.dp, bottomEnd = 36.dp)))
                 Box(
                     Modifier.matchParentSize().clip(RoundedCornerShape(bottomStart = 36.dp, bottomEnd = 36.dp))
                         .background(Brush.verticalGradient(0.7f to Color.Transparent, 1f to look.bg.first().copy(alpha = 0.55f)))

@@ -589,7 +589,7 @@ fun HomePageScreen(vm: VaultViewModel) {
                     pins.forEachIndexed { i, p ->
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                             Box(Modifier.size(34.dp).clip(RoundedCornerShape(10.dp)).background(Color(p.color)), contentAlignment = Alignment.Center) {
-                                Icon(com.blacklabs.datashelf.ui.home.pinIcon(p.icon), null, tint = Color.White, modifier = Modifier.size(20.dp))
+                                com.blacklabs.datashelf.ui.home.PinIcon(p, 20.dp)
                             }
                             Text(p.label, Modifier.weight(1f).padding(horizontal = 10.dp), maxLines = 1)
                             IconButton(onClick = { if (i > 0) com.blacklabs.datashelf.ui.home.HomePins.save(prefs, pins.toMutableList().also { l -> l.add(i - 1, l.removeAt(i)) }) }, enabled = i > 0) { Icon(Icons.Rounded.ArrowUpward, "Up") }
@@ -681,7 +681,7 @@ private fun PinPickerDialog(vm: VaultViewModel, onClose: () -> Unit) {
                         val added = have.any { it.target == p.target }
                         Row(Modifier.fillMaxWidth().clickable(enabled = !added) { add(p) }.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                             Box(Modifier.size(34.dp).clip(RoundedCornerShape(10.dp)).background(Color(p.color)), contentAlignment = Alignment.Center) {
-                                Icon(com.blacklabs.datashelf.ui.home.pinIcon(p.icon), null, tint = Color.White, modifier = Modifier.size(20.dp))
+                                com.blacklabs.datashelf.ui.home.PinIcon(p, 20.dp)
                             }
                             Text(p.label, Modifier.weight(1f).padding(horizontal = 10.dp), maxLines = 1)
                             Icon(if (added) Icons.Rounded.Check else Icons.Rounded.Add, null, tint = MaterialTheme.colorScheme.primary)

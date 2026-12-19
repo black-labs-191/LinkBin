@@ -33,7 +33,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Android
 import androidx.compose.material.icons.rounded.CloudSync
 import androidx.compose.material.icons.rounded.Description
@@ -79,7 +78,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.blacklabs.datashelf.R
 import com.blacklabs.datashelf.data.Prefs
-import com.blacklabs.datashelf.ui.common.PlusBadge
 import com.blacklabs.datashelf.ui.common.softShadow
 import com.blacklabs.datashelf.ui.theme.Cat
 import com.blacklabs.datashelf.ui.theme.LocalLook
@@ -160,9 +158,9 @@ object BarKit {
     )
     val baskets = listOf(
         BarOption("logo", "Basket + plus", "Plus on the rim"),
-        BarOption("label", "Plus on label"),
-        BarOption("plain", "Basket only"),
-        BarOption("corner", "Corner plus"),
+        BarOption("label", "Raised basket"),
+        BarOption("plain", "Compact"),
+        BarOption("corner", "Right tilt"),
         BarOption("tilted", "Tilted"),
         BarOption("glow", "Glowing"),
         BarOption("circle", "White disc"),
@@ -175,16 +173,16 @@ object BarKit {
         BarOption("neon", "Neon"),
         BarOption("outline", "Dashed"),
         BarOption("mini", "Mini"),
-        BarOption("plus", "Plus only"),
-        BarOption("light", "Light basket"),
-        BarOption("line", "Line art"),
+        BarOption("plus", "Tangerine"),
+        BarOption("light", "Soft light"),
+        BarOption("line", "Underlined"),
         BarOption("halo", "Halo"),
         BarOption("sticker", "Sticker"),
         BarOption("glassdisc", "Glass disc"),
         BarOption("duo", "Two-tone tile"),
         BarOption("pillbtn", "Add pill"),
         BarOption("shadowbox", "White box"),
-        BarOption("bottomplus", "Plus below")
+        BarOption("bottomplus", "Low basket")
     )
     val pills = listOf(
         BarOption("pill", "Pill"), BarOption("capsule", "Capsule"), BarOption("bubble", "Bubble"),
@@ -835,57 +833,58 @@ private fun IconSlot(
 
 private val orangeGrad = Brush.verticalGradient(listOf(Color(0xFFFF9A4D), Color(0xFFE8561A)))
 
-/**
- * The centre "add" button. Its size is the basket body only, so it lines up with the tab icons;
- * the plus badge may stick out above it.
- */
+/** All bar styles and previews share the same basket, including its built-in plus. */
 @Composable
 fun BasketView(kind: String, width: Dp, paint: BarPaint, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val look = LocalLook.current
     val press = remember { MutableInteractionSource() }
     val pressed by press.collectIsPressedAsState()
     val s by animateFloatAsState(if (pressed) 0.86f else 1f, spring(dampingRatio = 0.45f, stiffness = 520f), label = "basket")
-    val bh = width * (248f / 378f)
-    val badge = width * 0.40f
     val disc = width * 0.84f
-    // the coloured basket on light bars, a light-wired basket on dark bars, and a line version for tinting
-    val colored = painterResource(if (paint.darkBar) R.drawable.basket_light else R.drawable.basket_empty)
-    // white wires + white label with orange "LinkBin": stays readable on any coloured button
-    val white = painterResource(R.drawable.basket_white)
-    val tap = Modifier.graphicsLayer { scaleX = s; scaleY = s }.clickable(interactionSource = press, indication = null, onClick = onClick)
+    val tap = Modifier.graphicsLayer { scaleX = s; scaleY = s }
+        .clickable(interactionSource = press, indication = null, onClick = onClick)
+
+    @Composable
+    fun basket(w: Dp, style: Modifier = Modifier) {
+        Image(
+            painterResource(R.drawable.basket_plus), "Add to LinkBin",
+            style.size(w, w * (2f / 3f)),
+            colorFilter = if (kind == "mono") androidx.compose.ui.graphics.ColorFilter.colorMatrix(
+                androidx.compose.ui.graphics.ColorMatrix().apply { setToSaturation(0f) }
+            ) else null
+        )
+    }
 
     when (kind) {
-        "label", "plain", "corner", "tilted", "glow", "logo", "mono", "light", "line", "bottomplus" -> Box(modifier.size(width, bh).then(tap)) {
-            if (kind == "glow") {
-                Box(Modifier.align(Alignment.Center).size(width * 1.25f).drawBehind {
-                    drawCircle(Brush.radialGradient(listOf(look.accent.copy(alpha = 0.45f), Color.Transparent), center, size.minDimension / 2f), size.minDimension / 2f, center)
-                })
+        "label", "plain", "corner", "tilted", "glow", "logo", "mono", "light", "line", "bottomplus" -> {
+            val style = when (kind) {
+                "label" -> Modifier.offset(y = (-6).dp)
+                "bottomplus" -> Modifier.offset(y = 5.dp)
+                "tilted" -> Modifier.rotate(-9f)
+                "corner" -> Modifier.rotate(9f)
+                "line" -> Modifier.drawBehind {
+                    drawLine(paint.selected, Offset(0f, size.height), Offset(size.width, size.height), 2.dp.toPx())
+                }
+                "glow", "light" -> Modifier.drawBehind {
+                    val color = if (kind == "light") Color.White else look.accent
+                    val radius = size.width * 0.58f
+                    drawCircle(Brush.radialGradient(listOf(color.copy(alpha = 0.75f), Color.Transparent), center, radius), radius)
+                }
+                else -> Modifier
             }
-            when (kind) {
-                "mono" -> Image(colored, "Add to LinkBin", Modifier.fillMaxSize())
-                "line" -> Image(if (paint.darkBar) white else colored, "Add to LinkBin", Modifier.fillMaxSize())
-                "light" -> Image(painterResource(R.drawable.basket_light), "Add to LinkBin", Modifier.fillMaxSize())
-                else -> Image(colored, "Add to LinkBin", Modifier.fillMaxSize().then(if (kind == "tilted") Modifier.rotate(-9f) else Modifier))
-            }
-            when (kind) {
-                "logo", "glow", "tilted", "mono", "light", "line" -> PlusBadge(badge, Modifier.align(Alignment.TopCenter).offset(y = -badge * 0.55f))
-                "label" -> PlusBadge(badge * 0.9f, Modifier.align(Alignment.BottomCenter).offset(y = -bh * 0.12f))
-                "corner" -> PlusBadge(badge * 0.74f, Modifier.align(Alignment.TopEnd).offset(x = badge * 0.25f, y = -badge * 0.3f))
-                "bottomplus" -> PlusBadge(badge * 0.8f, Modifier.align(Alignment.BottomCenter).offset(y = badge * 0.45f))
+            Box(modifier.size(width, width * 0.8f).then(tap), contentAlignment = Alignment.Center) {
+                basket(if (kind == "plain") width * 0.82f else width, style)
             }
         }
         "plus" -> Box(
             modifier.size(disc).then(tap).softShadow(CircleShape, 6.dp, Color(0xFFE8561A), 0.25f).clip(CircleShape).background(orangeGrad),
             contentAlignment = Alignment.Center
-        ) { Icon(Icons.Rounded.Add, "Add to LinkBin", tint = Color.White, modifier = Modifier.size(disc * 0.62f)) }
-        "pillbtn" -> Row(
-            modifier.height(disc * 0.78f).then(tap).softShadow(RoundedCornerShape(50), 6.dp, look.accent, 0.25f).clip(RoundedCornerShape(50))
-                .background(Brush.horizontalGradient(listOf(look.accent, look.accent2))).padding(horizontal = 10.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Image(white, null, Modifier.size(disc * 0.5f, disc * 0.5f * 248f / 378f))
-            Icon(Icons.Rounded.Add, "Add to LinkBin", tint = Color.White, modifier = Modifier.size(disc * 0.34f))
-        }
+        ) { basket(disc * 0.8f) }
+        "pillbtn" -> Box(
+            modifier.size(width * 1.16f, disc * 0.78f).then(tap).softShadow(RoundedCornerShape(50), 6.dp, look.accent, 0.25f).clip(RoundedCornerShape(50))
+                .background(Brush.horizontalGradient(listOf(look.accent, look.accent2))),
+            contentAlignment = Alignment.Center
+        ) { basket(disc * 0.96f) }
         "outline" -> Box(
             modifier.size(disc).then(tap).drawBehind {
                 drawCircle(
@@ -895,42 +894,36 @@ fun BasketView(kind: String, width: Dp, paint: BarPaint, onClick: () -> Unit, mo
             },
             contentAlignment = Alignment.Center
         ) {
-            Image(colored, "Add to LinkBin", Modifier.size(disc * 0.72f, disc * 0.72f * 248f / 378f))
-            PlusBadge(badge * 0.7f, Modifier.align(Alignment.TopEnd))
+            basket(disc * 0.72f)
         }
         "mini" -> Box(modifier.size(disc * 0.92f).then(tap).clip(CircleShape).background(paint.indicator), contentAlignment = Alignment.Center) {
-            Image(colored, "Add to LinkBin", Modifier.size(disc * 0.62f, disc * 0.62f * 248f / 378f))
-            PlusBadge(badge * 0.55f, Modifier.align(Alignment.TopEnd).offset(x = (-2).dp, y = 2.dp))
+            basket(disc * 0.62f)
         }
         "halo" -> Box(modifier.size(disc * 1.05f).then(tap), contentAlignment = Alignment.Center) {
             Box(Modifier.matchParentSize().border(2.dp, Brush.sweepGradient(listOf(look.accent, look.accent2, look.accent)), CircleShape))
             Box(Modifier.size(disc * 0.86f).clip(CircleShape).background(look.accent.copy(alpha = 0.14f)))
-            Image(colored, "Add to LinkBin", Modifier.size(disc * 0.66f, disc * 0.66f * 248f / 378f))
-            PlusBadge(badge * 0.6f, Modifier.align(Alignment.TopEnd))
+            basket(disc * 0.66f)
         }
         "sticker" -> Box(
             modifier.size(disc * 1.1f, disc * 0.9f).then(tap).rotate(-6f).softShadow(RoundedCornerShape(16.dp), 6.dp)
                 .clip(RoundedCornerShape(16.dp)).background(Color.White).border(2.dp, look.accent.copy(alpha = 0.5f), RoundedCornerShape(16.dp)),
             contentAlignment = Alignment.Center
         ) {
-            Image(painterResource(R.drawable.basket_empty), "Add to LinkBin", Modifier.size(disc * 0.8f, disc * 0.8f * 248f / 378f))
-            PlusBadge(badge * 0.55f, Modifier.align(Alignment.TopEnd).padding(3.dp))
+            basket(disc * 0.8f)
         }
         "duo" -> Box(
             modifier.size(disc).then(tap).clip(RoundedCornerShape(width * 0.26f))
                 .background(Brush.linearGradient(listOf(look.accent.copy(alpha = 0.30f), look.accent2.copy(alpha = 0.30f)))),
             contentAlignment = Alignment.Center
         ) {
-            Image(colored, "Add to LinkBin", Modifier.size(disc * 0.72f, disc * 0.72f * 248f / 378f))
-            PlusBadge(badge * 0.55f, Modifier.align(Alignment.TopEnd).padding(2.dp))
+            basket(disc * 0.72f)
         }
         "shadowbox" -> Box(
             modifier.size(disc).then(tap).softShadow(RoundedCornerShape(width * 0.24f), 8.dp).clip(RoundedCornerShape(width * 0.24f))
                 .background(if (paint.darkBar) Color(0xFF262D44) else Color.White),
             contentAlignment = Alignment.Center
         ) {
-            Image(colored, "Add to LinkBin", Modifier.size(disc * 0.72f, disc * 0.72f * 248f / 378f))
-            PlusBadge(badge * 0.55f, Modifier.align(Alignment.TopEnd).padding(2.dp))
+            basket(disc * 0.72f)
         }
         else -> {
             // disc styles: circle, ring, raised, orange, accent, squircle, neon, glassdisc
@@ -945,7 +938,6 @@ fun BasketView(kind: String, width: Dp, paint: BarPaint, onClick: () -> Unit, mo
                 darkDisc -> SolidColor(Color(0xFF262D44))
                 else -> SolidColor(Color.White)
             }
-            val tinted = kind == "orange" || kind == "accent" || kind == "squircle" || kind == "neon"
             Box(
                 modifier.size(size).then(tap)
                     .softShadow(shape, if (kind == "raised") 10.dp else 6.dp, if (kind == "neon") look.accent else Color.Black, if (kind == "neon") 0.45f else 0.16f)
@@ -962,19 +954,7 @@ fun BasketView(kind: String, width: Dp, paint: BarPaint, onClick: () -> Unit, mo
                     ),
                 contentAlignment = Alignment.Center
             ) {
-                if (tinted) {
-                    // coloured buttons get the white basket; the neon (dark) one gets the light-wire basket
-                    Image(if (kind == "neon") painterResource(R.drawable.basket_light) else white, "Add to LinkBin", Modifier.size(size * 0.72f, size * 0.72f * 248f / 378f))
-                } else {
-                    Image(colored, "Add to LinkBin", Modifier.size(size * 0.7f, size * 0.7f * 248f / 378f))
-                }
-                Box(
-                    Modifier.align(Alignment.TopEnd).padding(top = size * 0.1f, end = size * 0.1f).size(size * 0.26f).clip(CircleShape)
-                        .background(if (tinted) Color.White else Color(0xFFE8561A)),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(Icons.Rounded.Add, null, tint = if (tinted) (if (kind == "neon") look.accent else Color(0xFFE8561A)) else Color.White, modifier = Modifier.size(size * 0.2f))
-                }
+                basket(size * 0.78f)
             }
         }
     }

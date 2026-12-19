@@ -8,7 +8,6 @@ import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material.icons.rounded.SdStorage
 import androidx.compose.material.icons.rounded.CleaningServices
 import androidx.compose.material.icons.rounded.Apps
-import androidx.compose.material.icons.rounded.Forum
 import android.content.Intent
 import android.speech.RecognizerIntent
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -73,6 +72,7 @@ import com.blacklabs.datashelf.Page
 import com.blacklabs.datashelf.StatusFilter
 import com.blacklabs.datashelf.Tab
 import com.blacklabs.datashelf.VaultViewModel
+import com.blacklabs.datashelf.ui.common.LinkSoulsLogo
 import com.blacklabs.datashelf.data.FileEntity
 import com.blacklabs.datashelf.data.LinkEntity
 import com.blacklabs.datashelf.ui.common.Favicon
@@ -261,7 +261,8 @@ fun HomeScreen(vm: VaultViewModel, padding: PaddingValues, actions: HomeActions)
                     }
                     "apps" -> CategoryTile(Cat.APPS, "APKs & Apps", "$apkCount saved · Extract, backup & batch install", null, m, ts, onClick = { vm.tab = Tab.APPS }, height = tileH)
                     "backup" -> CategoryTile(Cat.BACKUP, "Backup & Restore", "$backups backups · Phone & Google Drive", null, m, ts, onClick = { vm.page = Page.BACKUP }, height = tileH)
-                    "chat" -> CategoryTile(Cat.LINKS, "Chat", "Talk with LinkBin users", null, m, ts, onClick = { vm.page = Page.CHATS }, icon = Icons.Rounded.Forum, height = tileH)
+                    "chat" -> CategoryTile(Cat.LINKS, "Chat", "Talk with LinkBin users", null, m, ts, onClick = { vm.page = Page.CHATS }, height = tileH,
+                        artwork = { LinkSoulsLogo(Modifier.size(56.dp, if (tileH < 110.dp) 34.dp else 50.dp)) })
                     "services" -> CategoryTile(Cat.APPS, "Apps & services", "Canva, Gemini, YouTube…", null, m, ts, onClick = { vm.page = Page.SERVICES }, icon = Icons.Rounded.Apps, height = tileH)
                     "cleaner" -> CategoryTile(Cat.SHEETS, "Cleaner", "Hibernate apps, clear cache", null, m, ts, onClick = { vm.page = Page.CLEANER }, icon = Icons.Rounded.CleaningServices, height = tileH)
                     "explorer" -> CategoryTile(Cat.MEDIA, "File explorer", "Every file on your phone", null, m, ts, onClick = { vm.page = Page.FILEMANAGER }, icon = Icons.Rounded.SdStorage, height = tileH)

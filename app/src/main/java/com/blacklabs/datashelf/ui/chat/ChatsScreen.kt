@@ -91,6 +91,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
 import com.blacklabs.datashelf.Page
 import com.blacklabs.datashelf.VaultViewModel
+import com.blacklabs.datashelf.ui.common.LinkSoulsLogo
 import com.blacklabs.datashelf.chat.Chat
 import com.blacklabs.datashelf.chat.ChatRepo
 import com.blacklabs.datashelf.chat.ChatUser
@@ -181,6 +182,7 @@ fun ChatsScreen(vm: VaultViewModel) {
         Box(Modifier.fillMaxSize()) {
             Column(Modifier.fillMaxSize().statusBarsPadding()) {
                 PageHeader("Chat", "Talk with other LinkBin users", onBack = { vm.page = null }) {
+                    LinkSoulsLogo(Modifier.size(68.dp, 60.dp), "LinkSouls")
                     IconButton(onClick = { settings = true }) { Icon(Icons.Rounded.MoreVert, "Chat settings") }
                 }
                 when {

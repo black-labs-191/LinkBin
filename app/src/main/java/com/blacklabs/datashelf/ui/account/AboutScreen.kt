@@ -26,6 +26,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.blacklabs.datashelf.R
 import com.blacklabs.datashelf.VaultViewModel
+import com.blacklabs.datashelf.ui.common.LinkSoulsLogo
 
 /** About LinkBin: every feature in version 0.1, grouped. */
 @Composable
@@ -66,14 +67,14 @@ fun AboutScreen(vm: VaultViewModel) {
         Block("Look and feel") {
             Feature(Icons.Rounded.Palette, "132 themes", "11 looks (Pastel Glass, Vivid Pastel, Neon Night, Midnight Glass, Aurora, AMOLED and more) in 12 colours, light and dark, each with a live preview before you apply it.")
             Feature(Icons.Rounded.Dashboard, "Bottom bar studio", "58 ready-made bars, or build your own from 13 bar shapes, 17 baskets, 15 selected-tab pills, 5 icon sets, 5 icon frames, 11 bar colours and 3 basket sizes, then save it under your own name. The basket always sits in the centre, in line with the tabs.")
-            Feature(Icons.Rounded.Android, "App icon", "18 icon shapes (phone's shape, circle, squircle, hexagon, shield, flower, clover, pill, arch and more) in 17 colours. Dark colours get a basket with light wires so it stays clear.")
+            Feature(Icons.Rounded.Android, "App icon", "18 icon shapes (phone's shape, circle, squircle, hexagon, shield, flower, clover, pill, arch and more) in 17 colours. Dark colours add a soft glow behind the logo.")
             Feature(Icons.Rounded.SelectAll, "Move and copy like a computer", "Cut, copy and paste folders, links and files. Drag the ⋮⋮ handle of selected items onto any folder, or onto the bar at the top to move them up a level, then choose Move or Copy.")
             Feature(Icons.Rounded.ViewAgenda, "Themes that change by themselves", "56 theme types in 12 tabs (glass, dark glass, pastel, clay, paper, gradient, minimal, neon, AMOLED, nature, retro…), each in 62 colours. Let LinkBin switch theme every few minutes, hours or days, inside one type or completely random.")
             Feature(Icons.Rounded.ViewAgenda, "Fonts, popups and bottom bars", "16 fonts or your own .ttf, 15 popup styles, and over 160 ready bottom bars with 26 basket styles, 22 selected-tab styles, icon sizes and 19 bar colours.")
             Feature(Icons.Rounded.Android, "Apps & services, browser and AI", "Attach Canva, Adobe, Figma, Google apps, Gemini, ChatGPT, Claude, YouTube, news and Islamic reminder pages in folders. They open in their own app or in LinkBin's browser with mobile and desktop sites, uploads and downloads.")
             Feature(Icons.Rounded.Android, "Home screen", "Hold any tool, service or customization to add it to your phone's home screen, and add the LinkBin widgets from the widget list.")
             Feature(Icons.Rounded.Android, "Archives, ringtones and more", "Open and unpack ZIP, 7z, RAR, TAR, GZ, BZ2, XZ and more into bins; pack files as ZIP, 7z or TAR.GZ; set any song as ringtone, notification or alarm sound, or as a tone for WhatsApp and other apps.")
-            Feature(Icons.Rounded.Person, "Chat", "Chat with other LinkBin users by code or email: one-to-one and groups, links, photos, files up to 15 MB, whole folders of links, seen ticks, 12 chat themes and new-message alerts.")
+            Feature({ LinkSoulsLogo(Modifier.size(28.dp)) }, "Chat", "Chat with other LinkBin users by code or email: one-to-one and groups, links, photos, files up to 15 MB, whole folders of links, seen ticks, 12 chat themes and new-message alerts.")
             Feature(Icons.Rounded.Android, "Cleaner & hibernator", "Stop apps running in the background and clear their cache one after another behind a LinkBin loading screen, using the LinkBin Cleaner accessibility helper you switch on.")
             Feature(Icons.Rounded.Android, "Browser add-ons", "Ad and tracker blocker, dark pages, text size, pop-up control, find in page, translate, and user scripts from Greasy Fork (like extensions). Google sign-in continues in a secure Chrome tab.")
             Feature(Icons.Rounded.SelectAll, "Select many at once", "Hold a link, file, photo or folder, then slide your finger to select more. Select all, then share, move, delete, archive, tag, install or make a PDF in one go.")
@@ -111,8 +112,13 @@ private fun Block(title: String, content: @Composable () -> Unit) {
 
 @Composable
 private fun Feature(icon: ImageVector, title: String, body: String) {
+    Feature({ Icon(icon, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = 2.dp).size(22.dp)) }, title, body)
+}
+
+@Composable
+private fun Feature(leading: @Composable () -> Unit, title: String, body: String) {
     Row(verticalAlignment = Alignment.Top) {
-        Icon(icon, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = 2.dp).size(22.dp))
+        leading()
         Column(Modifier.padding(start = 12.dp)) {
             Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
             Text(body, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
