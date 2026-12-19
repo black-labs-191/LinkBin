@@ -1,5 +1,8 @@
 package com.blacklabs.datashelf.ui.chat
 
+import com.blacklabs.datashelf.ui.theme.Studio
+import com.blacklabs.datashelf.ui.theme.ornament
+
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -55,7 +58,7 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.Icon
+import com.blacklabs.datashelf.ui.common.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -522,12 +525,20 @@ private fun ChatRoom(vm: VaultViewModel, chatId: String, chat: Chat?, me: ChatUs
             } catch (e: Exception) { vm.say("Not sent") }
         }
     }
+    var styleMessage by remember { mutableStateOf<String?>(null) }
+    styleMessage?.let { key ->
+        com.blacklabs.datashelf.ui.home.StylePicker(vm.prefs, key) { styleMessage = null }
+    }
     action?.let { m ->
         AlertDialog(
             onDismissRequest = { action = null },
             title = { Text(m.fromName.ifBlank { "Message" }) },
             text = {
-                Column {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    if (m.id.isNotBlank()) TextButton(onClick = {
+                        action = null
+                        styleMessage = "bubble.message.$chatId.${m.id}"
+                    }) { Text("Style this bubble") }
                     if (m.text.isNotBlank()) TextButton(onClick = {
                         (ctx.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("message", m.text)); action = null; vm.say("Copied")
                     }) { Text("Copy text") }
@@ -569,7 +580,11 @@ private fun Bubble(vm: VaultViewModel, chatId: String, m: Message, mine: Boolean
     val bubbleStyle = vm.prefs.custom("chat.bubble", "round")
     val size = when (vm.prefs.custom("chat.text", "m")) { "s" -> 13.sp; "l" -> 18.sp; else -> 15.sp }
     val ticksOn = vm.prefs.custom("chat.ticks", "1") == "1"
-    val shape = when (bubbleStyle) {
+    val specific = vm.prefs.custom("bubble.message.$chatId.${m.id}", "inherit")
+    val art = Studio.parse(if (specific == "inherit") {
+        vm.prefs.custom(if (mine) "bubble.sent" else "bubble.received", "theme")
+    } else specific)
+    val shape = art?.shape ?: when (bubbleStyle) {
         "square" -> RoundedCornerShape(6.dp)
         "pill" -> RoundedCornerShape(24.dp)
         "tail" -> RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp, bottomStart = if (mine) 18.dp else 2.dp, bottomEnd = if (mine) 2.dp else 18.dp)
@@ -579,7 +594,7 @@ private fun Bubble(vm: VaultViewModel, chatId: String, m: Message, mine: Boolean
         Column(
             Modifier.widthIn(max = 300.dp)
                 .clip(shape)
-                .background(bg)
+                .background(bg).ornament(art, fg)
                 .combinedClickable(onClick = {
                     when {
                         m.url.isNotBlank() -> vm.openWeb(m.url)
@@ -589,7 +604,7 @@ private fun Bubble(vm: VaultViewModel, chatId: String, m: Message, mine: Boolean
                         }
                     }
                 }, onLongClick = onLong)
-                .padding(horizontal = 12.dp, vertical = 8.dp)
+                .padding(horizontal = if (art == null) 12.dp else 18.dp, vertical = 8.dp)
         ) {
             if (chat?.group == true && !mine) Text(m.fromName, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = fg.copy(alpha = 0.75f))
             when {

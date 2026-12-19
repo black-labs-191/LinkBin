@@ -151,6 +151,7 @@ object Wallpapers {
 fun ThemeBackground(spec: ThemeSpec, modifier: Modifier = Modifier.fillMaxSize()) {
     androidx.compose.foundation.Canvas(modifier) {
         drawRect(Brush.linearGradient(spec.bg, start = androidx.compose.ui.geometry.Offset.Zero, end = androidx.compose.ui.geometry.Offset(size.width, size.height)))
+        spec.design?.let { drawPattern(spec, it); return@Canvas }
         val w = size.width; val h = size.height
         val blobA = if (spec.dark) 0.22f else 0.30f
         drawCircle(

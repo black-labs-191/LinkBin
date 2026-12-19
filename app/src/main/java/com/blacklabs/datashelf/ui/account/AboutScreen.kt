@@ -11,7 +11,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
-import androidx.compose.material3.Icon
+import com.blacklabs.datashelf.ui.common.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -69,8 +69,8 @@ fun AboutScreen(vm: VaultViewModel) {
             Feature(Icons.Rounded.Dashboard, "Bottom bar studio", "58 ready-made bars, or build your own from 13 bar shapes, 17 baskets, 15 selected-tab pills, 5 icon sets, 5 icon frames, 11 bar colours and 3 basket sizes, then save it under your own name. The basket always sits in the centre, in line with the tabs.")
             Feature(Icons.Rounded.Android, "App icon", "18 icon shapes (phone's shape, circle, squircle, hexagon, shield, flower, clover, pill, arch and more) in 17 colours. Dark colours add a soft glow behind the logo.")
             Feature(Icons.Rounded.SelectAll, "Move and copy like a computer", "Cut, copy and paste folders, links and files. Drag the ⋮⋮ handle of selected items onto any folder, or onto the bar at the top to move them up a level, then choose Move or Copy.")
-            Feature(Icons.Rounded.ViewAgenda, "Themes that change by themselves", "56 theme types in 12 tabs (glass, dark glass, pastel, clay, paper, gradient, minimal, neon, AMOLED, nature, retro…), each in 62 colours. Let LinkBin switch theme every few minutes, hours or days, inside one type or completely random.")
-            Feature(Icons.Rounded.ViewAgenda, "Fonts, popups and bottom bars", "16 fonts or your own .ttf, 15 popup styles, and over 160 ready bottom bars with 26 basket styles, 22 selected-tab styles, icon sizes and 19 bar colours.")
+            Feature(Icons.Rounded.ViewAgenda, "Themes that change by themselves", "Choose from patterned light and dark themes in 20 colour schemes each. Let LinkBin switch theme every few minutes, hours or days, inside one type or completely random.")
+            Feature(Icons.Rounded.ViewAgenda, "Fonts, popups and bottom bars", "Choose a font or import a .ttf, then customize icons, popups, individual tiles, chat bubbles and the bottom bar.")
             Feature(Icons.Rounded.Android, "Apps & services, browser and AI", "Attach Canva, Adobe, Figma, Google apps, Gemini, ChatGPT, Claude, YouTube, news and Islamic reminder pages in folders. They open in their own app or in LinkBin's browser with mobile and desktop sites, uploads and downloads.")
             Feature(Icons.Rounded.Android, "Home screen", "Hold any tool, service or customization to add it to your phone's home screen, and add the LinkBin widgets from the widget list.")
             Feature(Icons.Rounded.Android, "Archives, ringtones and more", "Open and unpack ZIP, 7z, RAR, TAR, GZ, BZ2, XZ and more into bins; pack files as ZIP, 7z or TAR.GZ; set any song as ringtone, notification or alarm sound, or as a tone for WhatsApp and other apps.")

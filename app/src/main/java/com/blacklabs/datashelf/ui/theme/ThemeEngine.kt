@@ -89,6 +89,11 @@ val Palettes = listOf(
     Palette("tropical", "Tropical", 0xFF00B894, 0xFFFDCB6E)
 )
 
+// Keep the full palette registry for saved themes and custom accent choices.
+val ThemePalettes = listOf("teal", "ocean", "violet", "rose", "sunset", "emerald", "gold", "crimson",
+    "indigo", "slate", "mint", "magenta", "coral", "lavender", "sky", "lime", "copper", "coffee",
+    "midnight", "tropical").map { key -> Palettes.first { it.key == key } }
+
 /** The six things LinkBin holds; every theme gives each its own colour. */
 enum class Cat(val label: String) { LINKS("Web Links"), DOCS("PDFs & Docs"), SHEETS("Excel & Word"), MEDIA("Photos & Videos"), APPS("APKs & Apps"), BACKUP("Backup & Restore") }
 
@@ -121,7 +126,8 @@ data class ThemeSpec(
     /** Opaque colour used for dialogs, sheets and editors. */
     val solid: Color,
     val glow: Boolean,
-    val cats: Map<Cat, Color>
+    val cats: Map<Cat, Color>,
+    val design: Design? = null
 ) {
     fun cat(c: Cat): Color = cats[c] ?: accent
 }
@@ -131,11 +137,11 @@ private fun lum(c: Color) = ColorUtils.calculateLuminance(c.toArgb())
 fun onColor(bg: Color): Color = if (lum(bg) > 0.45) Color(0xFF141B2B) else Color.White
 
 /** A theme type: one way of drawing LinkBin, in every colour. */
-data class ThemeFamily(val key: String, val label: String, val group: String, val style: LookStyle, val dark: Boolean, val about: String)
+data class ThemeFamily(val key: String, val label: String, val group: String, val style: LookStyle, val dark: Boolean, val about: String, val design: Design? = null)
 
 /** The tabs of the theme gallery. */
-val ThemeGroups = listOf(
-    "glass" to "Glass", "darkglass" to "Dark glass", "pastel" to "Pastel", "clay" to "Soft clay", "paper" to "Paper",
+val ThemeGroups = listOf("glass" to "Glass") + Studio.groups + listOf(
+    "darkglass" to "Dark glass", "pastel" to "Pastel", "clay" to "Soft clay", "paper" to "Paper",
     "gradient" to "Gradient", "minimal" to "Minimal", "minimaldark" to "Minimal dark", "neon" to "Neon",
     "amoled" to "AMOLED", "nature" to "Nature", "retro" to "Retro"
 )
@@ -197,7 +203,7 @@ val ThemeFamilies = listOf(
     ThemeFamily("vintage", "Vintage", "retro", LookStyle.PAPER, false, "Faded old print"),
     ThemeFamily("sepia", "Sepia", "retro", LookStyle.PAPER, false, "Brown photo tones"),
     ThemeFamily("terminal", "Terminal", "retro", LookStyle.GRAPHITE, true, "Green text on black")
-)
+) + Studio.families
 
 object ThemeEngine {
     private val white = Color.White
@@ -205,7 +211,10 @@ object ThemeEngine {
     private val cream = Color(0xFFF7F4EE)
     private val ink = Color(0xFF151C2C)
 
-    fun family(key: String): ThemeFamily = ThemeFamilies.firstOrNull { it.key == key } ?: ThemeFamilies[0]
+    private val familiesByKey = ThemeFamilies.associateBy { it.key }
+    private val palettesByKey = Palettes.associateBy { it.key }
+
+    fun family(key: String): ThemeFamily = familiesByKey[key] ?: ThemeFamilies[0]
 
     private fun build(f: ThemeFamily, p: Palette): ThemeSpec {
         val a = Color(p.accent)
@@ -214,11 +223,27 @@ object ThemeEngine {
         val monoFamilies = setOf("mono", "graphite", "newsprint", "sepia", "terminal", "swiss")
         val cats = if (f.key in monoFamilies) Cat.values().associateWith { a } else CategoryColors
         val id = f.key + "_" + p.key
-        val name = f.label + " · " + p.name
+        val name = (if (f.design == null) f.label else f.about) + " · " + p.name
         fun light(bg: List<Color>, card: Color, border: Color, solid: Color, acc: Color = a, text: Color = ink, sub: Color = Color(0xFF5B6478)) =
             ThemeSpec(id, name, style, f.key, p, false, bg, acc, a2, card, border, text, sub, solid, false, cats)
         fun dark(bg: List<Color>, card: Color, border: Color, solid: Color, glow: Boolean = false, acc: Color = mix(a, white, 0.35f), acc2: Color = mix(a2, white, 0.3f), text: Color = Color(0xFFEDF2F7), sub: Color = Color(0xFFB4BFCD)) =
             ThemeSpec(id, name, style, f.key, p, true, bg, acc, acc2, card, border, text, sub, solid, glow, cats)
+        f.design?.let { d ->
+            val base = if (f.dark) Color(0xFF111624) else white
+            val text = if (f.dark) Color(0xFFF4F6FF) else ink
+            // Each pattern and silhouette gives its 20 swatches a different supporting tone.
+            val support = mix(a2, a, .04f * (d.pattern % 6))
+            val main = mix(a, support, .025f * (d.form % 5))
+            val accent = if (f.dark) mix(main, white, .39f) else mix(main, ink, .21f)
+            val second = if (f.dark) mix(support, white, .34f) else mix(support, ink, .12f)
+            val strength = .15f + (d.pattern % 4) * .035f
+            val bg = listOf(mix(base, main, strength), mix(base, support, .055f), mix(base, support, strength))
+            val solid = mix(base, accent, .045f)
+            val panel = solid.copy(alpha = .76f + (d.form % 4) * .07f)
+            return ThemeSpec(id, name, style, f.key, p, f.dark, bg, accent, second, panel,
+                accent.copy(alpha = .32f), text, mix(text, solid, .25f), solid, style == LookStyle.NEON,
+                cats.mapValues { mix(it.value, a, .22f) }, d)
+        }
         return when (f.key) {
             // Glass
             "glass" -> light(listOf(mix(a, white, 0.86f), cream, mix(a2, white, 0.9f)), white.copy(alpha = 0.62f), white.copy(alpha = 0.9f), mix(a, white, 0.965f))
@@ -298,21 +323,21 @@ object ThemeEngine {
     fun get(familyKey: String, paletteKey: String): ThemeSpec = byId(familyKey + "_" + paletteKey)
 
     /** Every type in every colour. */
-    val all: List<ThemeSpec> by lazy { ThemeFamilies.flatMap { f -> Palettes.map { byId(f.key + "_" + it.key) } } }
+    val all: List<ThemeSpec> by lazy { ThemeFamilies.flatMap { f -> ThemePalettes.map { byId(f.key + "_" + it.key) } } }
 
-    fun ofFamily(key: String): List<ThemeSpec> = Palettes.map { get(key, it.key) }
+    fun ofFamily(key: String): List<ThemeSpec> = ThemePalettes.map { get(key, it.key) }
 
     fun ofGroup(group: String): List<ThemeSpec> = ThemeFamilies.filter { it.group == group }.flatMap { ofFamily(it.key) }
 
-    val count: Int get() = ThemeFamilies.size * Palettes.size
+    val count: Int get() = ThemeFamilies.size * ThemePalettes.size
 
     val default: ThemeSpec by lazy { byId("glass_teal") }
 
     fun byId(id: String): ThemeSpec = synchronized(cache) {
         cache.getOrPut(id) {
             val i = id.indexOf('_')
-            val f = if (i > 0) ThemeFamilies.firstOrNull { it.key == id.substring(0, i) } else null
-            val p = if (i > 0) Palettes.firstOrNull { it.key == id.substring(i + 1) } else null
+            val f = if (i > 0) familiesByKey[id.substring(0, i)] else null
+            val p = if (i > 0) palettesByKey[id.substring(i + 1)] else null
             if (f != null && p != null) build(f, p) else build(ThemeFamilies[0], Palettes[0])
         }
     }
@@ -320,6 +345,7 @@ object ThemeEngine {
     /** Same colours in the opposite brightness (used when a photo wallpaper needs light text). */
     fun counterpart(spec: ThemeSpec, dark: Boolean): ThemeSpec {
         if (spec.dark == dark) return spec
+        if (spec.design != null) return get(spec.family.dropLast(1) + if (dark) "n" else "d", spec.palette.key)
         return get(if (dark) "frost" else "glass", spec.palette.key)
     }
 

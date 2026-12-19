@@ -1,5 +1,9 @@
 package com.blacklabs.datashelf.ui.home
 
+import com.blacklabs.datashelf.ui.theme.Studio
+import com.blacklabs.datashelf.ui.theme.ornament
+
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -27,6 +31,7 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.AddLink
 import androidx.compose.material.icons.rounded.Android
 import androidx.compose.material.icons.rounded.AttachFile
 import androidx.compose.material.icons.rounded.CloudSync
@@ -46,7 +51,7 @@ import androidx.compose.material.icons.rounded.Movie
 import androidx.compose.material.icons.rounded.MusicNote
 import coil.compose.AsyncImage
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.material3.Icon
+import com.blacklabs.datashelf.ui.common.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -92,6 +97,8 @@ class TileLook(
     val badge: Brush, val badgeIcon: Color, val shadow: Dp, val glow: Color?
 )
 
+private fun tileArt(s: ThemeSpec, key: String) = if (key == "theme") s.design?.art else Studio.parse(key)
+
 fun tileLook(s: ThemeSpec, cat: Cat, override: String = "theme"): TileLook {
     val c = s.cat(cat)
     val w = Color.White
@@ -101,6 +108,17 @@ fun tileLook(s: ThemeSpec, cat: Cat, override: String = "theme"): TileLook {
     }
     val ink = s.text
     val badgeGrad = Brush.linearGradient(listOf(mix(c, w, 0.18f), c))
+    tileArt(s, override)?.let { art ->
+        val first = mix(s.solid, c, .08f + .035f * (art.finish % 4))
+        val last = mix(s.solid, s.accent2, .055f)
+        val fill = when (art.finish % 3) {
+            0 -> Brush.horizontalGradient(listOf(first, last))
+            1 -> Brush.verticalGradient(listOf(last, first))
+            else -> Brush.linearGradient(listOf(first, s.solid, last))
+        }
+        return TileLook(fill, BorderStroke(1.dp, c.copy(alpha = .4f)), ink, s.subText,
+            badgeGrad, w, if (art.form % 2 == 0) 5.dp else 0.dp, if (s.glow) c else null)
+    }
     return when (style) {
         LookStyle.GLASS, LookStyle.SUNSET -> TileLook(
             Brush.linearGradient(listOf(mix(c, w, if (style == LookStyle.SUNSET) 0.70f else 0.84f).copy(alpha = 0.95f), mix(c, w, if (style == LookStyle.SUNSET) 0.60f else 0.76f).copy(alpha = 0.9f))),
@@ -139,7 +157,7 @@ fun tileLook(s: ThemeSpec, cat: Cat, override: String = "theme"): TileLook {
 @Composable
 fun GlassCard(modifier: Modifier = Modifier, corner: Dp = 24.dp, topLine: Boolean = false, content: @Composable ColumnScope.() -> Unit) {
     val s = LocalLook.current
-    val shape = RoundedCornerShape(corner)
+    val shape = s.design?.art?.shape ?: RoundedCornerShape(corner)
     val border = when (s.style) {
         LookStyle.NEON -> BorderStroke(1.5.dp, Brush.linearGradient(listOf(s.accent, s.accent2)))
         else -> BorderStroke(1.dp, s.cardBorder)
@@ -147,7 +165,7 @@ fun GlassCard(modifier: Modifier = Modifier, corner: Dp = 24.dp, topLine: Boolea
     Box(
         modifier
             .then(if (s.style == LookStyle.NEON) Modifier.softShadow(shape, 14.dp, s.accent, 0.35f) else if (s.style == LookStyle.CLAY || s.style == LookStyle.GLASS) Modifier.softShadow(shape, 8.dp) else Modifier)
-            .clip(shape).background(s.card).border(border, shape)
+            .clip(shape).background(s.card).border(border, shape).ornament(s.design?.art, s.accent)
     ) {
         Column(Modifier.padding(16.dp), content = content)
     }
@@ -294,7 +312,7 @@ fun QuickCreateCard(
                     Box(
                         Modifier.size(20.dp).clip(CircleShape).border(1.5.dp, if (vivid) Color.White else a.color, CircleShape),
                         contentAlignment = Alignment.Center
-                    ) { Icon(Icons.Rounded.Add, null, tint = if (vivid) Color.White else a.color, modifier = Modifier.size(14.dp)) }
+                    ) { Icon(if (a.label == "Link") Icons.Rounded.AddLink else Icons.Rounded.Add, null, tint = if (vivid) Color.White else a.color, modifier = Modifier.size(14.dp)) }
                     Text(a.label, Modifier.padding(start = 6.dp), fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = if (vivid) Color.White else cs.onSurface)
                 }
             }
@@ -302,6 +320,7 @@ fun QuickCreateCard(
     }
 }
 
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 fun CategoryTile(
     cat: Cat, title: String, line: String, badge: String?, modifier: Modifier = Modifier, tileStyle: String = "theme",
@@ -311,13 +330,15 @@ fun CategoryTile(
 ) {
     val s = LocalLook.current
     val look = tileLook(s, cat, tileStyle)
-    val shape = RoundedCornerShape(24.dp)
+    val art = tileArt(s, tileStyle)
+    val shape = art?.shape ?: RoundedCornerShape(24.dp)
     Box(
         modifier.height(height)
             .then(if (look.glow != null) Modifier.softShadow(shape, look.shadow + 4.dp, look.glow, 0.3f) else if (look.shadow > 0.dp) Modifier.softShadow(shape, look.shadow + 4.dp) else Modifier)
             .clip(shape).background(look.bg)
             .then(if (look.border != null) Modifier.border(look.border, shape) else Modifier)
-            .clickable(onClick = onClick)
+            .ornament(art, s.cat(cat))
+            .combinedClickable(onClick = onClick, onLongClick = LocalTileHold.current)
             .padding(14.dp)
     ) {
         if (artwork != null) artwork()
@@ -386,6 +407,7 @@ fun SectionTitle(text: String, action: String? = null, onAction: (() -> Unit)? =
 }
 
 /** One wide home tile that holds PDFs, Word, Excel, photos, videos and music, so the home page has room for more features. */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 fun AllFilesTile(
     total: Int, counts: List<Int>, recent: List<java.io.File>, modifier: Modifier = Modifier, tileStyle: String = "theme",
@@ -393,7 +415,8 @@ fun AllFilesTile(
 ) {
     val s = LocalLook.current
     val look = tileLook(s, Cat.DOCS, tileStyle)
-    val shape = RoundedCornerShape(24.dp)
+    val art = tileArt(s, tileStyle)
+    val shape = art?.shape ?: RoundedCornerShape(24.dp)
     val chips = listOf(
         Triple("PDF", Icons.Rounded.PictureAsPdf, Color(0xFFE5484D)), Triple("Word", Icons.Rounded.Description, Color(0xFF2F6BD6)),
         Triple("Excel", Icons.Rounded.TableChart, Color(0xFF2E9E5B)), Triple("Photos", Icons.Rounded.Image, Color(0xFFF2A60D)),
@@ -404,7 +427,8 @@ fun AllFilesTile(
             .then(if (look.glow != null) Modifier.softShadow(shape, look.shadow + 4.dp, look.glow, 0.3f) else if (look.shadow > 0.dp) Modifier.softShadow(shape, look.shadow + 4.dp) else Modifier)
             .clip(shape).background(look.bg)
             .then(if (look.border != null) Modifier.border(look.border, shape) else Modifier)
-            .clickable(onClick = onOpenAll)
+            .ornament(art, s.cat(Cat.DOCS))
+            .combinedClickable(onClick = onOpenAll, onLongClick = LocalTileHold.current)
             .padding(14.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {

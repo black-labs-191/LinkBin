@@ -58,7 +58,7 @@ import com.blacklabs.datashelf.ui.common.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.Icon
+import com.blacklabs.datashelf.ui.common.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -113,6 +113,10 @@ import com.blacklabs.datashelf.ui.theme.ThemeEngine
 fun CustomizationsScreen(vm: VaultViewModel) {
     val prefs = vm.prefs
     var resetAsk by remember { mutableStateOf(false) }
+    var iconPacks by remember { mutableStateOf(false) }
+    var showStyles by remember { mutableStateOf(false) }
+    if (showStyles) com.blacklabs.datashelf.ui.home.StylePicker(prefs) { showStyles = false }
+    if (iconPacks) com.blacklabs.datashelf.ui.common.PackPicker(prefs) { iconPacks = false }
     var settingsAsk by remember { mutableStateOf(false) }
     if (settingsAsk) {
         var st by remember { mutableStateOf(prefs.custom("settings.style", "cards")) }
@@ -134,10 +138,10 @@ fun CustomizationsScreen(vm: VaultViewModel) {
                     androidx.compose.runtime.CompositionLocalProvider(LocalSettingsStyle provides (st to ic)) {
                         if (st == "tiles") Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             SettingRow(Icons.Rounded.Palette, Color(0xFFE91E63), "Themes", "Pick a look") {}
-                            SettingRow(Icons.Rounded.Widgets, Color(0xFF475569), "Bottom bar", "168 bars") {}
+                            SettingRow(Icons.Rounded.Widgets, Color(0xFF475569), "Bottom bar", "${com.blacklabs.datashelf.ui.nav.BarKit.presets.size} bars") {}
                         } else Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             SettingRow(Icons.Rounded.Palette, Color(0xFFE91E63), "Themes", "Pick a look") {}
-                            SettingRow(Icons.Rounded.Widgets, Color(0xFF475569), "Bottom bar", "168 bars") {}
+                            SettingRow(Icons.Rounded.Widgets, Color(0xFF475569), "Bottom bar", "${com.blacklabs.datashelf.ui.nav.BarKit.presets.size} bars") {}
                         }
                     }
                 }
@@ -152,7 +156,9 @@ fun CustomizationsScreen(vm: VaultViewModel) {
         }
         fun pin(target: String, label: String) { vm.pinAsk = com.blacklabs.datashelf.PinAsk(target, label, 0xFF12857A) }
         Group("Colours & style") {
-            HubRow(Icons.Rounded.Palette, "Themes", "${com.blacklabs.datashelf.ui.theme.ThemeFamilies.size} types × ${Palettes.size} colours · ${ThemeEngine.count} themes", { pin("page:THEME", "Themes") }) { vm.page = Page.THEME }
+            HubRow(Icons.Rounded.Apps, "Icon packs", "${com.blacklabs.datashelf.ui.common.packNames.size} app-wide styles · preview or restore the original icons") { iconPacks = true }
+            HubRow(Icons.Rounded.Widgets, "Tile & bubble styles", "${com.blacklabs.datashelf.ui.theme.Studio.choices.size} designs · style individual tiles, shortcuts and chat bubbles") { showStyles = true }
+            HubRow(Icons.Rounded.Palette, "Themes", "${com.blacklabs.datashelf.ui.theme.ThemeFamilies.size} types × ${com.blacklabs.datashelf.ui.theme.ThemePalettes.size} colours · ${ThemeEngine.count} themes", { pin("page:THEME", "Themes") }) { vm.page = Page.THEME }
             HubRow(Icons.Rounded.Autorenew, "Auto theme change", com.blacklabs.datashelf.ui.theme.ThemeAuto.label(prefs), { pin("page:THEME", "Themes") }) { vm.page = Page.THEME }
             HubRow(Icons.Rounded.Wallpaper, "Background", "Theme art, colours, gradients or your own photo") { vm.page = null; vm.wallpaperSheet = true }
             HubRow(Icons.Rounded.FontDownload, "Fonts", "${com.blacklabs.datashelf.ui.theme.AppFonts.list.size} fonts for the whole app, or your own .ttf", { pin("page:FONTS", "Fonts") }) { vm.page = Page.FONTS }
@@ -179,15 +185,20 @@ fun CustomizationsScreen(vm: VaultViewModel) {
             HubRow(Icons.Rounded.Language, "Apps & services", "Canva, Adobe, Gemini, YouTube… in folders, opened in their app or inside LinkBin", { pin("page:SERVICES", "Services") }) { vm.page = Page.SERVICES }
         }
         Group("Start over") {
-            HubRow(Icons.Rounded.RestartAlt, "Reset all customizations", "Bottom bar, tab looks, fonts and popups go back to normal") { resetAsk = true }
+            HubRow(Icons.Rounded.RestartAlt, "Reset all customizations", "Restore default bars, tabs, fonts, icons, tiles, bubbles and popups") { resetAsk = true }
         }
     }
     if (resetAsk) {
         AlertDialog(
             onDismissRequest = { resetAsk = false },
             title = { Text("Reset customizations?") },
-            text = { Text("The bottom bar and all tab looks go back to normal. Your theme, links and files are not touched.") },
-            confirmButton = { TextButton(onClick = { prefs.clearCustom("bar."); prefs.clearCustom("tab."); prefs.clearCustom("font."); prefs.clearCustom("popup."); resetAsk = false; vm.say("Customizations reset") }) { Text("Reset") } },
+            text = { Text("Restore the original bars, tabs, fonts, icons, tiles, bubbles and popups? Your theme, shortcuts, links and files will stay in place.") },
+            confirmButton = { TextButton(onClick = {
+                listOf("bar.", "tab.", "font.", "popup.", "tile.", "pin.style", "bubble.", "glyph.").forEach(prefs::clearCustom)
+                prefs.saveHomeTileStyle("theme")
+                resetAsk = false
+                vm.say("Customizations reset")
+            }) { Text("Reset") } },
             dismissButton = { TextButton(onClick = { resetAsk = false }) { Text("Cancel") } }
         )
     }
@@ -503,7 +514,7 @@ private val HomeSectionNames = listOf(
     "tiles" to "Category tiles", "services" to "Apps & services strip", "favorites" to "Favourite links", "tools" to "Tools strip", "recent" to "Recently added"
 )
 
-private val TileNames = listOf(
+internal val TileNames = listOf(
     "files" to "My files (PDF, Word, Excel, photos, videos — one wide tile)", "speed" to "Speed test", "links" to "Web Links", "docs" to "PDFs & Docs", "sheets" to "Excel & Word", "media" to "Photos & Videos", "apps" to "APKs & Apps",
     "backup" to "Backup & Restore", "chat" to "Chat", "services" to "Apps & services", "cleaner" to "Cleaner", "explorer" to "File explorer",
     "passwords" to "Passwords", "bins" to "Bins", "browser" to "Browser"
@@ -517,6 +528,8 @@ fun HomePageScreen(vm: VaultViewModel) {
     val on = prefs.homeSections.split(',').map { it.trim() }.filter { it.isNotEmpty() }
     val order = on + HomeSectionNames.map { it.first }.filter { it !in on }
     fun save(list: List<String>) = prefs.saveHomeSections(list.joinToString(","))
+    var showStyles by remember { mutableStateOf(false) }
+    if (showStyles) com.blacklabs.datashelf.ui.home.StylePicker(prefs) { showStyles = false }
     var pinAdd by remember { mutableStateOf(false) }
     var big by remember { mutableStateOf(false) }
     val dummy = remember { com.blacklabs.datashelf.ui.home.HomeActions({}, {}, {}, {}, {}, {}) }
@@ -625,6 +638,7 @@ fun HomePageScreen(vm: VaultViewModel) {
                     Text("Tile height", fontWeight = FontWeight.Medium)
                     Choices(listOf("s" to "Short", "m" to "Normal", "l" to "Tall"), prefs.custom("home.tileSize", "m")) { prefs.saveCustom("home.tileSize", it) }
                     Text("Tile style", fontWeight = FontWeight.Medium)
+                    TextButton(onClick = { showStyles = true }) { Text("Choose from 120 designs or style each tile") }
                     Choices(listOf("theme" to "Theme", "glass" to "Pastel glass", "vivid" to "Vivid", "solid" to "Solid", "outline" to "Outline"), prefs.homeTileStyle) { prefs.saveHomeTileStyle(it) }
                     Text("Recent items: ${prefs.recentCount}", fontWeight = FontWeight.Medium)
                     androidx.compose.material3.Slider(prefs.recentCount.toFloat(), { prefs.saveRecentCount(it.toInt()) }, valueRange = 1f..15f)
@@ -767,9 +781,14 @@ fun PopupsScreen(vm: VaultViewModel) {
     val prefs = vm.prefs
     var tryIt by remember { mutableStateOf(false) }
     val current = prefs.custom("popup.style", "classic")
+    val styles = com.blacklabs.datashelf.ui.common.PopupStyles.list
+    val groups = listOf("Original") + com.blacklabs.datashelf.ui.theme.Studio.finishes.take(5)
+    var group by remember { mutableStateOf((com.blacklabs.datashelf.ui.theme.Studio.parse(current)?.finish ?: -1) + 1) }
     SettingsPage("Popups", "How questions and message boxes look", onBack = { vm.page = Page.CUSTOMS }) {
-        Text("Tap a style to use it everywhere in LinkBin.", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        com.blacklabs.datashelf.ui.common.PopupStyles.list.chunked(2).forEach { row ->
+        Text("${styles.size} styles · tap a preview to apply it", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Choices(groups.mapIndexed { i, label -> i.toString() to label }, group.toString()) { group = it.toInt() }
+        TextButton(onClick = { tryIt = true }) { Text("Try current popup") }
+        styles.filter { (com.blacklabs.datashelf.ui.theme.Studio.parse(it.first)?.finish ?: -1) + 1 == group }.chunked(2).forEach { row ->
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 row.forEach { (k, l) ->
                     Column(

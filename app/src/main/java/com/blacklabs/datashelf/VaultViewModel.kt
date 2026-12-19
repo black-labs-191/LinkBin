@@ -379,7 +379,12 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
         try {
             when (kind) {
                 "page" -> page = Page.valueOf(v)
-                "tab" -> { page = null; tab = Tab.valueOf(v) }
+                "tab" -> {
+                    page = null
+                    if (v == "VAULT") clearFilters()
+                    tab = Tab.valueOf(v)
+                }
+                "kinds" -> { page = null; openKinds(*v.split(',').toTypedArray()) }
                 "web" -> openWeb(v)
                 "chat" -> { openChat = v; page = Page.CHATS }
                 "fx" -> { prefs.saveCustom("fx.last", v); prefs.saveCustom("fx.mode", "advanced"); page = Page.FILEMANAGER }

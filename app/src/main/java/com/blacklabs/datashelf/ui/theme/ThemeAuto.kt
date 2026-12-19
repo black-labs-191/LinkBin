@@ -33,26 +33,30 @@ object ThemeAuto {
         return "$i · $s"
     }
 
-    private fun pool(prefs: Prefs, now: ThemeSpec): List<ThemeSpec> = when (prefs.custom("theme.auto.scope", "family")) {
-        "group" -> ThemeEngine.ofGroup(ThemeEngine.family(now.family).group)
-        "colour" -> ThemeFamilies.map { ThemeEngine.get(it.key, now.palette.key) }
-        "light" -> ThemeEngine.all.filter { !it.dark }
-        "dark" -> ThemeEngine.all.filter { it.dark }
-        "all" -> ThemeEngine.all
-        else -> ThemeEngine.ofFamily(now.family)
-    }
-
-    /** Picks the next theme and applies it. */
+    /** Select by index so switching themes never builds the entire gallery on the UI thread. */
     fun switchNow(prefs: Prefs) {
         val now = ThemeEngine.byId(prefs.themeId)
-        val list = pool(prefs, now).filter { it.id != now.id }
-        if (list.isEmpty()) return
-        val next = if (prefs.custom("theme.auto.order", "random") == "next") {
-            val full = pool(prefs, now)
-            val i = full.indexOfFirst { it.id == now.id }
-            full[(i + 1).mod(full.size)]
-        } else list.random()
-        prefs.saveThemeId(next.id)
+        val scope = prefs.custom("theme.auto.scope", "family")
+        val current = ThemeEngine.family(now.family)
+        val families = when (scope) {
+            "group" -> ThemeFamilies.filter { it.group == current.group }
+            "colour", "all" -> ThemeFamilies
+            "light" -> ThemeFamilies.filterNot { it.dark }
+            "dark" -> ThemeFamilies.filter { it.dark }
+            else -> listOf(current)
+        }
+        val palettes = if (scope == "colour") listOf(now.palette) else ThemePalettes
+        val size = families.size * palettes.size
+        val family = families.indexOf(current)
+        val color = palettes.indexOf(now.palette)
+        val index = if (family < 0 || color < 0) -1 else family * palettes.size + color
+        if (size == 0 || (size == 1 && index == 0)) return
+        val next = when {
+            prefs.custom("theme.auto.order", "random") == "next" -> (index + 1) % size
+            index < 0 -> (0 until size).random()
+            else -> (index + (1 until size).random()) % size
+        }
+        prefs.saveThemeId(ThemeEngine.get(families[next / palettes.size].key, palettes[next % palettes.size].key).id)
         if (prefs.accent != "theme") prefs.saveAccent("theme")
         prefs.saveCustom("theme.auto.last", System.currentTimeMillis().toString())
     }

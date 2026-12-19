@@ -128,7 +128,7 @@ class Prefs(context: Context) {
         private set
     var basketPlus by mutableStateOf(sp.getString("basket_plus", "top") ?: "top")
         private set
-    var splashSeconds by mutableStateOf(sp.getInt("splash_seconds_v2", 7))
+    var splashSeconds by mutableStateOf(sp.getInt("splash_seconds_v2", 4))
         private set
     var splashTapSkip by mutableStateOf(sp.getBoolean("splash_tap_skip", true))
         private set

@@ -2,7 +2,7 @@ package com.blacklabs.datashelf.ui.nav
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.foundation.shape.CutCornerShape
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
@@ -44,7 +44,7 @@ import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Tag
 import androidx.compose.material.icons.rounded.Widgets
-import androidx.compose.material3.Icon
+import com.blacklabs.datashelf.ui.common.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -154,7 +154,17 @@ object BarKit {
         BarOption("compact", "Compact", "Small floating bar in the middle"),
         BarOption("sharp", "Sharp", "Floating bar with small corners"),
         BarOption("dockline", "Docked line", "Flat bar with a coloured top line"),
-        BarOption("bubbleisland", "Bubble island", "Round island with big margins")
+        BarOption("bubbleisland", "Bubble island", "Round island with big margins"),
+        BarOption("bevel", "Bevel", "Chamfered corners"),
+        BarOption("leaf", "Leaf", "Two rounded corners on opposite sides"),
+        BarOption("banner", "Banner", "Sloping ends"),
+        BarOption("arch", "Arch", "Domed upper edge"),
+        BarOption("keel", "Keel", "Cut lower corners"),
+        BarOption("flag", "Pennant", "One round end and one flat end"),
+        BarOption("double", "Double rail", "Thin rails above and below the controls"),
+        BarOption("porthole", "Portholes", "Each tab in its own capsule"),
+        BarOption("diamonds", "Gems", "Each tab in its own cut frame"),
+        BarOption("splitleaf", "Wings", "Mirrored rounded panels")
     )
     val baskets = listOf(
         BarOption("logo", "Basket + plus", "Plus on the rim"),
@@ -323,15 +333,15 @@ object BarKit {
         val labelKeys = listOf("all", "none", "selected")
         val out = ArrayList<Pair<String, BarConfig>>()
         var i = 0
-        while (out.size < 90) {
-            val shape = shapeKeys[(i * 7) % shapeKeys.size]
+        while (out.size < 180) {
+            val shape = shapeKeys[i % shapeKeys.size]
             val color = colorKeys[(i * 5 + i / shapeKeys.size) % colorKeys.size]
             val c = BarConfig(
-                shape = shape, basket = basketKeys[(i * 3 + 1) % basketKeys.size], pill = pillKeys[(i * 11 + 2) % pillKeys.size],
+                shape = shape, basket = basketKeys[(i * 3 + 1) % basketKeys.size], pill = pillKeys[(i * 7 + 2) % pillKeys.size],
                 icons = iconKeys[(i / 2) % iconKeys.size], frame = frameKeys[i % frameKeys.size], labels = labelKeys[(i / 3) % labelKeys.size],
                 color = color, size = listOf("s", "m", "m", "l")[i % 4], iconSize = listOf("m", "m", "s", "l")[(i / 4) % 4]
             )
-            val name = (colorNames[color] ?: color) + " " + (shapeNames[shape] ?: shape) + " " + (i / 18 + 1)
+            val name = (colorNames[color] ?: color) + " " + (shapeNames[shape] ?: shapes[i % shapes.size].label) + " " + (i / shapes.size + 1)
             out.add(name to c)
             i++
         }
@@ -344,8 +354,7 @@ object BarKit {
             val i = line.indexOf('|')
             if (i <= 0) null else BarConfig.decode(line.substring(i + 1))?.let { line.substring(0, i) to it }
         }
-        val seen = hand.map { it.second }.toMutableSet()
-        hand + generated().filter { seen.add(it.second) }
+        (hand + generated()).distinctBy { it.second }
     }
 }
 
@@ -561,45 +570,50 @@ fun LinkBinBottomBar(
     val right = tabs.drop(leftCount)
     val h = barHeight(cfg)
     val bw = basketWidth(cfg.size)
+    val segment = when (cfg.shape) {
+        "diamonds" -> CutCornerShape(12.dp)
+        "porthole" -> RoundedCornerShape(50)
+        else -> RoundedCornerShape(18.dp)
+    }
     val basket: @Composable () -> Unit = {
         // Keep scrolling content from showing through the basket in the gap between tabs.
-        if (cfg.shape == "split" || cfg.shape == "segmented") {
+        if (cfg.shape in listOf("split", "splitleaf", "segmented", "porthole", "diamonds")) {
             Box(
-                Modifier.size(bw, h).barSurface(RoundedCornerShape(18.dp), paint, 6.dp),
+                Modifier.size(bw, h).barSurface(segment, paint, 6.dp),
                 contentAlignment = Alignment.Center
             ) { BasketView(cfg.basket, bw, paint, onAdd) }
         } else BasketView(cfg.basket, bw, paint, onAdd)
     }
 
     when (cfg.shape) {
-        "split" -> Row(
+        "split", "splitleaf" -> Row(
             modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, bottom = bottomInset + 10.dp).height(h),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Box(Modifier.weight(1f).fillMaxHeight().barSurface(RoundedCornerShape(26.dp), paint)) {
+            Box(Modifier.weight(1f).fillMaxHeight().barSurface(if (cfg.shape == "splitleaf") RoundedCornerShape(32.dp, 4.dp, 32.dp, 4.dp) else RoundedCornerShape(26.dp), paint)) {
                 Row(Modifier.fillMaxSize().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                     left.forEach { TabItem(it, it.key == selected, cfg, paint, tabWeight(cfg, it.key == selected)) { onSelect(it.key) } }
                 }
             }
             Box(Modifier.padding(horizontal = 6.dp).offset(y = -raisedLift(cfg)), contentAlignment = Alignment.Center) { basket() }
-            Box(Modifier.weight(1f).fillMaxHeight().barSurface(RoundedCornerShape(26.dp), paint)) {
+            Box(Modifier.weight(1f).fillMaxHeight().barSurface(if (cfg.shape == "splitleaf") RoundedCornerShape(4.dp, 32.dp, 4.dp, 32.dp) else RoundedCornerShape(26.dp), paint)) {
                 Row(Modifier.fillMaxSize().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                     right.forEach { TabItem(it, it.key == selected, cfg, paint, tabWeight(cfg, it.key == selected)) { onSelect(it.key) } }
                 }
             }
         }
-        "segmented" -> Row(
+        "segmented", "porthole", "diamonds" -> Row(
             modifier.fillMaxWidth().padding(start = 10.dp, end = 10.dp, bottom = bottomInset + 10.dp).height(h),
             verticalAlignment = Alignment.CenterVertically
         ) {
             left.forEach { t ->
-                Box(Modifier.weight(1f).fillMaxHeight().padding(horizontal = 2.dp).barSurface(RoundedCornerShape(18.dp), paint, 6.dp)) {
+                Box(Modifier.weight(1f).fillMaxHeight().padding(horizontal = 2.dp).barSurface(segment, paint, 6.dp)) {
                     TabItem(t, t.key == selected, cfg, paint, Modifier.fillMaxSize()) { onSelect(t.key) }
                 }
             }
             Box(Modifier.padding(horizontal = 5.dp).offset(y = -raisedLift(cfg)), contentAlignment = Alignment.Center) { basket() }
             right.forEach { t ->
-                Box(Modifier.weight(1f).fillMaxHeight().padding(horizontal = 2.dp).barSurface(RoundedCornerShape(18.dp), paint, 6.dp)) {
+                Box(Modifier.weight(1f).fillMaxHeight().padding(horizontal = 2.dp).barSurface(segment, paint, 6.dp)) {
                     TabItem(t, t.key == selected, cfg, paint, Modifier.fillMaxSize()) { onSelect(t.key) }
                 }
             }
@@ -655,6 +669,13 @@ fun LinkBinBottomBar(
         }
         else -> {
             val (shape, side, maxW, bh) = when (cfg.shape) {
+                "bevel" -> BarFrame(CutCornerShape(14.dp), 12.dp, 560.dp, h)
+                "leaf" -> BarFrame(RoundedCornerShape(32.dp, 4.dp, 32.dp, 4.dp), 12.dp, 560.dp, h)
+                "banner" -> BarFrame(CutCornerShape(16.dp, 0.dp, 16.dp, 0.dp), 10.dp, 540.dp, h)
+                "arch" -> BarFrame(RoundedCornerShape(38.dp, 38.dp, 6.dp, 6.dp), 16.dp, 560.dp, h)
+                "keel" -> BarFrame(CutCornerShape(2.dp, 2.dp, 19.dp, 19.dp), 10.dp, 560.dp, h)
+                "flag" -> BarFrame(RoundedCornerShape(3.dp, 32.dp, 32.dp, 3.dp), 16.dp, 560.dp, h)
+                "double" -> BarFrame(RoundedCornerShape(10.dp), 10.dp, 580.dp, h)
                 "island" -> BarFrame(RoundedCornerShape(30.dp), 30.dp, 420.dp, h)
                 "capsule" -> BarFrame(RoundedCornerShape(50), 18.dp, 560.dp, h - 2.dp)
                 "squircle" -> BarFrame(RoundedCornerShape(18.dp), 16.dp, 560.dp, h)
@@ -666,6 +687,12 @@ fun LinkBinBottomBar(
             }
             Box(modifier.fillMaxWidth().padding(bottom = bottomInset + 12.dp), contentAlignment = Alignment.BottomCenter) {
                 Box(Modifier.widthIn(max = maxW).fillMaxWidth().padding(horizontal = side).height(bh).barSurface(shape, paint)) {
+                    if (cfg.shape == "double") {
+                        val rail = Modifier.fillMaxWidth().padding(horizontal = 10.dp).height(2.dp)
+                            .background(Brush.horizontalGradient(listOf(look.accent, look.accent2)))
+                        Box(rail.align(Alignment.TopCenter))
+                        Box(rail.align(Alignment.BottomCenter))
+                    }
                     BarRow(Modifier.fillMaxSize(), left, right, selected, cfg, paint, onSelect, basket)
                 }
             }
@@ -678,7 +705,7 @@ private data class BarFrame(val shape: Shape, val side: Dp, val maxWidth: Dp, va
 private fun raisedLift(cfg: BarConfig): Dp = if (cfg.basket == "raised") 10.dp else 0.dp
 
 private fun androidx.compose.foundation.layout.RowScope.tabWeight(cfg: BarConfig, selected: Boolean): Modifier =
-    Modifier.weight(if (cfg.pill == "bubble" && selected) 1.6f else 1f)
+    Modifier.weight(if (cfg.pill in listOf("bubble", "chip") && selected && cfg.labels != "none") 1.8f else 1f)
 
 @Composable
 private fun BarRow(
@@ -686,13 +713,17 @@ private fun BarRow(
     onSelect: (String) -> Unit, basket: @Composable () -> Unit, basketLift: Dp = 0.dp, gap: Dp = 0.dp
 ) {
     Row(modifier.fillMaxWidth().padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-        left.forEach { TabItem(it, it.key == selected, cfg, paint, tabWeight(cfg, it.key == selected)) { onSelect(it.key) } }
+        Row(Modifier.weight(1f).fillMaxHeight()) {
+            left.forEach { TabItem(it, it.key == selected, cfg, paint, tabWeight(cfg, it.key == selected)) { onSelect(it.key) } }
+        }
         Box(
             Modifier.padding(horizontal = 4.dp).then(if (gap > 0.dp) Modifier.width(gap * 2) else Modifier)
                 .offset(y = -(basketLift + raisedLift(cfg))),
             contentAlignment = Alignment.Center
         ) { basket() }
-        right.forEach { TabItem(it, it.key == selected, cfg, paint, tabWeight(cfg, it.key == selected)) { onSelect(it.key) } }
+        Row(Modifier.weight(1f).fillMaxHeight()) {
+            right.forEach { TabItem(it, it.key == selected, cfg, paint, tabWeight(cfg, it.key == selected)) { onSelect(it.key) } }
+        }
     }
 }
 
@@ -716,7 +747,6 @@ private fun TabItem(tab: BarTab, selected: Boolean, cfg: BarConfig, paint: BarPa
             else -> 1f
         }, spring(dampingRatio = 0.55f, stiffness = 420f), label = "tabScale"
     )
-    val lift by animateDpAsState(if (selected && cfg.pill == "lift") (-4).dp else 0.dp, tween(220), label = "tabLift")
     val iconTint by animateColorAsState(
         when {
             onFill -> Color.White
@@ -729,23 +759,23 @@ private fun TabItem(tab: BarTab, selected: Boolean, cfg: BarConfig, paint: BarPa
     val labelTint by animateColorAsState(if (selected) selColor else paint.content, tween(240), label = "labelTint")
 
     Box(modifier.fillMaxHeight().clip(RoundedCornerShape(20.dp)).clickable(onClick = onClick), contentAlignment = Alignment.Center) {
-        if (cfg.pill == "chip" && selected) {
+        if (cfg.pill == "chip") {
             Row(
-                Modifier.clip(RoundedCornerShape(16.dp)).background(selColor).padding(horizontal = 10.dp, vertical = 7.dp),
+                Modifier.clip(RoundedCornerShape(16.dp)).background(if (selected) selColor else Color.Transparent).padding(horizontal = 4.dp, vertical = 7.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Icon(icon, tab.label, tint = Color.White, modifier = Modifier.size(iconDp(cfg) - 3.dp))
-                Text(tab.label, color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, modifier = Modifier.padding(start = 5.dp))
+                Icon(icon, tab.label, tint = if (selected) Color.White else iconTint, modifier = Modifier.size(iconDp(cfg)))
+                if (selected && showLabel) Text(tab.label, color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, modifier = Modifier.padding(start = 5.dp))
             }
         } else if (cfg.pill == "bubble") {
             Row(
                 Modifier.clip(RoundedCornerShape(20.dp))
                     .background(if (selected) Brush.horizontalGradient(listOf(look.accent, look.accent2)) else SolidColor(Color.Transparent))
-                    .padding(horizontal = if (selected) 12.dp else 6.dp, vertical = 8.dp),
+                    .padding(horizontal = 4.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Icon(icon, tab.label, tint = if (selected) Color.White else iconTint, modifier = Modifier.size(22.dp))
-                AnimatedVisibility(selected, enter = fadeIn() + expandHorizontally(), exit = fadeOut() + shrinkHorizontally()) {
+                Icon(icon, tab.label, tint = if (selected) Color.White else iconTint, modifier = Modifier.size(iconDp(cfg)))
+                AnimatedVisibility(selected && showLabel, enter = fadeIn() + expandHorizontally(), exit = fadeOut() + shrinkHorizontally()) {
                     Text(tab.label, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, modifier = Modifier.padding(start = 6.dp))
                 }
             }
@@ -759,11 +789,19 @@ private fun TabItem(tab: BarTab, selected: Boolean, cfg: BarConfig, paint: BarPa
             if (selected && cfg.pill == "frame") {
                 Box(Modifier.fillMaxSize().padding(horizontal = 3.dp, vertical = 6.dp).border(1.5.dp, selColor, RoundedCornerShape(16.dp)))
             }
-            Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.offset(y = lift)) {
-                IconSlot(icon, tab.label, selected, cfg, paint, selColor, own, iconTint, scale)
-                if (showLabel) {
-                    Text(tab.label, color = labelTint, fontSize = 10.5.sp, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal, maxLines = 1, modifier = Modifier.padding(top = 1.dp))
+            // Reserve identical slots for every icon. Indicators never affect measurement.
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Box(Modifier.height(36.dp), contentAlignment = Alignment.Center) {
+                    IconSlot(icon, tab.label, selected, cfg, paint, selColor, own, iconTint, scale)
                 }
+                if (cfg.labels != "none") {
+                    Box(Modifier.height(16.dp), contentAlignment = Alignment.Center) {
+                        if (showLabel) Text(tab.label, color = labelTint, fontSize = 10.5.sp, lineHeight = 13.sp,
+                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal, maxLines = 1)
+                    }
+                }
+            }
+            Box(Modifier.align(Alignment.BottomCenter).padding(bottom = 1.dp)) {
                 when {
                     selected && (cfg.pill == "dot" || cfg.pill == "lift") -> Box(Modifier.padding(top = 3.dp).size(5.dp).clip(CircleShape).background(selColor))
                     selected && cfg.pill == "underline" -> Box(Modifier.padding(top = 3.dp).size(18.dp, 3.dp).clip(CircleShape).background(selColor))

@@ -24,6 +24,8 @@ import androidx.compose.ui.unit.dp
 import com.blacklabs.datashelf.ui.theme.LocalLook
 import com.blacklabs.datashelf.ui.theme.LocalPopupStyle
 import com.blacklabs.datashelf.ui.theme.mix
+import com.blacklabs.datashelf.ui.theme.Studio
+import com.blacklabs.datashelf.ui.theme.ornament
 
 /** Popup (dialog) looks the user can pick in Settings → Customizations → Popups. */
 object PopupStyles {
@@ -32,7 +34,7 @@ object PopupStyles {
         "glass" to "Glass", "tinted" to "Tinted", "accent" to "Bold colour", "gradient" to "Gradient",
         "light" to "Always light", "dark" to "Always dark", "outline" to "Outline", "neon" to "Neon edge",
         "paper" to "Paper", "amoled" to "Black", "card" to "Floating card"
-    )
+    ) + Studio.choices.filter { Studio.parse(it.first)!!.finish < 5 }
 }
 
 private class PopupLook(
@@ -53,6 +55,12 @@ private fun popupLook(style: String): PopupLook {
     val look = LocalLook.current
     val a = look.accent
     val a2 = look.accent2
+    Studio.parse(style)?.let { art ->
+        val rim = Brush.linearGradient(listOf(a.copy(.60f), a2.copy(.45f)))
+        val base = mix(look.solid, a, .045f)
+        return PopupLook(art.shape, base, null, (if (art.finish == 1) .5.dp else 1.dp) to rim,
+            look.text, look.subText, cs.primary, 0.dp, Color.Black)
+    }
     val r = when (style) { "square" -> 6.dp; "bubble" -> 40.dp; "soft" -> 34.dp; "paper" -> 10.dp; "card" -> 22.dp; else -> 28.dp }
     val shape = RoundedCornerShape(r)
     val def = PopupLook(shape, cs.surfaceContainerHigh, null, null, cs.onSurface, cs.onSurfaceVariant, cs.primary, 6.dp, null)
@@ -93,12 +101,14 @@ fun AlertDialog(
     title: (@Composable () -> Unit)? = null,
     text: (@Composable () -> Unit)? = null
 ) {
+    val art = Studio.parse(LocalPopupStyle.current)
     val p = popupLook(LocalPopupStyle.current)
     val cs = MaterialTheme.colorScheme
     val deco = Modifier
         .then(if (p.glow != null) Modifier.softShadow(p.shape, 16.dp, p.glow, if (p.glow == Color.Black) 0.22f else 0.45f) else Modifier)
         .then(if (p.background != null) Modifier.background(p.background, p.shape) else Modifier)
         .then(if (p.border != null) Modifier.border(p.border.first, p.border.second, p.shape) else Modifier)
+        .then(if (art == null) Modifier else Modifier.clip(p.shape).background(p.container).ornament(art, p.button))
     // buttons inside the popup use the colour that suits its background
     MaterialTheme(colorScheme = cs.copy(primary = p.button), typography = MaterialTheme.typography, shapes = MaterialTheme.shapes) {
         androidx.compose.material3.AlertDialog(
@@ -110,7 +120,7 @@ fun AlertDialog(
             title = title,
             text = text,
             shape = p.shape,
-            containerColor = p.container,
+            containerColor = if (art == null) p.container else Color.Transparent,
             titleContentColor = p.title,
             textContentColor = p.text,
             iconContentColor = p.button,
@@ -131,6 +141,7 @@ fun PopupPreview(style: String, modifier: Modifier = Modifier) {
             .background(p.container)
             .then(if (p.background != null) Modifier.background(p.background) else Modifier)
             .then(if (p.border != null) Modifier.border(p.border.first, p.border.second, p.shape) else Modifier)
+            .ornament(Studio.parse(style), p.button)
             .padding(14.dp)
     ) {
         Text("Delete link?", color = p.title, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)

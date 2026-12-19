@@ -239,6 +239,7 @@ fun currentSpec(prefs: com.blacklabs.datashelf.data.Prefs): ThemeSpec {
 fun LinkBinTheme(prefs: com.blacklabs.datashelf.data.Prefs, content: @Composable () -> Unit) {
     androidx.compose.runtime.CompositionLocalProvider(
         LocalFontKey provides prefs.custom("font.family", "app") + "#" + prefs.custom("font.version", "0"),
+        com.blacklabs.datashelf.ui.common.LocalPack provides (prefs.custom("glyph.pack", "-1").toIntOrNull() ?: -1),
         LocalPopupStyle provides prefs.custom("popup.style", "classic")
     ) {
         ThemeProvider(currentSpec(prefs), prefs.corners, prefs.fontScale, content)
@@ -252,8 +253,13 @@ fun ThemeProvider(spec: ThemeSpec, corners: String = "round", fontScale: Float =
     val font = LocalFontKey.current
     val typo = remember(fontScale, font) { typographyFor(AppFonts.family(ctx, font.substringBefore('#')), fontScale) }
     val scheme = remember(spec) { ThemeEngine.scheme(spec) }
+    val shapes = remember(spec.design, corners) {
+        val base = shapesFor(corners)
+        val card = spec.design?.art?.shape
+        if (card != null && corners == "round") base.copy(medium = card, large = card) else base
+    }
     androidx.compose.runtime.CompositionLocalProvider(LocalLook provides spec) {
-        MaterialTheme(colorScheme = scheme, typography = typo, shapes = shapesFor(corners), content = content)
+        MaterialTheme(colorScheme = scheme, typography = typo, shapes = shapes, content = content)
     }
 }
 

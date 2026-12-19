@@ -32,7 +32,7 @@ object HomeShortcuts {
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
         val shortcutIcon = when (target) {
             "page:CHATS" -> IconCompat.createWithResource(ctx, R.drawable.linksouls_logo)
-            "action:add" -> IconCompat.createWithResource(ctx, R.drawable.basket_plus)
+            "action:add" -> IconCompat.createWithResource(ctx, R.drawable.ic_add_link)
             else -> IconCompat.createWithBitmap(badge(label, color, icon))
         }
         val info = ShortcutInfoCompat.Builder(ctx, "pin-" + target.hashCode())

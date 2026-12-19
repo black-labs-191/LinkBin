@@ -50,7 +50,7 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
+import com.blacklabs.datashelf.ui.common.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -124,8 +124,8 @@ fun AppsScreen(vm: VaultViewModel, padding: PaddingValues, onInstallFromPhone: (
     val prefs = vm.prefs
     var apps by remember { mutableStateOf(AppListCache.apps) }
     var loading by remember { mutableStateOf(AppListCache.apps.isEmpty()) }
-    var tab by rememberSaveable { mutableStateOf("installed") }
-    var query by rememberSaveable { mutableStateOf("") }
+    var tab by remember { mutableStateOf("installed") }
+    var query by remember { mutableStateOf("") }
     var searching by remember { mutableStateOf(false) }
     var sortMenu by remember { mutableStateOf(false) }
     var selected by remember { mutableStateOf(setOf<String>()) }
@@ -224,6 +224,7 @@ fun AppsScreen(vm: VaultViewModel, padding: PaddingValues, onInstallFromPhone: (
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)
             )
         }
+        com.blacklabs.datashelf.ui.home.AppShortcuts(vm)
         LazyRow(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             items(listOf("installed" to "Installed", "system" to "System", "all" to "All", "backups" to "Backups (${backups.size})")) { (k, l) ->
                 val sel = tab == k

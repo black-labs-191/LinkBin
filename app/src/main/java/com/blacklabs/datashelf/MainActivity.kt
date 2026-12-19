@@ -19,7 +19,10 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.Image
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.res.imageResource
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -63,7 +66,7 @@ import androidx.compose.material.icons.rounded.TableChart
 import androidx.compose.material.icons.rounded.UploadFile
 import com.blacklabs.datashelf.ui.common.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
+import com.blacklabs.datashelf.ui.common.Icon
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
@@ -211,11 +214,19 @@ class MainActivity : FragmentActivity() {
 private fun Root(vm: VaultViewModel, activity: ComponentActivity) {
     val prefs = vm.prefs
     var showSplash by rememberSaveable { mutableStateOf(prefs.splashSeconds > 0) }
+    val poster = if (showSplash) ImageBitmap.imageResource(R.drawable.opening_poster) else null
+    // Display the artwork before the first expensive composition of Home or sign-in.
+    var ready by remember { mutableStateOf(!showSplash) }
+    if (!ready && poster != null) {
+        Image(poster, null, Modifier.fillMaxSize().background(Color(0xFF12213D)))
+        LaunchedEffect(Unit) { withFrameNanos { ready = true } }
+        return
+    }
     val ctx = LocalContext.current
     // Android 7–9 only: saving into Downloads, Ringtones and other shared folders needs storage permission once
     val storageLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { prefs.saveCustom("perm.storage.asked", "1") }
-    LaunchedEffect(prefs.onboarded) {
-        if (prefs.onboarded && Build.VERSION.SDK_INT < 29 && prefs.custom("perm.storage.asked", "") != "1" &&
+    LaunchedEffect(prefs.onboarded, showSplash) {
+        if (!showSplash && prefs.onboarded && Build.VERSION.SDK_INT < 29 && prefs.custom("perm.storage.asked", "") != "1" &&
             ContextCompat.checkSelfPermission(ctx, Manifest.permission.WRITE_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED
         ) storageLauncher.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE)
     }
@@ -233,7 +244,7 @@ private fun Root(vm: VaultViewModel, activity: ComponentActivity) {
         }
     }
     LinkBinTheme(prefs) {
-        val dark = LocalLook.current.dark
+        val dark = showSplash || LocalLook.current.dark
         DisposableEffect(dark) {
             val transparent = android.graphics.Color.TRANSPARENT
             val style = if (dark) SystemBarStyle.dark(transparent) else SystemBarStyle.light(transparent, transparent)
@@ -251,8 +262,8 @@ private fun Root(vm: VaultViewModel, activity: ComponentActivity) {
                     !prefs.onboarded -> AuthScreen(vm, firstRun = true)
                     else -> Shell(vm)
                 }
-                AnimatedVisibility(visible = showSplash, enter = fadeIn(tween(1)), exit = fadeOut(tween(450))) {
-                    SplashScreen(prefs.splashSeconds.toFloat().coerceAtLeast(2f), prefs.splashTapSkip) { showSplash = false }
+                if (poster != null) {
+                    SplashScreen(prefs.splashSeconds.toFloat(), prefs.splashTapSkip, poster) { showSplash = false }
                 }
                 if (!showSplash) CrashReport()
                 if (!showSplash) RestoreDone(vm)

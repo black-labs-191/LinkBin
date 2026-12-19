@@ -2,7 +2,7 @@ package com.blacklabs.datashelf.ui.settings
 
 import com.blacklabs.datashelf.ui.common.AlertDialog
 import androidx.compose.ui.graphics.Brush
-import com.blacklabs.datashelf.ui.theme.Palettes
+import com.blacklabs.datashelf.ui.theme.ThemePalettes
 import com.blacklabs.datashelf.ui.theme.ThemeAuto
 import com.blacklabs.datashelf.ui.theme.ThemeGroups
 import com.blacklabs.datashelf.ui.theme.ThemeFamilies
@@ -52,7 +52,7 @@ import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.Icon
+import com.blacklabs.datashelf.ui.common.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -177,23 +177,22 @@ fun ThemeGalleryScreen(vm: VaultViewModel) {
     var tone by rememberSaveable { mutableStateOf("all") }
     var preview by remember { mutableStateOf<ThemeSpec?>(null) }
     var autoAsk by remember { mutableStateOf(false) }
-    val families = ThemeFamilies.filter { it.group == group }
-    if (families.none { it.key == family }) family = families.firstOrNull()?.key ?: "glass"
-    val shown = remember(family, tone) {
-        ThemeEngine.ofFamily(family).filter { tone == "all" || (tone == "dark") == it.dark }
-    }
+    val available = remember(tone) { ThemeFamilies.filter { tone == "all" || (tone == "dark") == it.dark } }
+    val groups = remember(available) { ThemeGroups.filter { g -> available.any { it.group == g.first } } }
+    val families = remember(available, group) { available.filter { it.group == group } }
+    val shown = remember(family) { ThemeEngine.ofFamily(family) }
     BackHandler { if (preview != null) preview = null else vm.page = null }
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         Column(Modifier.fillMaxSize().statusBarsPadding()) {
-            PageHeader("Themes", "${ThemeFamilies.size} types × ${Palettes.size} colours = ${ThemeEngine.count} themes", onBack = { vm.page = null }) {
+            PageHeader("Themes", "${ThemeFamilies.size} types × ${ThemePalettes.size} colours = ${ThemeEngine.count} themes", onBack = { vm.page = null }) {
                 TextButton(onClick = { vm.wallpaperSheet = true }) { Text("Wallpaper") }
             }
             ScrollableTabRow(
-                selectedTabIndex = ThemeGroups.indexOfFirst { it.first == group }.coerceAtLeast(0),
+                selectedTabIndex = groups.indexOfFirst { it.first == group }.coerceAtLeast(0),
                 edgePadding = 12.dp, containerColor = Color.Transparent, divider = {}
             ) {
-                ThemeGroups.forEach { (k, l) ->
-                    Tab(selected = group == k, onClick = { group = k; family = ThemeFamilies.first { it.group == k }.key }, text = { Text(l, maxLines = 1) })
+                groups.forEach { (k, l) ->
+                    Tab(selected = group == k, onClick = { group = k; family = available.first { it.group == k }.key }, text = { Text(l, maxLines = 1) })
                 }
             }
             LazyRow(contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -209,7 +208,7 @@ fun ThemeGalleryScreen(vm: VaultViewModel) {
                         Surface(shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.primaryContainer) {
                             Column(Modifier.fillMaxWidth().padding(14.dp)) {
                                 Text("Now using: " + current.name, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onPrimaryContainer)
-                                Text(ThemeEngine.family(family).about + " · ${Palettes.size} colours", fontSize = 12.sp, color = MaterialTheme.colorScheme.onPrimaryContainer)
+                                Text(ThemeEngine.family(family).about + " · ${ThemePalettes.size} colours", fontSize = 12.sp, color = MaterialTheme.colorScheme.onPrimaryContainer)
                             }
                         }
                         Surface(shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.clickable { autoAsk = true }) {
@@ -224,7 +223,17 @@ fun ThemeGalleryScreen(vm: VaultViewModel) {
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             listOf("all" to "All", "light" to "Light", "dark" to "Dark").forEach { (k, l) ->
-                                FilterChip(selected = tone == k, onClick = { tone = k }, label = { Text(l) })
+                                FilterChip(selected = tone == k, onClick = {
+                                    val selected = ThemeEngine.family(family)
+                                    if (k != "all" && (k == "dark") != selected.dark) {
+                                        val next = ThemeFamilies.firstOrNull {
+                                            it.group == group && it.dark == (k == "dark") && it.design == selected.design
+                                        } ?: ThemeFamilies.first { it.dark == (k == "dark") }
+                                        group = next.group
+                                        family = next.key
+                                    }
+                                    tone = k
+                                }, label = { Text(l) })
                             }
                         }
                     }
@@ -419,10 +428,18 @@ private fun CompositionSample(look: ItemLook) {
 @Composable
 fun CustomizeScreen(vm: VaultViewModel) {
     val prefs = vm.prefs
+    var previewOpening by remember { mutableStateOf(false) }
+    if (previewOpening) {
+        BackHandler { previewOpening = false }
+        com.blacklabs.datashelf.ui.splash.SplashScreen(prefs.splashSeconds.takeIf { it > 0 }?.toFloat() ?: 4f,
+            prefs.splashTapSkip) { previewOpening = false }
+        return
+    }
     SettingsPage("Text, motion & opening", null, onBack = { vm.page = com.blacklabs.datashelf.Page.CUSTOMS }) {
         Group("Opening animation") {
             Text("Length: ${if (prefs.splashSeconds == 0) "off" else "${prefs.splashSeconds} seconds"}", fontWeight = FontWeight.Medium)
-            Choices(listOf("7" to "7 s", "10" to "10 s", "5" to "5 s", "3" to "3 s", "0" to "Off"), prefs.splashSeconds.toString()) { prefs.saveSplashSeconds(it.toInt()) }
+            Choices(listOf("0" to "Off") + (2..10).map { it.toString() to "$it s" }, prefs.splashSeconds.toString()) { prefs.saveSplashSeconds(it.toInt()) }
+            TextButton(onClick = { previewOpening = true }) { Text("Preview opening animation") }
             Toggle("Tap to skip", "A tap on the opening screen goes straight in", prefs.splashTapSkip) { prefs.saveSplashTapSkip(it) }
         }
         Group("Text and motion") {

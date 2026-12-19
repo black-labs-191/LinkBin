@@ -1,5 +1,8 @@
 package com.blacklabs.datashelf.ui.home
 
+import com.blacklabs.datashelf.ui.theme.Studio
+import com.blacklabs.datashelf.ui.theme.ornament
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -18,7 +21,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
-import androidx.compose.material3.Icon
+import com.blacklabs.datashelf.ui.common.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -74,10 +77,6 @@ val PinCatalog = listOf(
 fun PinIcon(pin: HomePin, size: Dp) {
     when (pin.target) {
         "page:CHATS" -> LinkSoulsLogo(Modifier.size(size * 1.65f))
-        "action:add" -> androidx.compose.foundation.Image(
-            androidx.compose.ui.res.painterResource(com.blacklabs.datashelf.R.drawable.basket_plus),
-            null, Modifier.size(size * 1.45f)
-        )
         else -> Icon(pinIcon(pin.icon), null, tint = Color.White, modifier = Modifier.size(size))
     }
 }
@@ -150,10 +149,12 @@ fun PinnedSection(vm: VaultViewModel, onEdit: () -> Unit) {
                             .then(if (style == "card") Modifier.background(MaterialTheme.colorScheme.surfaceContainer).padding(vertical = 10.dp) else Modifier.padding(vertical = 4.dp)),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
-                        val shape = pinShape(style)
+                        val art = Studio.parse(preferredStyle(prefs, "pin.style." + p.target))
+                        val shape = art?.shape ?: pinShape(style)
                         Box(
                             Modifier.size(if (cols >= 5) 48.dp else 56.dp).softShadow(shape, 5.dp, c, 0.25f).clip(shape)
-                                .background(if (colorful) Brush.linearGradient(listOf(mix(c, Color.White, 0.18f), c)) else Brush.linearGradient(listOf(look.accent, look.accent2))),
+                                .background(if (colorful) Brush.linearGradient(listOf(mix(c, Color.White, 0.18f), c)) else Brush.linearGradient(listOf(look.accent, look.accent2)))
+                                .ornament(art, Color.White),
                             contentAlignment = Alignment.Center
                         ) {
                             if (p.target.startsWith("service:")) {

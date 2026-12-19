@@ -45,7 +45,7 @@ import androidx.compose.material.icons.rounded.Description
 import com.blacklabs.datashelf.ui.common.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.Icon
+import com.blacklabs.datashelf.ui.common.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -111,6 +111,8 @@ fun HomeScreen(vm: VaultViewModel, padding: PaddingValues, actions: HomeActions)
     val ctx = LocalContext.current
     val look = LocalLook.current
     val prefs = vm.prefs
+    var heldTile by remember { mutableStateOf<String?>(null) }
+    heldTile?.let { TileActions(vm, it) { heldTile = null } }
     val links by vm.allLinks.collectAsStateWithLifecycle()
     val files by vm.files.collectAsStateWithLifecycle()
     val folders by vm.folders.collectAsStateWithLifecycle()
@@ -235,53 +237,55 @@ fun HomeScreen(vm: VaultViewModel, padding: PaddingValues, actions: HomeActions)
             val tileKeys = HomeTiles.keys(prefs)
             val tileCols = (prefs.custom("home.tileCols", "2").toIntOrNull() ?: 2).coerceIn(1, 3)
             val tileH = when (prefs.custom("home.tileSize", "m")) { "s" -> 96.dp; "l" -> 156.dp; else -> 126.dp }
-            val ts = prefs.homeTileStyle
             @Composable
             fun Tile(key: String, m: Modifier) {
-                when (key) {
-                    "links" -> CategoryTile(Cat.LINKS, "Web Links", "${active.size} saved · Import Chrome bookmarks",
-                        badge = active.count { it.createdAt > dayStart }.takeIf { it > 0 }?.let { "+$it today" } ?: "Active",
-                        modifier = m, tileStyle = ts, onClick = { vm.clearFilters(); vm.tab = Tab.VAULT }, height = tileH) {
-                        Row(Modifier.align(Alignment.CenterEnd).offset(y = (-6).dp)) {
-                            recentFav.forEachIndexed { i, l ->
-                                Box(Modifier.offset(x = (-8 * i).dp).clip(CircleShape).background(Color.White).padding(2.dp)) { Favicon(l.faviconUrl, l.domain, 20.dp) }
+                val ts = preferredStyle(prefs, "tile.$key")
+                androidx.compose.runtime.CompositionLocalProvider(LocalTileHold provides { heldTile = key }) {
+                    when (key) {
+                        "links" -> CategoryTile(Cat.LINKS, "Web Links", "${active.size} saved · Import Chrome bookmarks",
+                            badge = active.count { it.createdAt > dayStart }.takeIf { it > 0 }?.let { "+$it today" } ?: "Active",
+                            modifier = m, tileStyle = ts, onClick = { vm.clearFilters(); vm.tab = Tab.VAULT }, height = tileH) {
+                            Row(Modifier.align(Alignment.CenterEnd).offset(y = (-6).dp)) {
+                                recentFav.forEachIndexed { i, l ->
+                                    Box(Modifier.offset(x = (-8 * i).dp).clip(CircleShape).background(Color.White).padding(2.dp)) { Favicon(l.faviconUrl, l.domain, 20.dp) }
+                                }
                             }
                         }
-                    }
-                    "docs" -> CategoryTile(Cat.DOCS, "PDFs & Docs", "${n("pdf", "doc")} docs · Built-in PDF reader & editor", null, m, ts, onClick = { vm.openKinds("pdf", "doc") }, height = tileH)
-                    "sheets" -> CategoryTile(Cat.SHEETS, "Excel & Word", "${n("sheet")} sheets · Full Excel editor & creation", null, m, ts, onClick = { vm.tab = Tab.OFFICE }, height = tileH) {
-                        MiniGrid(look.cat(Cat.SHEETS), Modifier.align(Alignment.TopEnd).padding(top = 4.dp).size(64.dp, 30.dp).clip(RoundedCornerShape(5.dp)))
-                    }
-                    "media" -> CategoryTile(Cat.MEDIA, "Photos & Videos", "${n("image", "video", "audio")} items · Photo & video editor", null, m, ts, onClick = { vm.tab = Tab.MEDIA }, height = tileH) {
-                        Row(Modifier.align(Alignment.TopEnd), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-                            recentImages.take(3).forEach { f ->
-                                AsyncImage(File(f.path), null, contentScale = ContentScale.Crop, modifier = Modifier.size(24.dp).clip(RoundedCornerShape(6.dp)).border(1.dp, Color.White, RoundedCornerShape(6.dp)))
+                        "docs" -> CategoryTile(Cat.DOCS, "PDFs & Docs", "${n("pdf", "doc")} docs · Built-in PDF reader & editor", null, m, ts, onClick = { vm.openKinds("pdf", "doc") }, height = tileH)
+                        "sheets" -> CategoryTile(Cat.SHEETS, "Excel & Word", "${n("sheet")} sheets · Full Excel editor & creation", null, m, ts, onClick = { vm.tab = Tab.OFFICE }, height = tileH) {
+                            MiniGrid(look.cat(Cat.SHEETS), Modifier.align(Alignment.TopEnd).padding(top = 4.dp).size(64.dp, 30.dp).clip(RoundedCornerShape(5.dp)))
+                        }
+                        "media" -> CategoryTile(Cat.MEDIA, "Photos & Videos", "${n("image", "video", "audio")} items · Photo & video editor", null, m, ts, onClick = { vm.tab = Tab.MEDIA }, height = tileH) {
+                            Row(Modifier.align(Alignment.TopEnd), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                                recentImages.take(3).forEach { f ->
+                                    AsyncImage(File(f.path), null, contentScale = ContentScale.Crop, modifier = Modifier.size(24.dp).clip(RoundedCornerShape(6.dp)).border(1.dp, Color.White, RoundedCornerShape(6.dp)))
+                                }
                             }
                         }
-                    }
-                    "apps" -> CategoryTile(Cat.APPS, "APKs & Apps", "$apkCount saved · Extract, backup & batch install", null, m, ts, onClick = { vm.tab = Tab.APPS }, height = tileH)
-                    "backup" -> CategoryTile(Cat.BACKUP, "Backup & Restore", "$backups backups · Phone & Google Drive", null, m, ts, onClick = { vm.page = Page.BACKUP }, height = tileH)
-                    "chat" -> CategoryTile(Cat.LINKS, "Chat", "Talk with LinkBin users", null, m, ts, onClick = { vm.page = Page.CHATS }, height = tileH,
-                        artwork = { LinkSoulsLogo(Modifier.size(56.dp, if (tileH < 110.dp) 34.dp else 50.dp)) })
-                    "services" -> CategoryTile(Cat.APPS, "Apps & services", "Canva, Gemini, YouTube…", null, m, ts, onClick = { vm.page = Page.SERVICES }, icon = Icons.Rounded.Apps, height = tileH)
-                    "cleaner" -> CategoryTile(Cat.SHEETS, "Cleaner", "Hibernate apps, clear cache", null, m, ts, onClick = { vm.page = Page.CLEANER }, icon = Icons.Rounded.CleaningServices, height = tileH)
-                    "explorer" -> CategoryTile(Cat.MEDIA, "File explorer", "Every file on your phone", null, m, ts, onClick = { vm.page = Page.FILEMANAGER }, icon = Icons.Rounded.SdStorage, height = tileH)
-                    "passwords" -> CategoryTile(Cat.BACKUP, "Passwords", "Passwords & 2FA codes", null, m, ts, onClick = { vm.page = Page.PASSWORDS }, icon = Icons.Rounded.Key, height = tileH)
-                    "bins" -> CategoryTile(Cat.SHEETS, "Bins", "${folders.size} folders", null, m, ts, onClick = { vm.tab = Tab.COLLECTIONS }, icon = Icons.Rounded.FolderSpecial, height = tileH)
-                    "browser" -> CategoryTile(Cat.LINKS, "Browser", "Mobile & desktop sites", null, m, ts, onClick = { vm.openWeb("https://www.google.com") }, icon = Icons.Rounded.Public, height = tileH)
-                    "speed" -> CategoryTile(Cat.APPS, "Speed test", "Internet speed, Wi-Fi & mobile signal", null, m, ts, onClick = { vm.page = Page.NETWORK }, icon = Icons.Rounded.Speed, height = tileH)
-                    "files" -> AllFilesTile(
-                        total = n("pdf", "doc", "sheet", "image", "video", "audio"),
-                        counts = listOf(n("pdf"), n("doc"), n("sheet"), n("image"), n("video"), n("audio")),
-                        recent = recentImages.map { File(it.path) }, modifier = m, tileStyle = ts,
-                        onOpenAll = { vm.openKinds("pdf", "doc", "sheet", "image", "video", "audio") },
-                        onOpen = { i ->
-                            when (i) {
-                                0 -> vm.openKinds("pdf"); 1 -> vm.openKinds("doc"); 2 -> vm.openKinds("sheet")
-                                3 -> vm.openKinds("image"); 4 -> vm.openKinds("video"); else -> vm.openKinds("audio")
+                        "apps" -> CategoryTile(Cat.APPS, "APKs & Apps", "$apkCount saved · Extract, backup & batch install", null, m, ts, onClick = { vm.tab = Tab.APPS }, height = tileH)
+                        "backup" -> CategoryTile(Cat.BACKUP, "Backup & Restore", "$backups backups · Phone & Google Drive", null, m, ts, onClick = { vm.page = Page.BACKUP }, height = tileH)
+                        "chat" -> CategoryTile(Cat.LINKS, "Chat", "Talk with LinkBin users", null, m, ts, onClick = { vm.page = Page.CHATS }, height = tileH,
+                            artwork = { LinkSoulsLogo(Modifier.size(56.dp, if (tileH < 110.dp) 34.dp else 50.dp)) })
+                        "services" -> CategoryTile(Cat.APPS, "Apps & services", "Canva, Gemini, YouTube…", null, m, ts, onClick = { vm.page = Page.SERVICES }, icon = Icons.Rounded.Apps, height = tileH)
+                        "cleaner" -> CategoryTile(Cat.SHEETS, "Cleaner", "Hibernate apps, clear cache", null, m, ts, onClick = { vm.page = Page.CLEANER }, icon = Icons.Rounded.CleaningServices, height = tileH)
+                        "explorer" -> CategoryTile(Cat.MEDIA, "File explorer", "Every file on your phone", null, m, ts, onClick = { vm.page = Page.FILEMANAGER }, icon = Icons.Rounded.SdStorage, height = tileH)
+                        "passwords" -> CategoryTile(Cat.BACKUP, "Passwords", "Passwords & 2FA codes", null, m, ts, onClick = { vm.page = Page.PASSWORDS }, icon = Icons.Rounded.Key, height = tileH)
+                        "bins" -> CategoryTile(Cat.SHEETS, "Bins", "${folders.size} folders", null, m, ts, onClick = { vm.tab = Tab.COLLECTIONS }, icon = Icons.Rounded.FolderSpecial, height = tileH)
+                        "browser" -> CategoryTile(Cat.LINKS, "Browser", "Mobile & desktop sites", null, m, ts, onClick = { vm.openWeb("https://www.google.com") }, icon = Icons.Rounded.Public, height = tileH)
+                        "speed" -> CategoryTile(Cat.APPS, "Speed test", "Internet speed, Wi-Fi & mobile signal", null, m, ts, onClick = { vm.page = Page.NETWORK }, icon = Icons.Rounded.Speed, height = tileH)
+                        "files" -> AllFilesTile(
+                            total = n("pdf", "doc", "sheet", "image", "video", "audio"),
+                            counts = listOf(n("pdf"), n("doc"), n("sheet"), n("image"), n("video"), n("audio")),
+                            recent = recentImages.map { File(it.path) }, modifier = m, tileStyle = ts,
+                            onOpenAll = { vm.openKinds("pdf", "doc", "sheet", "image", "video", "audio") },
+                            onOpen = { i ->
+                                when (i) {
+                                    0 -> vm.openKinds("pdf"); 1 -> vm.openKinds("doc"); 2 -> vm.openKinds("sheet")
+                                    3 -> vm.openKinds("image"); 4 -> vm.openKinds("video"); else -> vm.openKinds("audio")
+                                }
                             }
-                        }
-                    )
+                        )
+                    }
                 }
             }
             // "My files" always takes a whole row; the rest fill rows of tileCols
