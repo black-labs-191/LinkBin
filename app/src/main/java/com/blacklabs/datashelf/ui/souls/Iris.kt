@@ -90,7 +90,10 @@ internal fun InboxControls(local:SoulsLocal) {
         }) { Text("Restore Iris homepage and theme") }
         NavigationLooks(local,true)
         Choices(local,"Folders","layout","Left","Right","Top")
-        if(local.bar("layout")=="Top") Choices(local,"Filters","filters","Pills","Squares","Tabs")
+        if(local.bar("layout")=="Top") {
+            if(local.mint) Choices(local,"Filters","filters","Menu","Pills","Squares","Tabs")
+            else Choices(local,"Filters","filters","Pills","Squares","Tabs")
+        }
         else {
             Choices(local,"Sidebar icons","rail","Tiles","Round","Theme","Plain")
             Choices(local,"Sidebar width","railSize","Slim","Normal","Wide")

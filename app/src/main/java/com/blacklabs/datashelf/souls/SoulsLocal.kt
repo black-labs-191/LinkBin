@@ -76,9 +76,9 @@ class SoulsLocal(val prefs: Prefs) {
 
     /** "app" = follow LinkBin's theme, or any LinkBin theme id. */
     var theme: String
-        get() = prefs.custom("souls.theme", "iris")
+        get() = prefs.custom("souls.theme", "suite3")
         set(v) = prefs.saveCustom("souls.theme", v)
-    fun wallpaper(chatId: String) = prefs.custom("souls.wall.$chatId", prefs.custom("souls.wall", "doodle"))
+    fun wallpaper(chatId: String) = prefs.custom("souls.wall.$chatId", prefs.custom("souls.wall", if(theme=="suite3") "mint leaves" else "doodle"))
     fun setWallpaper(chatId: String?, v: String) = if (chatId == null) prefs.saveCustom("souls.wall", v) else prefs.saveCustom("souls.wall.$chatId", v)
     var bubble: String
         get() = prefs.custom("chat.bubble", "tail")
@@ -111,7 +111,7 @@ class SoulsLocal(val prefs: Prefs) {
         get() = prefs.custom("souls.swipe", "1") == "1"
         set(v) = prefs.saveCustom("souls.swipe", if (v) "1" else "0")
     var listStyle: String
-        get() = prefs.custom("souls.list", "cards")
+        get() = prefs.custom("souls.list", if(theme=="suite3") "comfy" else "cards")
         set(v) = prefs.saveCustom("souls.list", v)
     var quick: List<String>
         get() = prefs.custom("souls.quick", "❤️,👍,😂,😮,😢,🙏,🔥").split(',').filter { it.isNotBlank() }

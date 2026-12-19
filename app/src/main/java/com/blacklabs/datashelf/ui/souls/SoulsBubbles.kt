@@ -180,7 +180,7 @@ fun MessageBubble(
         mine -> if (accent.luminance() > 0.179f) Color.Black else Color.White
         else -> MaterialTheme.colorScheme.onSurface
     }
-    val sub = fg.copy(alpha = 0.65f)
+    val sub = fg.copy(alpha = if(local.mint) 0.88f else 0.65f)
     val shape = bubbleShape(local.bubble, mine, lastInRun)
     var dx by remember { mutableFloatStateOf(0f) }
     val limit = with(density) { 80.dp.toPx() }
@@ -229,7 +229,7 @@ fun MessageBubble(
                     Row(Modifier.align(Alignment.End).padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically) {
                         if (!m.deleted && m.id in local.stars(chatId)) Text("★ ",color=fg,fontSize=12.sp)
                         if (m.edited > 0 && !m.deleted) Text("edited ", color = sub, fontSize = 11.sp)
-                        Text(clock(m.at), color = sub, fontSize = 11.sp)
+                        Text(clock(m.at), color = sub, fontSize = if(local.mint) 12.sp else 11.sp)
                         if (mine && chat != null && !chat.isSaved && !chat.isChannel) {
                             val seen = local.receipts && chat.seenByAny(uid, m.at)
                             Icon(
@@ -268,7 +268,7 @@ private fun BubbleBody(
     if (m.deleted) { Text("🚫 This message was deleted", color = sub, fontStyle = FontStyle.Italic, fontSize = 14.sp,lineHeight=21.sp,modifier=Modifier.padding(end=3.dp)); return }
     when (m.kind) {
         "image", "video" -> MediaThumb(chatId, m, local, onOpenMedia)
-        "voice", "audio" -> VoiceBar(chatId, m, fg, sub)
+        "voice", "audio" -> VoiceBar(chatId, m, if(local.mint && !mine) Color(0xFF00796F) else fg, sub)
         "file" -> FileCard(vm, chatId, m, fg, sub)
         "folder" -> {
             val lines = m.text.lines()
@@ -487,6 +487,7 @@ fun ChatWallpaper(key: String, modifier: Modifier = Modifier.fillMaxSize()) {
     val look = com.blacklabs.datashelf.ui.theme.LocalLook.current
     val dark = MaterialTheme.colorScheme.background.luminance() < 0.4f
     when {
+        key == "mint leaves" -> MintLeaves(modifier)
         key == "theme" -> com.blacklabs.datashelf.ui.theme.ThemeBackground(look, modifier)
         key.startsWith("photo:") -> {
             val p = key.removePrefix("photo:")

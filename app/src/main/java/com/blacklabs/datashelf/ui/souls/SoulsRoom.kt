@@ -378,7 +378,7 @@ fun SoulsRoom(vm: VaultViewModel, chatId: String) {
         ChatWallpaper(wall.substringBefore('?'))
         Column(Modifier.fillMaxSize().imePadding()) {
             // ------------------------------------------------ top bar
-            Surface(color = barSurface(local,"toolbar"), shadowElevation = 2.dp) {
+            Surface(color = if(local.mint && local.bar("toolbar")=="Clear") Color(0xFFF0FCF8) else barSurface(local,"toolbar"), shadowElevation = if(local.mint) 0.dp else 2.dp) {
                 Row(Modifier.fillMaxWidth().statusBarsPadding().height(62.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                     when {
                         selected.isNotEmpty() -> {
@@ -413,7 +413,7 @@ fun SoulsRoom(vm: VaultViewModel, chatId: String) {
                                 }.padding(4.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                if (c != null) SoulAvatar(title, if (c.isDirect) peer?.photo ?: c.photoFor(uid) else "", if (c.isDirect) peer?.avatar else c.avatar, 42.dp, online = peer?.online == true, kind = c.type)
+                                if (c != null) SoulAvatar(title, if (c.isDirect) peer?.photo ?: c.photoFor(uid) else "", if (c.isDirect) peer?.avatar else c.avatar, if(local.mint) 50.dp else 42.dp, online = peer?.online == true, kind = c.type)
                                 Column(Modifier.padding(start = 10.dp)) {
                                     Text(title, fontWeight = FontWeight.Bold, fontSize = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                     if (subtitle.isNotBlank()) Text(
@@ -422,9 +422,9 @@ fun SoulsRoom(vm: VaultViewModel, chatId: String) {
                                     )
                                 }
                             }
-                            IconButton(onClick = { searching = true }) { Icon(Icons.Rounded.Search, "Search") }
+                            IconButton(onClick = { searching = true }, modifier=if(local.mint) Modifier.size(42.dp).clip(CircleShape).background(Color.White) else Modifier) { Icon(Icons.Rounded.Search, "Search") }
                             Box {
-                                IconButton(onClick = { topMenu = true }) { Icon(Icons.Rounded.MoreVert, "More") }
+                                IconButton(onClick = { topMenu = true },modifier=if(local.mint) Modifier.padding(horizontal=6.dp).size(42.dp).clip(CircleShape).background(Color.White) else Modifier) { Icon(Icons.Rounded.MoreVert, "More") }
                                 DropdownMenu(topMenu, { topMenu = false }) {
                                     if (c != null && !c.isSaved) DropdownMenuItem(
                                         { Text(if (c.isDirect) "View profile" else "Info") },
@@ -569,7 +569,7 @@ fun SoulsRoom(vm: VaultViewModel, chatId: String) {
             }
 
             // ------------------------------------------------ input
-            Surface(color = MaterialTheme.colorScheme.surface.copy(alpha = 0.97f)) {
+            Surface(color = if(local.mint) Color(0xFFF0FCF8) else MaterialTheme.colorScheme.surface.copy(alpha = 0.97f)) {
                 Column(Modifier.fillMaxWidth().navigationBarsPadding()) {
                     val quote = editing ?: replyTo
                     AnimatedVisibility(quote != null) {
@@ -606,7 +606,8 @@ fun SoulsRoom(vm: VaultViewModel, chatId: String) {
                             ) { Icon(Icons.AutoMirrored.Rounded.Send, "Send voice", tint = MaterialTheme.colorScheme.onPrimary) }
                         }
                         else -> Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 6.dp), verticalAlignment = Alignment.Bottom) {
-                            IconButton(onClick = { if (emoji) emoji = false else { keyboard?.hide(); emoji = true } }) {
+                            if(local.mint) IconButton(onClick = { attach=true }) { Icon(Icons.Rounded.AttachFile,"Attach",tint=MaterialTheme.colorScheme.primary) }
+                            else IconButton(onClick = { if (emoji) emoji = false else { keyboard?.hide(); emoji = true } }) {
                                 Icon(if (emoji) Icons.Rounded.Keyboard else Icons.Rounded.EmojiEmotions, "Emoji")
                             }
                             TextField(
@@ -616,14 +617,19 @@ fun SoulsRoom(vm: VaultViewModel, chatId: String) {
                                         lastTyping = System.currentTimeMillis(); scope.launch { SoulsRepo.typing(chatId) }
                                     }
                                 },
-                                Modifier.weight(1f).heightIn(min = 48.dp), placeholder = { Text(if (c.isChannel) "Broadcast" else "Message") }, maxLines = 6,
+                                Modifier.weight(1f).heightIn(min = 48.dp), placeholder = { Text(if (c.isChannel) "Broadcast" else if(local.mint) "Type a message…" else "Message", maxLines=1,overflow=TextOverflow.Ellipsis) }, maxLines = 6,
+                                trailingIcon=if(local.mint) { {
+                                    IconButton(onClick={if(emoji) emoji=false else {keyboard?.hide(); emoji=true}}) {
+                                        Icon(if(emoji) Icons.Rounded.Keyboard else Icons.Rounded.EmojiEmotions,"Emoji",tint=MaterialTheme.colorScheme.primary)
+                                    }
+                                } } else null,
                                 shape = RoundedCornerShape(when(local.bar("input")) {"Soft" -> 14.dp; "Square" -> 4.dp; else -> 24.dp}),
                                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = if (local.enterSends) ImeAction.Send else ImeAction.Default),
                                 keyboardActions = KeyboardActions(onSend = { sendText() }),
-                                colors = TextFieldDefaults.colors(focusedContainerColor=MaterialTheme.colorScheme.primary.copy(alpha=.09f),unfocusedContainerColor=MaterialTheme.colorScheme.primary.copy(alpha=.06f),focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent)
+                                colors = TextFieldDefaults.colors(focusedContainerColor=if(local.mint) Color.White else MaterialTheme.colorScheme.primary.copy(alpha=.09f),unfocusedContainerColor=if(local.mint) Color.White else MaterialTheme.colorScheme.primary.copy(alpha=.06f),focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent)
                             )
                             if (text.text.isBlank()) {
-                                IconButton(onClick = { attach = true }) { Icon(Icons.Rounded.AttachFile, "Attach") }
+                                if(!local.mint) IconButton(onClick = { attach = true }) { Icon(Icons.Rounded.AttachFile, "Attach") }
                                 Box(
                                     Modifier.padding(start = 2.dp, end = 4.dp).size(48.dp).clip(local.sendShape()).background(MaterialTheme.colorScheme.primary).clickable {
                                         if (androidx.core.content.ContextCompat.checkSelfPermission(ctx, Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED) startRec()

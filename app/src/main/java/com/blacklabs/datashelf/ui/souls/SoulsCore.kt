@@ -165,14 +165,14 @@ fun SoulsBackground(vm: VaultViewModel) {
 /** LinkSouls in its own LinkBin theme (Settings → Appearance), or LinkBin's own. */
 @Composable
 fun SoulsTheme(vm: VaultViewModel, background: Boolean, content: @Composable () -> Unit) {
-    val id = vm.prefs.custom("souls.theme", "iris")
+    val id = vm.prefs.custom("souls.theme", "suite3")
     if (id == "app") { content(); return }
     val spec = remember(id) {
         val suite=id.removePrefix("suite").toIntOrNull()?.let { suites.getOrNull(it) }
         if(suite!=null) ThemeEngine.default.copy(id=id,name=suite.title,dark=false,glow=false,
             bg=listOf(suite.paper,suite.paper),accent=suite.color,accent2=suite.color,
             card=Color.White,cardBorder=suite.color.copy(alpha=.14f),solid=Color.White,
-            text=Color(0xFF132638),subText=Color(0xFF4A596A))
+            text=if(id=="suite3") Color(0xFF101C1B) else Color(0xFF132638),subText=if(id=="suite3") Color(0xFF304643) else Color(0xFF4A596A))
         else if (id == "iris") ThemeEngine.default.copy(
             id = id, name = "Iris", dark = false, glow = false,
             bg = listOf(Color(0xFFFFFAFF), Color(0xFFFFF4EC)),

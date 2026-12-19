@@ -38,7 +38,13 @@ private val controlDefaults = mapOf("dock" to "Float","icons" to "Color","labels
     "header" to "Clear","shortcuts" to "Tiles","filters" to "Pills","input" to "Round",
     "order" to "Chats,People,Updates,Customize,Me","toolbar" to "Tint","title" to "Soul ID",
     "send" to "Circle","compose" to "Quick","symbol" to "Classic")
-internal fun SoulsLocal.bar(part:String) = prefs.custom("souls.ui.$part",controlDefaults.getValue(part))
+internal val SoulsLocal.mint get() = theme=="suite3"
+private val mintBars=mapOf("dock" to "Capsule","frame" to "Plain","portrait" to "Circle",
+    "layout" to "Top","toolbar" to "Clear","compose" to "Minimal","title" to "Hidden",
+    "filters" to "Menu","icons" to "Color","header" to "Clear","input" to "Round","send" to "Circle",
+    "labels" to "All","symbol" to "Classic")
+internal fun SoulsLocal.bar(part:String) = prefs.custom("souls.ui.$part",
+    (if(mint) mintBars[part] else null) ?: controlDefaults.getValue(part))
 internal fun SoulsLocal.change(part:String,value:String) = prefs.saveCustom("souls.ui.$part",value)
 private fun SoulsLocal.ordered() = (bar("order").split(',').mapNotNull { key -> destinations.find { it.name==key } } + destinations).distinctBy { it.name }
 
@@ -122,7 +128,7 @@ private fun Dock(local:SoulsLocal, selected:String, pick:(String)->Unit) {
     Surface(Modifier.fillMaxWidth().padding(horizontal=if(flat) 0.dp else 10.dp,vertical=if(flat) 0.dp else 7.dp),
         color=back, shape=shape,shadowElevation=if(flat) 1.dp else 7.dp) {
         Row(Modifier.fillMaxWidth().padding(horizontal=if(mode=="Capsule") 10.dp else 4.dp,vertical=5.dp)) {
-            local.ordered().forEach { dest ->
+            local.ordered().filter { !local.mint || it.name!="Me" }.forEach { dest ->
                 val active=selected==dest.name
                 val overrideIcon=customIcons[local.prefs.custom("souls.ui.glyph.${dest.name}","Auto")]
                 val color=customColors[local.prefs.custom("souls.ui.hue.${dest.name}","Auto")] ?: when(symbols) {
@@ -161,10 +167,11 @@ private fun Dock(local:SoulsLocal, selected:String, pick:(String)->Unit) {
                     }
                     if(island && active && labels!="Hidden") Text(dest.name,color=cs.onPrimary,fontSize=11.sp,maxLines=1,overflow=TextOverflow.Ellipsis,modifier=Modifier.padding(end=6.dp))
                     }
-                    if(mode=="Line") Box(Modifier.size(26.dp,3.dp).background(if(active) cs.primary else Color.Transparent))
-                    if(!island && (labels=="All" || (labels=="Active" && active))) Text(dest.name,fontSize=10.sp,lineHeight=14.sp,
+                    if(mode=="Line" && !local.mint) Box(Modifier.size(26.dp,3.dp).background(if(active) cs.primary else Color.Transparent))
+                    if(!island && (labels=="All" || (labels=="Active" && active))) Text(if(local.mint) when(dest.name) { "People"->"Friends"; "Customize"->"Settings"; else->dest.name } else dest.name,fontSize=if(local.mint) 11.sp else 10.sp,lineHeight=14.sp,
                         fontWeight=if(active) FontWeight.Bold else FontWeight.Medium,color=onBack.copy(alpha=if(active) 1f else .76f),
                         maxLines=1,overflow=TextOverflow.Ellipsis)
+                    if(local.mint) Box(Modifier.padding(top=3.dp).size(36.dp,3.dp).clip(CircleShape).background(if(active) cs.primary else Color.Transparent))
                 }
             }
         }
@@ -192,7 +199,15 @@ fun SoulsShell(vm:VaultViewModel,active:String,pick:(String)->Unit,exit:()->Unit
                 }
             }
         }
-        Box(Modifier.navigationBarsPadding()) { Dock(local,active,pick) }
+        Row(Modifier.fillMaxWidth().navigationBarsPadding(), verticalAlignment=Alignment.CenterVertically) {
+            Box(Modifier.weight(1f)) { Dock(local,active,pick) }
+            if(local.mint && active=="Chats" && SoulsState.me!=null && SoulsState.uid!=null) {
+                IconButton(onClick={vm.soulsOpen(SRoute.Contacts)},modifier=Modifier.padding(end=10.dp).size(52.dp)
+                    .clip(CircleShape).background(MaterialTheme.colorScheme.primary)) {
+                    Icon(Icons.Rounded.Edit,"New message",Modifier.size(25.dp),Color.White)
+                }
+            }
+        }
     }
 }
 
@@ -344,12 +359,26 @@ internal data class Suite(val title:String,val color:Color,val paper:Color,val d
 internal val suites=listOf(
     Suite("Lagoon",Color(0xFF006D65),Color(0xFFF1FAF8),"Story strip, full-width chats and a floating active tab","Island","Teal"),
     Suite("Blossom",Color(0xFFAB245A),Color(0xFFFFF4F7),"Rounded cards, pastel tabs and a quick attachment tray","Ribbon","Berry"),
-    Suite("Ledger",Color(0xFF244A93),Color(0xFFF2F5FC),"Slim folders, compact rows and an underline bar","Line","Ocean")
+    Suite("Ledger",Color(0xFF244A93),Color(0xFFF2F5FC),"Slim folders, compact rows and an underline bar","Line","Ocean"),
+    Suite("P1 Mint",Color(0xFF00796F),Color(0xFFF0FCF8),"Leaf wallpaper, round portraits, a floating dock and teal messages","Capsule","Theme")
 )
 private fun SoulsLocal.applySuite(i:Int) {
     val s=suites[i]
     theme="suite"+i
     prefs.saveCustom("souls.paper.home","")
+    if(i==3) {
+        mintBars.forEach { (key,value) -> change(key,value) }
+        listStyle="comfy"
+        bubble="tail"
+        prefs.saveCustom("souls.paper.home","Mint leaves")
+        prefs.saveCustom("souls.ink","Theme")
+        setWallpaper(null,"mint leaves")
+        show("actions",false)
+        show("stories",false)
+        show("avatar",false)
+        show("search",true)
+        return
+    }
     listStyle=listOf("comfy","cards","compact")[i]
     fun set(key:String,a:String,b:String,c:String) = change(key,listOf(a,b,c)[i])
     change("dock",s.dock)
@@ -377,7 +406,8 @@ private fun SoulsLocal.applySuite(i:Int) {
 internal fun SuitePicker(local:SoulsLocal) {
     Text("Choose a LinkSouls layout",Modifier.padding(16.dp),style=MaterialTheme.typography.titleLarge)
     Text("Applies to the inbox, navigation and chats. Individual chat wallpapers and colours stay in place.",Modifier.padding(horizontal=16.dp),style=MaterialTheme.typography.bodySmall)
-    suites.forEachIndexed { i,s ->
+    listOf(3,0,1,2).forEach { i ->
+        val s=suites[i]
         val active=local.theme=="suite"+i
         Surface(onClick={local.applySuite(i)},modifier=Modifier.fillMaxWidth().padding(horizontal=14.dp,vertical=6.dp),
             shape=RoundedCornerShape(22.dp),color=s.paper,contentColor=Color(0xFF192836),
@@ -392,7 +422,7 @@ internal fun SuitePicker(local:SoulsLocal) {
                     Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(4.dp)) {
                         listOf("Sam","Jamie").forEach { name ->
                             Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(if(i==1)Color.White else Color.Transparent).padding(4.dp),verticalAlignment=Alignment.CenterVertically) {
-                                Box(Modifier.size(18.dp).clip(if(i==0) CircleShape else RoundedCornerShape(4.dp)).background(s.color.copy(alpha=.22f)))
+                                Box(Modifier.size(18.dp).clip(if(i==0 || i==3) CircleShape else RoundedCornerShape(4.dp)).background(s.color.copy(alpha=.22f)))
                                 Text(name,Modifier.padding(start=5.dp),fontSize=12.sp)
                             }
                         }

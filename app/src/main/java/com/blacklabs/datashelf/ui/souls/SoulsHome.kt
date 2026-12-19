@@ -10,6 +10,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -114,7 +115,7 @@ fun SoulsPage(vm: VaultViewModel) {
     LaunchedEffect(stack.isEmpty()) { if (stack.isEmpty() && !startedEmpty) vm.page = null }
     BackHandler { if (!SoulsNav.pop()) vm.page = null }
     SoulsTheme(vm, background = true) {
-        Surface(Modifier.fillMaxSize(), color = if (vm.prefs.custom("souls.theme", "iris") == "app") MaterialTheme.colorScheme.background else Color.Transparent) {
+        Surface(Modifier.fillMaxSize(), color = if (vm.prefs.custom("souls.theme", "suite3") == "app") MaterialTheme.colorScheme.background else Color.Transparent) {
             if (local.lockAll && !SoulsState.unlocked) {
                 LockedView { unlock(ctx, "Unlock LinkSouls") { SoulsState.unlocked = true } }
                 return@Surface
@@ -234,6 +235,7 @@ fun SoulsHome(vm: VaultViewModel, padding: PaddingValues?, archived: Boolean = f
     var editFolders by remember(uid) { mutableStateOf(false) }
     val folders = local.folders(uid)
     if (editFolders) FolderEditor(local,uid) { editFolders=false }
+    val mint=local.mint && !archived
     val chips=inboxFilters(local,folders)
     val rail=!archived && local.bar("layout")!="Top"
     val sort=local.bar("sort")
@@ -297,12 +299,23 @@ fun SoulsHome(vm: VaultViewModel, padding: PaddingValues?, archived: Boolean = f
                 Modifier.fillMaxWidth().then(if (padding == null) Modifier.statusBarsPadding() else Modifier).background(barSurface(local,"header")).heightIn(min = 60.dp).padding(start = 2.dp, end = 4.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                if (exit!=null) IconButton(onClick=exit,modifier=Modifier.size(40.dp)) { Icon(Icons.AutoMirrored.Rounded.ArrowBack,"Back to LinkBin") }
+                if (exit!=null && !mint) IconButton(onClick=exit,modifier=Modifier.size(40.dp)) { Icon(Icons.AutoMirrored.Rounded.ArrowBack,"Back to LinkBin") }
                 if (padding == null) IconButton(onClick = { if (!SoulsNav.pop()) vm.page = null }) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back") }
                 com.blacklabs.datashelf.ui.nav.SoulMark(
-                    Modifier.padding(start = 0.dp, end = 6.dp).size(46.dp).clickable { customize() },
+                    Modifier.padding(start = if(mint) 12.dp else 0.dp, end = 6.dp).size(if(mint) 65.dp else 46.dp).clickable { customize() },
                     label = "LinkSouls themes and settings")
-                Column(Modifier.weight(1f)) {
+                if(mint) {
+                    if(!local.enabled("search")) IconButton(onClick={search=true},modifier=Modifier.weight(1f)) { Icon(Icons.Rounded.Search,"Search") }
+                    else Row(Modifier.weight(1f).padding(horizontal=5.dp).clip(CircleShape).background(Color.White)
+                        .clickable { search=true }.padding(horizontal=12.dp,vertical=11.dp),
+                        verticalAlignment=Alignment.CenterVertically) {
+                        Icon(Icons.Rounded.Search,"Search chats",Modifier.size(20.dp))
+                        Text("Search chats",Modifier.padding(start=7.dp),maxLines=1,overflow=TextOverflow.Ellipsis,fontSize=15.sp)
+                    }
+                    IconButton(onClick={vm.soulsOpen(SRoute.Contacts)},modifier=Modifier.size(44.dp).clip(CircleShape).background(Color.White)) {
+                        Icon(Icons.Rounded.Edit,"New message",tint=MaterialTheme.colorScheme.primary)
+                    }
+                } else Column(Modifier.weight(1f)) {
                     Text(if (archived) "Archived chats" else "LinkSouls", maxLines=1, fontSize = 20.sp, fontWeight = FontWeight.ExtraBold)
                     val status = when {
                         SoulsState.uid == null -> "Not signed in"
@@ -317,12 +330,13 @@ fun SoulsHome(vm: VaultViewModel, padding: PaddingValues?, archived: Boolean = f
                     }
                     if(sub.isNotEmpty()) Text(sub, modifier=if (me != null && local.bar("title") == "Soul ID") Modifier.clickable { vm.soulsOpen(SRoute.MyProfile) } else Modifier, maxLines=1,overflow=TextOverflow.Ellipsis,fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                if (rail) IconButton(onClick={vm.soulsOpen(SRoute.Contacts)}) { Icon(Icons.Rounded.Edit,"New message") }
-                if (archived || (!rail && !local.theme.startsWith("suite")) || !local.enabled("search")) IconButton(onClick = { search = true }) { Icon(Icons.Rounded.Search, "Search") }
+                if (!mint && rail) IconButton(onClick={vm.soulsOpen(SRoute.Contacts)}) { Icon(Icons.Rounded.Edit,"New message") }
+                if (!mint && (archived || (!rail && !local.theme.startsWith("suite")) || !local.enabled("search"))) IconButton(onClick = { search = true }) { Icon(Icons.Rounded.Search, "Search") }
                 if (me != null && local.enabled("avatar") && !archived) Box(Modifier.padding(horizontal = 4.dp).clip(CircleShape).clickable { vm.soulsOpen(SRoute.MyProfile) }) { SoulAvatar(me.name, me.photo, me.avatar, 34.dp) }
                 Box {
                     IconButton(onClick = { menu = true }) { Icon(Icons.Rounded.MoreVert, "Menu") }
                     DropdownMenu(menu, { menu = false }) {
+                        if(mint && exit!=null) DropdownMenuItem({Text("Back to LinkBin")},{menu=false; exit()})
                         DropdownMenuItem({ Text("Chat folders") }, { menu=false; editFolders=true })
                         DropdownMenuItem({ Text("New group") }, { menu = false; vm.soulsOpen(SRoute.NewRoom(false)) }, leadingIcon = { Icon(Icons.Rounded.Groups, null) })
                         DropdownMenuItem({ Text("New channel") }, { menu = false; vm.soulsOpen(SRoute.NewRoom(true)) }, leadingIcon = { Icon(Icons.Rounded.Campaign, null) })
@@ -341,6 +355,22 @@ fun SoulsHome(vm: VaultViewModel, padding: PaddingValues?, archived: Boolean = f
                 }
             }
 
+            if(mint && !search && !selecting) {
+                var filtersOpen by remember { mutableStateOf(false) }
+                Box(Modifier.padding(start=17.dp,bottom=8.dp)) {
+                    Row(Modifier.clickable { filtersOpen=true },verticalAlignment=Alignment.CenterVertically) {
+                        Text(if(filter=="all") "Chats" else chips.find { it.first==filter }?.second.orEmpty(),
+                            Modifier.weight(1f,fill=false),fontSize=32.sp,lineHeight=38.sp,fontWeight=FontWeight.ExtraBold,
+                            maxLines=1,overflow=TextOverflow.Ellipsis,color=Color(0xFF084744))
+                        Icon(Icons.Rounded.KeyboardArrowDown,"Filter chats",Modifier.size(24.dp),Color(0xFF00796F))
+                    }
+                    DropdownMenu(filtersOpen,{filtersOpen=false}) {
+                        chips.forEach { (k,label) ->
+                            DropdownMenuItem({Text(label)},{filtersOpen=false;pick(k)})
+                        }
+                    }
+                }
+            }
             if (!archived && !search && !selecting && local.enabled("actions")) {
                 if (SoulsState.uid != null) SoulsShortcuts(vm,customize) { join = true }
                 else TextButton(onClick = { customize() }) { Text("Themes and settings") }
@@ -352,8 +382,8 @@ fun SoulsHome(vm: VaultViewModel, padding: PaddingValues?, archived: Boolean = f
                     val state=androidx.compose.foundation.lazy.rememberLazyListState()
                     LaunchedEffect(filter,sort,query) { state.scrollToItem(0) }
                     LazyColumn(Modifier.weight(1f).fillMaxHeight(), state=state,
-                        contentPadding=PaddingValues(bottom=(padding?.calculateBottomPadding() ?: 0.dp) + if(rail) 12.dp else 90.dp)) {
-                    if((rail || local.theme.startsWith("suite")) && !archived && !search && !selecting && local.enabled("search")) item {
+                        contentPadding=PaddingValues(bottom=(padding?.calculateBottomPadding() ?: 0.dp) + if(rail || mint) 12.dp else 90.dp)) {
+                    if(!mint && (rail || local.theme.startsWith("suite")) && !archived && !search && !selecting && local.enabled("search")) item {
                         Row(Modifier.fillMaxWidth().padding(horizontal=8.dp,vertical=5.dp)
                             .clip(RoundedCornerShape(14.dp)).background(MaterialTheme.colorScheme.surfaceVariant)
                             .clickable { search=true }.padding(12.dp),verticalAlignment=Alignment.CenterVertically) {
@@ -369,7 +399,7 @@ fun SoulsHome(vm: VaultViewModel, padding: PaddingValues?, archived: Boolean = f
                         }
                     }
                     if (!archived && !search && !selecting && local.enabled("stories")) item { StoriesRow(vm) }
-                    if (!archived && !rail && !selecting) item {
+                    if (!archived && !rail && !selecting && !(mint && local.bar("filters")=="Menu")) item {
                         LazyRow(contentPadding = PaddingValues(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(vertical = 4.dp)) {
                             items(chips) { (k, l) ->
                                 val n = when (k) { "unread" -> all.orEmpty().count { it.id !in arch && it.unread(uid) > 0 }; else -> 0 }
@@ -411,7 +441,7 @@ fun SoulsHome(vm: VaultViewModel, padding: PaddingValues?, archived: Boolean = f
                         }
                         else -> {
                             items(shown, key = { it.id }) { c ->
-                                ChatRow(vm,c,local,c.id in selection,selecting) {
+                                ChatRow(vm,c,local,c.id in selection,selecting,c.id==shown.first().id,c.id==shown.last().id) {
                                     selection=if(c.id in selection) selection-c.id else selection+c.id
                                 }
                             }
@@ -423,7 +453,7 @@ fun SoulsHome(vm: VaultViewModel, padding: PaddingValues?, archived: Boolean = f
                 }
             }
         }
-        if (SoulsState.uid != null && me != null && !archived && !rail && !selecting) FloatingActionButton(
+        if (SoulsState.uid != null && me != null && !archived && !rail && !selecting && !mint) FloatingActionButton(
             onClick = { vm.soulsOpen(SRoute.Contacts) },
             modifier = Modifier.align(Alignment.BottomEnd).padding(end = 18.dp, bottom = (padding?.calculateBottomPadding() ?: 0.dp) + 18.dp).then(if (padding == null) Modifier.navigationBarsPadding() else Modifier),
             shape = RoundedCornerShape(20.dp)
@@ -485,7 +515,7 @@ private fun FindByIdRow(vm: VaultViewModel, query: String) {
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun ChatRow(vm: VaultViewModel, c: SoulChat, local: SoulsLocal, picked:Boolean=false,
-            selecting:Boolean=false, toggle:(()->Unit)?=null) {
+            selecting:Boolean=false, first:Boolean=true, last:Boolean=true, toggle:(()->Unit)?=null) {
     val ctx = LocalContext.current
     val uid = SoulsState.uid ?: ""
     var menu by remember { mutableStateOf(false) }
@@ -496,12 +526,16 @@ fun ChatRow(vm: VaultViewModel, c: SoulChat, local: SoulsLocal, picked:Boolean=f
     val muted = local.isMuted(c.id)
     val locked = local.isLocked(c.id)
     val nick = if (c.isDirect) local.nick(c.other(uid)) else ""
+    val sheet=local.mint && local.listStyle=="comfy"
     val compact = local.listStyle == "compact"
     val narrow=local.bar("layout")!="Top"
     val radius=when(local.bar("radius")) {"Square"->4; "Round"->30; else->15}
     val portrait=local.bar("portrait")
     val typing = c.typingNames(uid)
-    Box {
+    val top=if(first) 21.dp else 0.dp
+    val bottom=if(last) 21.dp else 0.dp
+    Box(if(sheet) Modifier.padding(horizontal=10.dp).clip(RoundedCornerShape(top,top,bottom,bottom)).background(Color.White) else Modifier) {
+        if(sheet && !first) Box(Modifier.padding(start=77.dp,end=12.dp).fillMaxWidth().height(1.dp).background(Color(0xFFE5EEEC)))
         Row(
             Modifier.fillMaxWidth()
                 .then(if (local.listStyle=="cards") Modifier.padding(horizontal=7.dp,vertical=3.dp).clip(RoundedCornerShape(radius.dp)).background(MaterialTheme.colorScheme.surface) else Modifier)
@@ -518,12 +552,12 @@ fun ChatRow(vm: VaultViewModel, c: SoulChat, local: SoulsLocal, picked:Boolean=f
                 .background(MaterialTheme.colorScheme.primary).padding(6.dp),tint=MaterialTheme.colorScheme.onPrimary)
             else if(portrait!="Hidden") SoulAvatar(
                 nick.ifBlank { c.titleFor(uid) }, if (c.isDirect) other?.photo ?: c.photoFor(uid) else "", if (c.isDirect) other?.avatar else c.avatar,
-                if(narrow) 37.dp else if (compact) 44.dp else 54.dp, online = local.enabled("online") && c.isDirect && other?.online == true, kind = c.type,
+                if(narrow) 37.dp else if (compact) 44.dp else if(sheet) 52.dp else 54.dp, online = local.enabled("online") && c.isDirect && other?.online == true, kind = c.type,
                 corners=when(portrait) {"Circle"->50; "Square"->6; else->32}
             )
             Column(Modifier.weight(1f).padding(horizontal = if(narrow) 7.dp else 12.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(nick.ifBlank { c.titleFor(uid) }, fontWeight = FontWeight.SemiBold, fontSize = if(narrow) 14.sp else 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                    Text(nick.ifBlank { c.titleFor(uid) }, fontWeight = if(sheet) FontWeight.Bold else FontWeight.SemiBold, fontSize = if(narrow) 14.sp else if(sheet) 17.sp else 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
                     if (muted) Icon(Icons.Rounded.VolumeOff, "Muted", Modifier.padding(start = 4.dp).size(14.dp), tint = MaterialTheme.colorScheme.outline)
                     if (local.favorite(c.id)) Text(" ★", color = Color(0xFFE89715))
                     if (locked) Icon(Icons.Rounded.Lock, "Locked", Modifier.padding(start = 4.dp).size(14.dp), tint = MaterialTheme.colorScheme.outline)

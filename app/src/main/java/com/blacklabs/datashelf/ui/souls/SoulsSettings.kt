@@ -243,5 +243,5 @@ fun SoulsSettings(vm: VaultViewModel,back:(()->Unit)?=null) {
             }
         }
     }
-    if (wallAsk) WallpaperDialog(vm.prefs.custom("souls.wall", "doodle").substringBefore('?'), onPhoto = { wallPhoto.launch("image/*") }, onClose = { wallAsk = false }) { k -> local.setWallpaper(null, k); changed() }
+    if (wallAsk) WallpaperDialog(vm.prefs.custom("souls.wall", if(local.mint) "mint leaves" else "doodle").substringBefore('?'), onPhoto = { wallPhoto.launch("image/*") }, onClose = { wallAsk = false }) { k -> local.setWallpaper(null, k); changed() }
 }

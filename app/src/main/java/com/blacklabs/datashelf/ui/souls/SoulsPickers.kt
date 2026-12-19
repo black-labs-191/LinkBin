@@ -410,7 +410,7 @@ fun WallpaperDialog(current: String, onPhoto: () -> Unit, onClose: () -> Unit, o
         title = { Text("Chat wallpaper") },
         text = {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                (listOf("theme", "plain") + WallColors.keys).forEach { k ->
+                (listOf("theme", "plain", "mint leaves") + WallColors.keys).forEach { k ->
                     Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.clickable { onPick(k) }) {
                         Box(
                             Modifier.size(width = 64.dp, height = 96.dp).clip(RoundedCornerShape(12.dp))
