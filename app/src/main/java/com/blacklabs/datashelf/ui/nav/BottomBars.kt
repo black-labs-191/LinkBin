@@ -561,7 +561,15 @@ fun LinkBinBottomBar(
     val right = tabs.drop(leftCount)
     val h = barHeight(cfg)
     val bw = basketWidth(cfg.size)
-    val basket: @Composable () -> Unit = { BasketView(cfg.basket, bw, paint, onAdd) }
+    val basket: @Composable () -> Unit = {
+        // Keep scrolling content from showing through the basket in the gap between tabs.
+        if (cfg.shape == "split" || cfg.shape == "segmented") {
+            Box(
+                Modifier.size(bw, h).barSurface(RoundedCornerShape(18.dp), paint, 6.dp),
+                contentAlignment = Alignment.Center
+            ) { BasketView(cfg.basket, bw, paint, onAdd) }
+        } else BasketView(cfg.basket, bw, paint, onAdd)
+    }
 
     when (cfg.shape) {
         "split" -> Row(

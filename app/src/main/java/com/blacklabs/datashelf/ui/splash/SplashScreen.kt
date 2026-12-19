@@ -184,6 +184,8 @@ fun LinkBinHero(modifier: Modifier = Modifier) {
     val base = ImageBitmap.imageResource(R.drawable.splash_base)
     val logo = ImageBitmap.imageResource(LOGO.res)
     val flyers = FLYERS.map { ImageBitmap.imageResource(it.piece.res) }
+    val sky = listOf(CLOUD, ROCKET, MOON, SATURN, PLANET_B, PLANET_O)
+    val sprites = sky.map { ImageBitmap.imageResource(it.res) }
     Canvas(modifier.aspectRatio(IW / 670f)) {
         val scale = size.width / IW
         withTransform({
@@ -192,6 +194,7 @@ fun LinkBinHero(modifier: Modifier = Modifier) {
         }) {
             drawImage(base)
             drawBrandSky(logo)
+            sky.forEachIndexed { i, item -> piece(sprites[i], item) }
             FLYERS.forEachIndexed { i, f -> piece(flyers[i], f.piece) }
         }
     }
