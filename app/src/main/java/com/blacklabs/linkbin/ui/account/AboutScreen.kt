@@ -50,7 +50,7 @@ fun AboutScreen(vm: VaultViewModel) {
             Feature(Icons.Rounded.Forum, "LinkSouls and vault", "Filter chats by unread, direct and group messages. Search authenticator accounts by service or username. Open lock controls directly, confirm a new PIN and lock immediately.")
             Feature(Icons.Rounded.Android, "Apps and phone care", "Find split, large or disabled apps. Review pending or failed installs, filter cleaner selections and sort local backups by size.")
             Feature(Icons.Rounded.Widgets, "Tools and library", "Star tools and switch between list and grid. Sort files, find tags and domains, expand folders together and filter unread notifications.")
-            Feature(Icons.Rounded.Palette, "Personalization", "Serif is the default. Preview styles before choosing one of 20 colours. Schedule different looks for tools, tabs, icons and popups. The LinkSouls shortcut has a white tile.")
+            Feature(Icons.Rounded.Palette, "Personalization", "Serif is the default. Preview styles before choosing one of 20 colours. Schedule different looks for tools, tabs, icons and popups. The LinkSouls shortcut has a white tile. The sign-in screen shows all nine feature groups.")
         }
         Block("Links") {
             Feature(Icons.Rounded.Link, "Save links from anywhere", "Share from any app, paste into Quick Create, the quick-save notification, the quick-settings tile or the home screen shortcut. Pick the bin like in Google Drive.")

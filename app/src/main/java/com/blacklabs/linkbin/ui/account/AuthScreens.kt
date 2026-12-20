@@ -114,7 +114,6 @@ private fun SocialButton(p: SocialProvider, modifier: Modifier, busy: Boolean, o
     }
 }
 
-@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 fun AuthScreen(vm: VaultViewModel, firstRun: Boolean) {
     val ctx = LocalContext.current
@@ -155,7 +154,9 @@ fun AuthScreen(vm: VaultViewModel, firstRun: Boolean) {
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             // the LinkBin artwork from the opening screen
-            Box(Modifier.fillMaxWidth()) {
+            val display = androidx.compose.ui.platform.LocalConfiguration.current
+            val heroWidth = (display.screenHeightDp * .56f / display.screenWidthDp.coerceAtLeast(1)).coerceAtMost(1f)
+            Box(Modifier.fillMaxWidth(heroWidth)) {
                 LinkBinHero(Modifier.fillMaxWidth().clip(RoundedCornerShape(bottomStart = 36.dp, bottomEnd = 36.dp)))
                 Box(
                     Modifier.matchParentSize().clip(RoundedCornerShape(bottomStart = 36.dp, bottomEnd = 36.dp))
@@ -164,26 +165,35 @@ fun AuthScreen(vm: VaultViewModel, firstRun: Boolean) {
             }
             Text("LinkBin", fontSize = 40.sp, fontWeight = FontWeight.ExtraBold, color = cs.onBackground, modifier = Modifier.padding(top = 6.dp))
             Text("BLACK LABS TECH", fontSize = 11.sp, letterSpacing = 2.sp, color = cs.onSurfaceVariant)
-            // feature chips, like the opening screen
-            androidx.compose.foundation.layout.FlowRow(
-                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally), verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                listOf(
-                    "LinkSouls" to Icons.Rounded.Forum, "Web & AI" to Icons.Rounded.Public,
-                    "Office & PDFs" to Icons.Rounded.Description, "Media editors" to Icons.Rounded.Movie,
-                    "Phone care" to Icons.Rounded.CleaningServices, "Passwords & 2FA" to Icons.Rounded.Lock,
-                    "APKs & Apps" to Icons.Rounded.Android, "Themes" to Icons.Rounded.Palette,
-                    "Backup & Vault" to Icons.Rounded.CloudSync
-                ).forEachIndexed { index, (label, symbol) ->
-                    val cat = com.blacklabs.linkbin.ui.theme.Cat.values()[index % 6]
-                    Row(
-                        Modifier.clip(RoundedCornerShape(20.dp)).background(if (look.dark) Color.White.copy(alpha = 0.08f) else Color.White.copy(alpha = 0.9f))
-                            .border(1.dp, look.cat(cat).copy(alpha = 0.35f), RoundedCornerShape(20.dp)).padding(horizontal = 12.dp, vertical = 7.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        if (index == 0) com.blacklabs.linkbin.ui.common.LinkSoulsLogo(Modifier.size(22.dp)) else Icon(symbol, null, Modifier.size(17.dp), tint = look.cat(cat))
-                        Text(label, fontSize = 12.sp, color = cs.onSurface, modifier = Modifier.padding(start = 6.dp))
+            val features = listOf(
+                "LinkSouls" to Icons.Rounded.Forum, "Web & AI" to Icons.Rounded.Public,
+                "Office & PDFs" to Icons.Rounded.Description, "Media editors" to Icons.Rounded.Movie,
+                "Phone care" to Icons.Rounded.CleaningServices, "Passwords & 2FA" to Icons.Rounded.Lock,
+                "APKs & Apps" to Icons.Rounded.Android, "Themes" to Icons.Rounded.Palette,
+                "Backup & Vault" to Icons.Rounded.CloudSync
+            )
+            androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 10.dp)) {
+                val columns = if (maxWidth.value / androidx.compose.ui.platform.LocalDensity.current.fontScale >= 320f) 3 else 2
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    features.indices.chunked(columns).forEach { indices ->
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterHorizontally)) {
+                            indices.forEach { index ->
+                                val (label, symbol) = features[index]
+                                val tint = look.cat(com.blacklabs.linkbin.ui.theme.Cat.values()[index % 6])
+                                val shape = RoundedCornerShape(20.dp)
+                                Row(
+                                    Modifier.weight(1f).clip(shape)
+                                        .background(if (look.dark) Color.White.copy(alpha = 0.08f) else Color.White.copy(alpha = 0.9f))
+                                        .border(1.dp, tint.copy(alpha = 0.35f), shape).padding(horizontal = 3.dp, vertical = 7.dp),
+                                    horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    if (index == 0) com.blacklabs.linkbin.ui.common.LinkSoulsLogo(Modifier.size(17.dp))
+                                    else Icon(symbol, null, Modifier.size(15.dp), tint = tint)
+                                    Text(label, style = MaterialTheme.typography.labelSmall, fontSize = 11.sp, lineHeight = 16.sp,
+                                        letterSpacing = 0.sp, color = cs.onSurface, modifier = Modifier.padding(start = 3.dp))
+                                }
+                            }
+                        }
                     }
                 }
             }
