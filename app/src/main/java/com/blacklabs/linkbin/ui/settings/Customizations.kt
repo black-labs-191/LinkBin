@@ -384,9 +384,8 @@ private fun PresetCard(name: String, cfg: BarConfig, active: Boolean, tabs: List
 private fun OptionChips(options: List<BarOption>, value: String, onPick: (String) -> Unit) {
     androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         options.forEach { o ->
-            val art = com.blacklabs.linkbin.ui.theme.Studio.parse(o.key)
-            ToolPill(selected = value == o.key, onClick = { onPick(o.key) }, label = { Text(o.label) },
-                shape = art?.shape, modifier = Modifier.ornament(art, MaterialTheme.colorScheme.primary))
+            ToolPill(selected = value == o.key, onClick = { onPick(o.key) },
+                label = { Text(o.label) }, shape = RoundedCornerShape(50))
         }
     }
 }

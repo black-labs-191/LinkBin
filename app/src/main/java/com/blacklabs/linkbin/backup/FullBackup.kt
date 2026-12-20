@@ -128,6 +128,7 @@ object FullBackup {
     private fun prefsToJson(ctx: Context): JSONObject {
         val o = JSONObject()
         ctx.getSharedPreferences(preferencesName(ctx), Context.MODE_PRIVATE).all.forEach { (k, v) ->
+            if (!RestorePolicy.portable(k)) return@forEach
             val e = JSONObject()
             when (v) {
                 is String -> e.put("t", "s").put("v", v)
@@ -167,6 +168,10 @@ object FullBackup {
                         "db/$OLD_DB-wal" -> "db/$DB_NAME-wal"
                         else -> e.name
                     }
+                    require(path != READY && ".." !in path.split('/') && !path.startsWith("/")) { "Invalid backup path" }
+                    if (path.startsWith("files/") && path != "files/") {
+                        require(path.removePrefix("files/").substringBefore('/') in KEEP) { "Unexpected backup folder" }
+                    }
                     val target = File(dir, path)
                     // never write outside the staging folder
                     if (!target.canonicalPath.startsWith(root)) throw SecurityException("Bad entry in backup")
@@ -187,6 +192,14 @@ object FullBackup {
             val m = manifest
             if (m == null || m.optString("app") != "LinkBin" || !File(dir, "db/$DB_NAME").exists()) {
                 throw IllegalArgumentException("This is not a LinkBin backup")
+            }
+            val database = File(dir, "db/$DB_NAME")
+            android.database.sqlite.SQLiteDatabase.openDatabase(database.path, null,
+                android.database.sqlite.SQLiteDatabase.OPEN_READWRITE).use { db ->
+                require(db.version in 1..3) { "Unsupported LinkBin database version" }
+                db.rawQuery("PRAGMA quick_check", null).use { require(it.moveToFirst() && it.getString(0) == "ok") { "Damaged backup database" } }
+                db.rawQuery("SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name IN ('links','folders')", null)
+                    .use { require(it.moveToFirst() && it.getInt(0) == 2) { "Missing LinkBin tables" } }
             }
             File(dir, READY).writeText(m.toString())
             return m
@@ -225,13 +238,14 @@ object FullBackup {
                 moveOrCopy(newDb, db)
                 val wal = File(dir, "db/$DB_NAME-wal")
                 if (wal.exists()) moveOrCopy(wal, File(db.path + "-wal"))
-                File(dir, "files").listFiles()?.forEach { moveOrCopy(it, File(ctx.filesDir, it.name)) }
+                KEEP.forEach { moveOrCopy(File(dir, "files/$it"), File(ctx.filesDir, it)) }
                 // 3. the backup's settings, all at once
                 val e = ctx.getSharedPreferences(preferencesName(ctx), Context.MODE_PRIVATE).edit().clear()
                 val pf = File(dir, "prefs.json")
                 if (pf.exists()) {
                     val o = JSONObject(pf.readText())
                     o.keys().forEach { k ->
+                        if (!RestorePolicy.portable(k)) return@forEach
                         val v = o.optJSONObject(k) ?: return@forEach
                         when (v.optString("t")) {
                             "s" -> e.putString(k, v.optString("v"))
@@ -245,6 +259,13 @@ object FullBackup {
                             }
                         }
                     }
+                }
+                val current = ctx.getSharedPreferences(preferencesName(ctx), Context.MODE_PRIVATE)
+                e.putBoolean("onboarded", true)
+                e.putString("c.theme.welcome", current.getString("c.theme.welcome", ""))
+                e.putString("c.backup.resume", System.currentTimeMillis().toString())
+                for (key in listOf("last_auto_backup", "last_drive_backup")) {
+                    e.putLong(key, current.getLong(key, 0L))
                 }
                 val oldDir = manifest.optString("filesDir")
                 if (oldDir.isNotBlank() && oldDir != ctx.filesDir.absolutePath) e.putString("c.restore.oldFilesDir", oldDir)

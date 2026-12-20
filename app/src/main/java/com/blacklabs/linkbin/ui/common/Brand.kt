@@ -102,11 +102,11 @@ fun ProfileAvatar(account: Account?, size: Dp = 40.dp, modifier: Modifier = Modi
 fun bigPhoto(url: String): String =
     if (url.contains("googleusercontent.com") && url.contains("=s")) url.replace(Regex("=s\\d+(-c)?"), "=s256-c") else url
 
-/** Keep the transparent LinkSouls artwork in color, including on tinted tiles. */
+/** Keep the transparent Chat artwork in color, including on tinted tiles. */
 @Composable
-fun LinkSoulsLogo(modifier: Modifier = Modifier, description: String? = null) {
+fun ChatMark(modifier: Modifier = Modifier, description: String? = null) {
     Image(
-        painterResource(R.drawable.linksouls_logo), description,
-        modifier.clipToBounds().graphicsLayer { scaleX = 1.24f; scaleY = 1.24f }
+        painterResource(R.drawable.chat_mark), description,
+        modifier
     )
 }

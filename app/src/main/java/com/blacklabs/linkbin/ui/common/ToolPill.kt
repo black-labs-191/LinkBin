@@ -21,9 +21,9 @@ internal fun ToolPill(
 ) {
     val cs = MaterialTheme.colorScheme
     val art = if (shape != null) null else Studio.parse(LocalPill.current) ?: LocalLook.current.design?.art
-    FilterChip(selected, onClick, label, modifier.ornament(art, if (selected) cs.onPrimary else cs.primary),
+    FilterChip(selected, onClick, label, modifier,
         enabled = enabled, leadingIcon = leadingIcon, trailingIcon = trailingIcon,
-        shape = shape ?: art?.shape ?: RoundedCornerShape(16.dp, 16.dp, 16.dp, 5.dp),
+        shape = shape ?: art?.shape ?: RoundedCornerShape(50),
         border = BorderStroke(1.dp, if (selected) cs.primary else cs.primary.copy(alpha = .24f)),
         colors = colors ?: FilterChipDefaults.filterChipColors(
             containerColor = cs.surfaceContainerLowest, labelColor = cs.onSurface,

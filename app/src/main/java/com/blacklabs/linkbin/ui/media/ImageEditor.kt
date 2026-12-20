@@ -95,6 +95,7 @@ fun ImageEditor(vm: VaultViewModel, file: FileEntity, onClose: () -> Unit) {
     val cs = MaterialTheme.colorScheme
     var base by remember { mutableStateOf<Bitmap?>(null) }
     var edit by remember { mutableStateOf(ImageEdit()) }
+    var savedLook by remember { mutableStateOf<ImageEdit?>(null) }
     var original by remember { mutableStateOf(false) }
     var tab by remember { mutableStateOf("crop") }
     var param by remember { mutableStateOf("brightness") }
@@ -145,7 +146,7 @@ fun ImageEditor(vm: VaultViewModel, file: FileEntity, onClose: () -> Unit) {
     }
 
     Column(Modifier.fillMaxSize().background(Color(0xFF111316)).statusBarsPadding().navigationBarsPadding()) {
-        Row(Modifier.fillMaxWidth().background(androidx.compose.ui.graphics.Brush.horizontalGradient(listOf(Color(0xFF163750), Color(0xFF101622)))).padding(horizontal = 8.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().background(androidx.compose.ui.graphics.Brush.horizontalGradient(listOf(Color(0xFF14161A), Color(0xFF0B0B0D)))).padding(horizontal = 8.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             TextButton(onClick = onClose) { Text("Cancel", color = Color.White) }
             Box(Modifier.weight(1f)) { Pill(if (original) "After" else "Before", original) { original = !original } }
             TextButton(onClick = { edit = ImageEdit(); markup.clear(); aspect = 0f }) { Text("Reset", color = Color.White) }
@@ -167,7 +168,7 @@ fun ImageEditor(vm: VaultViewModel, file: FileEntity, onClose: () -> Unit) {
             }
         }
         // tool panel
-        Column(Modifier.fillMaxWidth().background(Color(0xFF1B1E23)).padding(vertical = 8.dp)) {
+        Column(Modifier.fillMaxWidth().background(Color(0xFF16171B)).padding(vertical = 8.dp)) {
             when (tab) {
                 "crop" -> {
                     LazyRow(contentPadding = PaddingValues(horizontal = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -195,6 +196,12 @@ fun ImageEditor(vm: VaultViewModel, file: FileEntity, onClose: () -> Unit) {
                 }
                 "adjust" -> {
                     LazyRow(contentPadding = PaddingValues(horizontal = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        item { Pill("Save look") { savedLook = edit; vm.say("Look saved for this session") } }
+                        if (savedLook != null) item { Pill("Recall look") {
+                            edit = savedLook!!.copy(crop = edit.crop, rotate90 = edit.rotate90, flipH = edit.flipH,
+                                flipV = edit.flipV, straighten = edit.straighten)
+                        } }
+                        item { Pill("Reset tone") { edit = Params.fold(edit) { state, param -> state.set(param.first, 0f) } } }
                         items(Params) { (k, l) -> Pill(l + if (edit.get(k) != 0f) " •" else "", param == k) { param = k } }
                     }
                     val range = if (param == "vignette") 0f..1f else -1f..1f
@@ -204,6 +211,9 @@ fun ImageEditor(vm: VaultViewModel, file: FileEntity, onClose: () -> Unit) {
                     }
                 }
                 "filters" -> LazyRow(contentPadding = PaddingValues(horizontal = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    item { Pill("Portrait") { edit = edit.copy(filter="warm", shadows=.25f, highlights=-.2f, contrast=.08f) } }
+                    item { Pill("Low light") { edit = edit.copy(filter="none", shadows=.55f, brightness=.16f, contrast=.10f) } }
+                    item { Pill("Print") { edit = edit.copy(filter="bw", brightness=.2f, contrast=.55f, shadows=.1f) } }
                     items(FilterPresets) { f ->
                         Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.clickable { edit = edit.copy(filter = f.key) }) {
                             val t = thumbs[f.key]

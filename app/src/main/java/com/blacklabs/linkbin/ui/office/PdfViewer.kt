@@ -367,6 +367,15 @@ fun PdfViewer(vm: VaultViewModel, file: FileEntity, onClose: () -> Unit) {
                             item { OutlinedButton(onClick = { if (selectedPage > 0) { val p = pages.removeAt(selectedPage); pages.add(selectedPage - 1, p); selectedPage--; edited = true } }) { Text("◀ Move") } }
                             item { OutlinedButton(onClick = { if (selectedPage < pages.size - 1) { val p = pages.removeAt(selectedPage); pages.add(selectedPage + 1, p); selectedPage++; edited = true } }) { Text("Move ▶") } }
                             item { OutlinedButton(onClick = { pages.add(selectedPage + 1, PageItem(pages[selectedPage].index, pages[selectedPage].rotation, pages[selectedPage].overlay)); edited = true }) { Text("Duplicate") } }
+                            item { OutlinedButton(onClick = {
+                                pages.reverse()
+                                selectedPage = pages.lastIndex - selectedPage
+                                edited = true
+                            }) { Text("Reverse order") } }
+                            item { OutlinedButton(onClick = {
+                                pages.indices.forEach { i -> pages[i] = pages[i].with(rotation = (pages[i].rotation + 90) % 360) }
+                                edited = true
+                            }) { Text("Rotate all") } }
                             item { OutlinedButton(onClick = { annotate = pages[selectedPage] }) { Icon(Icons.Rounded.Edit, null, Modifier.size(16.dp)); Text(" Draw") } }
                             item {
                                 OutlinedButton(onClick = {

@@ -2,7 +2,7 @@
 
 Mr Malic Muneeb · Black Labs Tech
 
-Captured in LinkBin on Android. Select an image for the full 1080 × 1920 poster.
+Captured in LinkBin on Android with the system bars cropped out. Select an image for the full 1080 × 1920 poster.
 
 <a href="images/linkbin-home.png"><img src="images/linkbin-home.png" width="320" alt="Home and shortcuts"></a>
 <a href="images/linkbin-style.png"><img src="images/linkbin-style.png" width="320" alt="Bottom bar studio"></a>

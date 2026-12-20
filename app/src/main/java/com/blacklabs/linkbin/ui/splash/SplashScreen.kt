@@ -572,7 +572,7 @@ private class OpeningLettering {
     }
     private val paper = Paint()
     private val labels = listOf(
-        listOf("LinkSouls", "Web & AI", "Office & PDFs"),
+        listOf("Chat", "Web & AI", "Office & PDFs"),
         listOf("Media Editors", "Phone Care", "Passwords & 2FA"),
         listOf("APKs & Apps", "Theme studio", "Backup & Vault")
     )

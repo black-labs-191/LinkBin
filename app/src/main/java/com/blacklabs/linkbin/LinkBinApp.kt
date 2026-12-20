@@ -38,6 +38,11 @@ class LinkBinApp : Application(), coil.ImageLoaderFactory {
 
     override fun onCreate() {
         super.onCreate()
+        val process = if (android.os.Build.VERSION.SDK_INT >= 28) Application.getProcessName()
+            else java.io.File("/proc/self/cmdline").inputStream().use { stream ->
+                stream.readBytes().toString(Charsets.UTF_8).substringBefore(0.toChar())
+            }
+        if (process.endsWith(":restore")) return
         // If LinkBin ever closes by itself, keep the error so it can be shown (and copied) on the next start.
         val previous = Thread.getDefaultUncaughtExceptionHandler()
         Thread.setDefaultUncaughtExceptionHandler { thread, error ->

@@ -31,7 +31,7 @@ object HomeShortcuts {
         val intent = Intent(ctx, MainActivity::class.java).setAction(ACTION).putExtra(EXTRA, target)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
         val shortcutIcon = when (target) {
-            "page:CHATS" -> IconCompat.createWithResource(ctx, R.drawable.linksouls_logo)
+            "page:CHATS" -> IconCompat.createWithResource(ctx, R.drawable.chat_mark)
             "action:add" -> IconCompat.createWithResource(ctx, R.drawable.ic_add_link)
             else -> IconCompat.createWithBitmap(badge(label, color, icon))
         }

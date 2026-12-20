@@ -40,6 +40,9 @@
         android:usesCleartextTraffic="true"
         android:theme="@style/Theme.LinkBin">
 
+        <activity android:name=".backup.RestoreActivity" android:process=":restore"
+            android:exported="false" android:taskAffinity="" android:excludeFromRecents="true"
+            android:theme="@android:style/Theme.Material.Light.NoActionBar" />
         <activity
             android:name=".MainActivity"
             android:exported="true"

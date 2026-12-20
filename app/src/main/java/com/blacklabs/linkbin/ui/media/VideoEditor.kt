@@ -116,6 +116,13 @@ class Clip(val path: String, val name: String, val durationMs: Long) {
     var textPos by mutableStateOf("bottom")
     var textColor by mutableIntStateOf(AColor.WHITE)
     var textSize by mutableIntStateOf(64)
+
+    fun duplicate() = Clip(path, name, durationMs).also {
+        it.start = start; it.end = end; it.speed = speed; it.mute = mute
+        it.rotate = rotate; it.filter = filter; it.brightness = brightness
+        it.contrast = contrast; it.saturation = saturation; it.text = text
+        it.textPos = textPos; it.textColor = textColor; it.textSize = textSize
+    }
 }
 
 private val VideoFilters = listOf("none" to "Original", "bw" to "B&W", "invert" to "Invert", "warm" to "Warm", "cool" to "Cool", "vivid" to "Vivid", "fade" to "Fade")
@@ -207,7 +214,7 @@ fun VideoEditor(vm: VaultViewModel, files: List<FileEntity>, onClose: () -> Unit
 
     val clip = clips.getOrNull(sel)
     // preview the selected clip with its trim, speed and effects
-    LaunchedEffect(clip, clip?.start, clip?.end, clip?.speed, clip?.mute, clip?.rotate, clip?.filter, clip?.brightness, clip?.contrast, clip?.saturation, clip?.text, clip?.textPos) {
+    LaunchedEffect(clip, clip?.start, clip?.end, clip?.speed, clip?.mute, clip?.rotate, clip?.filter, clip?.brightness, clip?.contrast, clip?.saturation, clip?.text, clip?.textPos, clip?.textColor, clip?.textSize) {
         val c = clip ?: return@LaunchedEffect
         delay(150)
         try { player.setVideoEffects(videoEffects(c, forPreview = true)) } catch (_: Throwable) { }
@@ -283,7 +290,7 @@ fun VideoEditor(vm: VaultViewModel, files: List<FileEntity>, onClose: () -> Unit
                     }
                 }
                 Column(
-                    Modifier.width(96.dp).clip(RoundedCornerShape(10.dp)).border(if (i == sel) 2.dp else 0.dp, cs.primary, RoundedCornerShape(10.dp))
+                    Modifier.width((72 + (c.end - c.start) / c.speed / 120).coerceIn(76f, 220f).dp).clip(RoundedCornerShape(10.dp)).border(if (i == sel) 2.dp else 0.dp, Color(0xFF67F7DF), RoundedCornerShape(10.dp))
                         .clickable { sel = i }.background(Color(0xFF22262D))
                 ) {
                     Box(Modifier.fillMaxWidth().height(56.dp)) { thumb?.let { Image(it, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) } }
@@ -298,7 +305,7 @@ fun VideoEditor(vm: VaultViewModel, files: List<FileEntity>, onClose: () -> Unit
             }
         }
         // tools for the selected clip
-        Column(Modifier.fillMaxWidth().background(Color(0xFF1B1E23)).padding(vertical = 8.dp)) {
+        Column(Modifier.fillMaxWidth().background(Color(0xFF16171B)).padding(vertical = 8.dp)) {
             val c = clip
             if (c != null) when (tab) {
                 "trim" -> {
@@ -308,16 +315,22 @@ fun VideoEditor(vm: VaultViewModel, files: List<FileEntity>, onClose: () -> Unit
                         onValueChange = { r -> if (r.endInclusive - r.start > 300f) { c.start = r.start.toLong(); c.end = r.endInclusive.toLong() } },
                         valueRange = 0f..c.durationMs.toFloat(), modifier = Modifier.padding(horizontal = 12.dp)
                     )
-                    Row(Modifier.padding(horizontal = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Pill("Split here") {
-                            val at = player.currentPosition.coerceIn(c.start + 300, c.end - 300)
-                            val second = Clip(c.path, c.name, c.durationMs).also { it.start = at; it.end = c.end; it.speed = c.speed; it.mute = c.mute; it.rotate = c.rotate; it.filter = c.filter }
-                            c.end = at
-                            clips.add(sel + 1, second)
-                        }
-                        Pill("◀ Move") { if (sel > 0) { val x = clips.removeAt(sel); clips.add(sel - 1, x); sel-- } }
-                        Pill("Move ▶") { if (sel < clips.size - 1) { val x = clips.removeAt(sel); clips.add(sel + 1, x); sel++ } }
-                        Pill("Delete") { if (clips.size > 1) { clips.removeAt(sel); sel = sel.coerceAtMost(clips.size - 1) } }
+                    LazyRow(contentPadding = PaddingValues(horizontal = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        item { Pill("Split here") {
+                            // Media3 reports position relative to the start of the trimmed item.
+                            val at = c.start + player.currentPosition
+                            if (at - c.start < 300 || c.end - at < 300) vm.say("Leave at least 0.3 seconds on each side")
+                            else {
+                                val second = c.duplicate().also { it.start = at }
+                                c.end = at
+                                clips.add(sel + 1, second)
+                            }
+                        } }
+                        item { Pill("Duplicate") { clips.add(sel + 1, c.duplicate()); sel++ } }
+                        item { Pill("Reset trim") { c.start = 0; c.end = c.durationMs } }
+                        item { Pill("◀ Move") { if (sel > 0) { val x = clips.removeAt(sel); clips.add(sel - 1, x); sel-- } } }
+                        item { Pill("Move ▶") { if (sel < clips.size - 1) { val x = clips.removeAt(sel); clips.add(sel + 1, x); sel++ } } }
+                        item { Pill("Delete") { if (clips.size > 1) { clips.removeAt(sel); sel = sel.coerceAtMost(clips.size - 1) } } }
                     }
                 }
                 "speed" -> {

@@ -71,7 +71,7 @@ import com.blacklabs.linkbin.PinAsk
 import com.blacklabs.linkbin.SnackEvent
 import com.blacklabs.linkbin.Tab
 import com.blacklabs.linkbin.VaultViewModel
-import com.blacklabs.linkbin.ui.common.LinkSoulsLogo
+import com.blacklabs.linkbin.ui.common.ChatMark
 import com.blacklabs.linkbin.ui.common.AlertDialog
 import com.blacklabs.linkbin.ui.common.sizeText
 import com.blacklabs.linkbin.ui.settings.Group
@@ -87,7 +87,6 @@ import java.io.File
 fun AccountScreen(vm: VaultViewModel) {
     val prefs = vm.prefs
     val ctx = LocalContext.current
-    val look = LocalLook.current
     val scope = rememberCoroutineScope()
     val a = vm.auth.account
     val links by vm.allLinks.collectAsStateWithLifecycle()
@@ -115,26 +114,36 @@ fun AccountScreen(vm: VaultViewModel) {
 
     SettingsPage("Account", null, onBack = { vm.page = null }) {
         // profile card
-        Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(26.dp)).background(Brush.linearGradient(listOf(look.accent, look.accent2)))) {
-            Column(Modifier.fillMaxWidth().padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                Box(
-                    Modifier.size(92.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.25f)).clickable { photoPick.launch("image/*") },
-                    contentAlignment = Alignment.Center
-                ) {
-                    when {
-                        photoStamp.isNotBlank() && photoFile.exists() -> AsyncImage(coil.request.ImageRequest.Builder(ctx).data(photoFile).memoryCacheKey("profile$photoStamp").diskCacheKey("profile$photoStamp").build(), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-                        a != null && a.photo.isNotBlank() -> AsyncImage(a.photo, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-                        else -> Text(name.take(1).uppercase(), color = Color.White, fontSize = 38.sp, fontWeight = FontWeight.Bold)
+        Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(26.dp)).background(Brush.linearGradient(listOf(Color(0xFF10243E), Color(0xFF075750))))) {
+            Column(Modifier.fillMaxWidth().padding(18.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                    Box(
+                        Modifier.size(68.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.25f)).clickable { photoPick.launch("image/*") },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        when {
+                            photoStamp.isNotBlank() && photoFile.exists() -> AsyncImage(coil.request.ImageRequest.Builder(ctx).data(photoFile).memoryCacheKey("profile$photoStamp").diskCacheKey("profile$photoStamp").build(), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                            a != null && a.photo.isNotBlank() -> AsyncImage(a.photo, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                            else -> Text(name.take(1).uppercase(), color = Color.White, fontSize = 38.sp, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                    Column(Modifier.weight(1f).clickable { editName = true }) {
+                        Text(if (a == null) "LOCAL PROFILE" else "MY ACCOUNT", color = Color(0xFF88EDE0), fontSize = 11.sp, letterSpacing = 1.sp)
+                        Text(name, color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 10.dp))
+                        if (a != null && a.email.isNotBlank()) Text(a.email, color = Color.White.copy(alpha = 0.85f), fontSize = 13.sp)
+                        Text(
+                            if (a != null) "Signed in with ${providerLabel(a.provider)}" else "Not signed in · everything stays on this phone",
+                            color = Color.White.copy(alpha = 0.85f), fontSize = 12.sp, modifier = Modifier.padding(top = 2.dp)
+                        )
                     }
                 }
-                Text(name, color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 10.dp))
-                if (a != null && a.email.isNotBlank()) Text(a.email, color = Color.White.copy(alpha = 0.85f), fontSize = 13.sp)
-                Text(
-                    if (a != null) "Signed in with ${providerLabel(a.provider)}" else "Not signed in · everything stays on this phone",
-                    color = Color.White.copy(alpha = 0.85f), fontSize = 12.sp, modifier = Modifier.padding(top = 2.dp)
-                )
-                Row(Modifier.fillMaxWidth().padding(top = 16.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
+                Row(Modifier.fillMaxWidth().padding(top = 16.dp).clip(RoundedCornerShape(18.dp))
+                    .background(Color.White.copy(alpha=.1f)).padding(vertical=12.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
                     Stat("${links.size}", "Links"); Stat("${files.size}", "Files"); Stat("${folders.size}", "Bins"); Stat("${tags.size}", "Tags")
+                }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    TextButton({ editName = true }) { Text("Edit profile", color = Color.White) }
+                    TextButton({ vm.page = Page.BACKUP }) { Text("Backup & restore", color = Color(0xFF92F4DF)) }
                 }
             }
         }
@@ -161,7 +170,7 @@ fun AccountScreen(vm: VaultViewModel) {
             Item(Icons.Rounded.Apps, "App icon", "Shape and colour on your home screen") { vm.page = Page.ICONS }
         }
         Group("Chat & phone care") {
-            Item({ LinkSoulsLogo(Modifier.size(40.dp)) }, "Chat", "Talk with LinkBin users · send links, files and folders", onLong = { pin("page:CHATS", "Chat") }) { vm.page = Page.CHATS }
+            Item({ ChatMark(Modifier.size(40.dp)) }, "Chat", "Talk with LinkBin users · send links, files and folders", onLong = { pin("page:CHATS", "Chat") }) { vm.page = Page.CHATS }
             Item(Icons.Rounded.Storage, "Cleaner & hibernator", "Stop background apps and clear cache", onLong = { pin("page:CLEANER", "Cleaner") }) { vm.page = Page.CLEANER }
             Item(Icons.Rounded.Speed, "Speed test & network", "Internet speed, signal, Wi-Fi, ping", onLong = { pin("page:NETWORK", "Speed test") }) { vm.page = Page.NETWORK }
             Item(Icons.Rounded.SdStorage, "File explorer", "Every file on your phone", onLong = { pin("page:FILEMANAGER", "Files") }) { vm.page = Page.FILEMANAGER }

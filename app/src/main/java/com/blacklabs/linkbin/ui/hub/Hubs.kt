@@ -105,7 +105,7 @@ import com.blacklabs.linkbin.Overlay
 import com.blacklabs.linkbin.Page
 import com.blacklabs.linkbin.Tab
 import com.blacklabs.linkbin.VaultViewModel
-import com.blacklabs.linkbin.ui.common.LinkSoulsLogo
+import com.blacklabs.linkbin.ui.common.ChatMark
 import com.blacklabs.linkbin.data.FileEntity
 import com.blacklabs.linkbin.ui.common.sizeText
 import com.blacklabs.linkbin.ui.files.KindStyle
@@ -122,7 +122,7 @@ private class Tool(val title: String, val about: String, val icon: ImageVector, 
 private fun ToolCard(t: Tool, favorite: Boolean, toggle: () -> Unit, onPin: (Tool) -> Unit) {
     GlassCard(Modifier.fillMaxWidth().combinedClickable(onClick = t.onClick, onLongClick = { if (t.target != null) onPin(t) }), corner = 22.dp) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-        if (t.target == "page:CHATS") LinkSoulsLogo(Modifier.size(54.dp, 46.dp))
+        if (t.target == "page:CHATS") ChatMark(Modifier.size(54.dp, 46.dp))
         else Box(Modifier.size(46.dp).clip(RoundedCornerShape(14.dp)).background(Brush.linearGradient(listOf(mix(t.color, Color.White, 0.2f), t.color))), contentAlignment = Alignment.Center) {
             Icon(t.icon, null, tint = Color.White, modifier = Modifier.size(25.dp))
         }

@@ -129,7 +129,7 @@ fun FileViewer(vm: VaultViewModel, fileId: Long, onClose: () -> Unit) {
         file.kind == "video" -> VideoPlayerScreen(vm, file, files.filter { it.kind == "video" && it.folderId == file.folderId }, onEdit = { vm.overlay = Overlay.VideoEdit(listOf(file.id)) }, onClose = onClose)
         file.kind == "audio" -> AudioPlayerScreen(vm, file, files.filter { it.kind == "audio" }, onClose)
         file.kind == "apk" -> ApkFileView(vm, file, onClose)
-        file.kind == "archive" || ext in setOf("zip", "rar", "7z", "tar", "gz") -> ArchiveView(vm, file, onClose)
+        file.kind == "archive" || com.blacklabs.linkbin.archive.Archives.supported(file.name) -> ArchiveView(vm, file, onClose)
         else -> DocEditor(vm, file, onClose)
     }
 }

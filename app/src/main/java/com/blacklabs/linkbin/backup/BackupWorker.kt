@@ -6,8 +6,6 @@ import android.net.NetworkCapabilities
 import androidx.work.Constraints
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingPeriodicWorkPolicy
-import androidx.work.ExistingWorkPolicy
-import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
@@ -25,14 +23,22 @@ import java.util.concurrent.TimeUnit
 class BackupWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, params) {
 
     override suspend fun doWork(): Result {
+        if (!running.compareAndSet(false, true)) return Result.success()
+        return try { checkSchedules() } finally { running.set(false) }
+    }
+
+    private suspend fun checkSchedules(): Result {
         val app = applicationContext as LinkBinApp
         if (FullBackup.hasPending(app)) return Result.success()
         val prefs = app.prefs
+        if (!prefs.onboarded || prefs.custom("backup.setup", "") == "waiting" ||
+            prefs.custom("restore.done", "").isNotEmpty() || prefs.custom("restore.error", "").isNotEmpty()) return Result.success()
+        val resume = prefs.custom("backup.resume", "").toLongOrNull() ?: 0L
         val now = System.currentTimeMillis()
 
         // on this phone
         val localHours = prefs.custom("backup.localEvery", if (prefs.autoBackup) "24" else "0").toLongOrNull() ?: 24L
-        if (localHours > 0 && now - prefs.lastAutoBackup >= localHours * 3_600_000L - 60_000L) {
+        if (localHours > 0 && RestorePolicy.due(now, localHours, prefs.lastAutoBackup, resume)) {
             try {
                 BackupManager.createLocalFull(app, app.repo, prefs.custom("backup.keepLocal", "5").toIntOrNull() ?: 5)
                 prefs.saveLastAutoBackup(System.currentTimeMillis())
@@ -42,7 +48,7 @@ class BackupWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx
 
         // Google Drive
         val driveHours = prefs.custom("backup.driveEvery", "0").toLongOrNull() ?: 0L
-        if (driveHours > 0 && app.auth.account != null && now - prefs.lastDriveBackup >= driveHours * 3_600_000L - 60_000L) {
+        if (driveHours > 0 && app.auth.account != null && RestorePolicy.due(now, driveHours, prefs.lastDriveBackup, resume)) {
             val wifiOnly = prefs.custom("backup.driveWifiOnly", "1") == "1"
             if (networkOk(app, wifiOnly)) {
                 val token = silentDriveToken(app)
@@ -65,17 +71,18 @@ class BackupWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx
 
     companion object {
         private const val PERIODIC = "linkbin-auto-backup"
-        private const val NOW = "linkbin-backup-check"
+        private val running = java.util.concurrent.atomic.AtomicBoolean()
 
         /** Starts the hourly check (safe to call on every app start). */
         fun schedule(ctx: Context) {
             try {
                 val wm = WorkManager.getInstance(ctx)
                 val req = PeriodicWorkRequestBuilder<BackupWorker>(1, TimeUnit.HOURS)
+                    .setInitialDelay(1, TimeUnit.HOURS)
                     .setConstraints(Constraints.Builder().setRequiresBatteryNotLow(true).build())
                     .build()
                 wm.enqueueUniquePeriodicWork(PERIODIC, ExistingPeriodicWorkPolicy.UPDATE, req)
-                wm.enqueueUniqueWork(NOW, ExistingWorkPolicy.KEEP, OneTimeWorkRequestBuilder<BackupWorker>().build())
+
             } catch (_: Exception) { }
         }
 

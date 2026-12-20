@@ -94,7 +94,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
 import com.blacklabs.linkbin.Page
 import com.blacklabs.linkbin.VaultViewModel
-import com.blacklabs.linkbin.ui.common.LinkSoulsLogo
+import com.blacklabs.linkbin.ui.common.ChatMark
 import com.blacklabs.linkbin.chat.Chat
 import com.blacklabs.linkbin.chat.ChatRepo
 import com.blacklabs.linkbin.chat.ChatUser
@@ -185,8 +185,8 @@ fun ChatsScreen(vm: VaultViewModel) {
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         Box(Modifier.fillMaxSize()) {
             Column(Modifier.fillMaxSize().statusBarsPadding()) {
-                PageHeader("LinkSouls", "Messages and groups", onBack = { vm.page = null }) {
-                    LinkSoulsLogo(Modifier.size(68.dp, 60.dp), "LinkSouls")
+                PageHeader("Chat", "Messages and groups", onBack = { vm.page = null }) {
+                    ChatMark(Modifier.size(68.dp, 60.dp), "Chat")
                     IconButton(onClick = { settings = true }) { Icon(Icons.Rounded.MoreVert, "Chat settings") }
                 }
                 when {

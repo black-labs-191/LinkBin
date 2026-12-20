@@ -186,6 +186,12 @@ fun SheetEditor(vm: VaultViewModel, file: FileEntity, onClose: () -> Unit) {
     if (sheetIdx >= book.sheets.size) sheetIdx = 0
     val sheet = book.sheets[sheetIdx]
     val ev = remember(ver, sheetIdx, book) { Formula(book, sheet) }
+    var statistics by remember { mutableStateOf("") }
+    if (statistics.isNotEmpty()) androidx.compose.material3.AlertDialog(
+        onDismissRequest = { statistics = "" },
+        title = { Text("Selection summary") }, text = { Text(statistics) },
+        confirmButton = { TextButton({ statistics = "" }) { Text("Done") } }
+    )
 
     fun snapshot() {
         undo.add(sheetIdx to sheet.copy()); if (undo.size > 40) undo.removeAt(0); redo.clear()
@@ -283,6 +289,19 @@ fun SheetEditor(vm: VaultViewModel, file: FileEntity, onClose: () -> Unit) {
                         }
                     })
                     DropdownMenuItem(text = { Text("Share") }, onClick = { menu = false; save { vm.shareFile(ctx, file) } })
+                    DropdownMenuItem(text = { Text("Selection summary") }, onClick = {
+                        menu = false
+                        if ((sel.bottom - sel.top + 1L) * (sel.right - sel.left + 1L) > 10000L) {
+                            vm.say("Select up to 10,000 cells")
+                        } else {
+                            val nums = ArrayList<Double>()
+                            for (r in sel.top..sel.bottom) for (c in sel.left..sel.right)
+                                (ev.value(r, c) as? Number)?.let { nums.add(it.toDouble()) }
+                            statistics = if (nums.isEmpty()) "No numeric values in the selection."
+                                else listOf("Numbers   ${nums.size}", "Sum   ${nums.sum()}", "Average   ${nums.average()}",
+                                    "Minimum   ${nums.minOrNull()}", "Maximum   ${nums.maxOrNull()}").joinToString("\n")
+                        }
+                    })
                     DropdownMenuItem(text = { Text("Find & replace") }, onClick = { menu = false; findDialog = true })
                     DropdownMenuItem(text = { Text(if (sheet.freezeRows > 0) "Unfreeze top row" else "Freeze top row") }, onClick = {
                         menu = false; sheet.freezeRows = if (sheet.freezeRows > 0) 0 else 1; changed()

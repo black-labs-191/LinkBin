@@ -133,7 +133,7 @@ fun BackupScreen(vm: VaultViewModel, welcome: Boolean = false) {
     }
     fun withDriveToken(ask: Boolean, action: (String) -> Unit) {
         if (vm.auth.account == null) {
-            if (ask) { vm.snack = SnackEvent("Log in with Google first"); vm.page = Page.AUTH }
+            if (ask) vm.snack = SnackEvent("Sign in with Google from Account to use Drive")
             return
         }
         val req = AuthorizationRequest.builder().setRequestedScopes(listOf(Scope(BackupManager.DRIVE_SCOPE))).build()
@@ -167,7 +167,7 @@ fun BackupScreen(vm: VaultViewModel, welcome: Boolean = false) {
                         horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         Icon(if (item.drive != null) Icons.Rounded.Cloud else Icons.Rounded.Restore, null, tint = MaterialTheme.colorScheme.primary)
                         Column(Modifier.weight(1f)) {
-                            Text(whenText(item.time), fontWeight = FontWeight.Bold)
+                            Text("Restore · " + whenText(item.time), fontWeight = FontWeight.Bold)
                             Text(listOf(if (item.local != null) "Phone" else "Drive",
                                 if (item.local?.full ?: item.drive!!.full) "Full backup" else "Links",
                                 sizeText(item.local?.size ?: item.drive!!.size)).joinToString(" · "), fontSize = 13.sp)
@@ -301,15 +301,46 @@ fun BackupScreen(vm: VaultViewModel, welcome: Boolean = false) {
     }
 
     // ---------------- dialogs
-    val fullText = "This replaces everything in LinkBin (links, folders, files, apps, themes and settings) with the backup, then LinkBin restarts."
+    val fullText = "LinkBin will replace your current library and settings with this backup, then reopen. You’ll stay signed in. This does not create a new backup."
     askLocal?.let { b ->
-        RestoreDialog(b.full, fullText, onCancel = { askLocal = null }) { replace -> askLocal = null; vm.restoreLocal(b, replace) }
+        val summary by androidx.compose.runtime.produceState(if (b.full) "Checking backup…" else "", b) {
+            if (b.full) value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                runCatching {
+                    java.util.zip.ZipFile(b.file).use { zip ->
+                        val entry = requireNotNull(zip.getEntry("linkbin-backup.json"))
+                        require(entry.size in 1L..65536L)
+                        val header = org.json.JSONObject(zip.getInputStream(entry).bufferedReader().use { it.readText() })
+                        val links = header.optInt("links")
+                        val files = header.optInt("files")
+                        val bins = header.optInt("folders")
+                        if (links == 0 && files == 0 && bins == 0) "This backup has no links, files or bins. Restoring it will empty your library."
+                        else "$links links · $files files · $bins bins"
+                    }
+                }.getOrDefault("Unable to preview this backup.")
+            }
+        }
+        if (summary != "Checking backup…") RestoreDialog(b.full, listOf(whenText(b.time), summary, fullText).filter { it.isNotBlank() }.joinToString("\n\n"), onCancel = { askLocal = null }) { replace -> askLocal = null; vm.restoreLocal(b, replace) }
     }
     askDrive?.let { b ->
-        RestoreDialog(b.full, fullText, onCancel = { askDrive = null }) { replace -> askDrive = null; withDriveToken(true) { t -> vm.driveRestore(t, b, replace) } }
+        RestoreDialog(b.full, "Google Drive · ${whenText(driveTime(b.modified))}\n\n$fullText", onCancel = { askDrive = null }) { replace -> askDrive = null; withDriveToken(true) { t -> vm.driveRestore(t, b, replace) } }
     }
     askUri?.let { u ->
-        RestoreDialog(null, fullText, onCancel = { askUri = null }) { replace -> askUri = null; vm.restoreFromFile(u, replace) }
+        val full by androidx.compose.runtime.produceState<Boolean?>(null, u) {
+            value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                runCatching {
+                    requireNotNull(ctx.contentResolver.openInputStream(u)).buffered().use {
+                        it.read() == 80 && it.read() == 75
+                    }
+                }.getOrNull()
+            }
+            if (value == null) { askUri = null; vm.snack = SnackEvent("Cannot read this backup file") }
+        }
+        full?.let { isFull ->
+            RestoreDialog(isFull, fullText, onCancel = { askUri = null }) { replace ->
+                askUri = null
+                vm.restoreFromFile(u, replace)
+            }
+        }
     }
     if (eraseAsk) {
         var typed by remember { mutableStateOf("") }
@@ -328,9 +359,9 @@ fun BackupScreen(vm: VaultViewModel, welcome: Boolean = false) {
     }
 }
 
-/** [full]: true = whole-app backup, false = older links-only backup, null = not known yet (a picked file). */
+/** Only links-only backups can be merged. */
 @Composable
-private fun RestoreDialog(full: Boolean?, fullText: String, onCancel: () -> Unit, onRestore: (replace: Boolean) -> Unit) {
+private fun RestoreDialog(full: Boolean, fullText: String, onCancel: () -> Unit, onRestore: (replace: Boolean) -> Unit) {
     AlertDialog(
         onDismissRequest = onCancel,
         title = { Text("Restore this backup?") },
@@ -339,14 +370,13 @@ private fun RestoreDialog(full: Boolean?, fullText: String, onCancel: () -> Unit
                 when (full) {
                     true -> fullText
                     false -> "This is an older backup with links and folders only. Merge adds what is missing; Replace clears links and folders first."
-                    null -> "$fullText\n\nOlder links-only backups: Merge adds what is missing; Replace clears links and folders first."
                 }
             )
         },
-        confirmButton = { TextButton(onClick = { onRestore(true) }) { Text(if (full == false) "Replace" else "Restore") } },
+        confirmButton = { TextButton(onClick = { onRestore(true) }) { Text(if (!full) "Replace" else "Restore") } },
         dismissButton = {
             Row {
-                if (full != true) TextButton(onClick = { onRestore(false) }) { Text("Merge") }
+                if (!full) TextButton(onClick = { onRestore(false) }) { Text("Merge") }
                 TextButton(onClick = onCancel) { Text("Cancel") }
             }
         }

@@ -22,13 +22,17 @@ import java.io.RandomAccessFile
 object Archives {
     data class Entry(val name: String, val size: Long)
 
-    val makeFormats = listOf("zip" to "ZIP (works everywhere)", "7z" to "7z (smallest)", "tar.gz" to "TAR.GZ")
+    val makeFormats = listOf("zip" to "ZIP (works everywhere)", "7z" to "7z (smallest)", "tar.gz" to "TAR.GZ",
+        "tar" to "TAR", "tar.bz2" to "TAR.BZ2", "tar.xz" to "TAR.XZ")
+    val extensions = setOf("zip", "rar", "7z", "tar", "gz", "tgz", "bz2", "tbz", "tbz2", "xz",
+        "txz", "lzma", "jar", "z", "lz4", "cpio", "ar", "arj", "war", "ear", "cbz", "cbr", "cb7", "odt", "epub")
+    fun supported(name: String) = name.substringAfterLast('.', "").lowercase() in extensions
 
     private fun ext(name: String) = name.lowercase()
 
-    fun isRar(name: String) = ext(name).endsWith(".rar")
-    fun is7z(name: String) = ext(name).endsWith(".7z")
-    fun isZip(name: String) = ext(name).let { n -> listOf(".zip", ".jar", ".apk", ".xapk", ".apks", ".apkm").any { n.endsWith(it) } }
+    fun isRar(name: String) = ext(name).let { it.endsWith(".rar") || it.endsWith(".cbr") }
+    fun is7z(name: String) = ext(name).let { it.endsWith(".7z") || it.endsWith(".cb7") }
+    fun isZip(name: String) = ext(name).let { n -> listOf(".zip", ".cbz", ".war", ".ear", ".epub", ".odt", ".jar", ".apk", ".xapk", ".apks", ".apkm").any { n.endsWith(it) } }
 
     /** Lists what is inside. Throws if the archive cannot be read (damaged, locked, or RAR5). */
     fun list(file: File): List<Entry> {
@@ -119,12 +123,20 @@ object Archives {
                     }
                 }
             }
-            "tar.gz" -> TarArchiveOutputStream(GzipCompressorOutputStream(out.outputStream().buffered())).use { t ->
-                t.setLongFileMode(TarArchiveOutputStream.LONGFILE_POSIX)
-                items.forEach { (f, n) ->
-                    t.putArchiveEntry(TarArchiveEntry(f, n))
-                    f.inputStream().use { it.copyTo(t) }
-                    t.closeArchiveEntry()
+            "tar", "tar.gz", "tar.xz", "tar.bz2" -> out.outputStream().buffered().use { destination ->
+                val stream = when (format) {
+                    "tar.gz" -> GzipCompressorOutputStream(destination)
+                    "tar.xz" -> org.apache.commons.compress.compressors.xz.XZCompressorOutputStream(destination, 2)
+                    "tar.bz2" -> org.apache.commons.compress.compressors.bzip2.BZip2CompressorOutputStream(destination)
+                    else -> destination
+                }
+                TarArchiveOutputStream(stream).use { t ->
+                    t.setLongFileMode(TarArchiveOutputStream.LONGFILE_POSIX)
+                    items.forEach { (f, n) ->
+                        t.putArchiveEntry(TarArchiveEntry(f, n))
+                        f.inputStream().use { it.copyTo(t) }
+                        t.closeArchiveEntry()
+                    }
                 }
             }
             else -> java.util.zip.ZipOutputStream(out.outputStream().buffered()).use { z ->

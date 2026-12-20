@@ -110,7 +110,10 @@ object FileOps {
             if (root.isDirectory) root.walkTopDown().filter { it.isFile }.forEach { list.add(it to root.name + "/" + it.relativeTo(root).path) }
             else list.add(root to root.name)
         }
-        com.blacklabs.linkbin.archive.Archives.create(out, format, list)
+        require(list.isNotEmpty()) { "Select at least one file" }
+        require(out.createNewFile()) { "This archive already exists. Choose a different name." }
+        try { com.blacklabs.linkbin.archive.Archives.create(out, format, list) }
+        catch (t: Throwable) { out.delete(); throw t }
     }
 
     /** Unpacks an archive into [toDir], keeping its folders. Returns the number of files. */
@@ -120,7 +123,9 @@ object FileOps {
             val clean = raw.replace('\\', '/').trimStart('/')
             if (data != null && clean.isNotBlank() && clean.split('/').none { it == ".." }) {
                 val dest = File(toDir, clean)
+                require(dest.canonicalPath.startsWith(toDir.canonicalPath + File.separator)) { "Invalid destination" }
                 dest.parentFile?.mkdirs()
+                require(dest.createNewFile()) { "File already exists: ${dest.name}" }
                 dest.outputStream().use { o -> data.copyTo(o) }
                 n++
             }
@@ -154,7 +159,7 @@ object FileOps {
             "audio" -> "${MediaStore.Files.FileColumns.MEDIA_TYPE}=${MediaStore.Files.FileColumns.MEDIA_TYPE_AUDIO}"
             "doc" -> listOf("pdf", "doc", "docx", "xls", "xlsx", "ppt", "pptx", "txt", "csv", "odt", "rtf", "epub").joinToString(" OR ") { "${MediaStore.Files.FileColumns.DATA} LIKE '%.$it'" }
             "apk" -> listOf("apk", "apks", "xapk", "apkm").joinToString(" OR ") { "${MediaStore.Files.FileColumns.DATA} LIKE '%.$it'" }
-            "archive" -> listOf("zip", "rar", "7z", "tar", "gz", "bz2", "xz").joinToString(" OR ") { "${MediaStore.Files.FileColumns.DATA} LIKE '%.$it'" }
+            "archive" -> com.blacklabs.linkbin.archive.Archives.extensions.joinToString(" OR ") { "${MediaStore.Files.FileColumns.DATA} LIKE '%.$it'" }
             else -> return emptyList()
         }
         val out = ArrayList<File>()

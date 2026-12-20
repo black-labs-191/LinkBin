@@ -43,7 +43,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.blacklabs.linkbin.VaultViewModel
-import com.blacklabs.linkbin.ui.common.LinkSoulsLogo
+import com.blacklabs.linkbin.ui.common.ChatMark
 import com.blacklabs.linkbin.data.Prefs
 import com.blacklabs.linkbin.ui.common.softShadow
 import com.blacklabs.linkbin.ui.theme.LocalLook
@@ -76,7 +76,7 @@ val PinCatalog = listOf(
 @Composable
 fun PinIcon(pin: HomePin, size: Dp) {
     when (pin.target) {
-        "page:CHATS" -> LinkSoulsLogo(Modifier.size(size * 1.65f))
+        "page:CHATS" -> ChatMark(Modifier.size(size * 1.65f))
         else -> Icon(pinIcon(pin.icon), null, tint = Color.White, modifier = Modifier.size(size))
     }
 }
@@ -156,7 +156,7 @@ fun PinnedSection(vm: VaultViewModel, onEdit: () -> Unit) {
                             Box(Modifier.size(if (cols >= 5) 48.dp else 56.dp)
                                 .softShadow(shape, 5.dp, Color(0xFF7D3486), .22f).clip(shape)
                                 .background(Color.White).ornament(art, Color(0xFF8B2582)).padding(2.dp), contentAlignment = Alignment.Center) {
-                                LinkSoulsLogo(Modifier.size(56.dp))
+                                ChatMark(Modifier.size(42.dp))
                             }
                         } else {
                             val art = Studio.parse(preferredStyle(prefs, "pin.style." + p.target))

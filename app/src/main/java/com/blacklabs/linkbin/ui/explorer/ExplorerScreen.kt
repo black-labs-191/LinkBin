@@ -26,6 +26,7 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -103,7 +104,7 @@ private fun iconFor(f: File): Pair<ImageVector, Color> {
 }
 
 private fun isImage(f: File) = f.extension.lowercase() in setOf("jpg", "jpeg", "png", "gif", "webp", "bmp", "heic")
-private fun isArchive(f: File) = f.extension.lowercase() in setOf("zip", "rar", "7z", "tar", "gz", "bz2", "xz", "tgz")
+private fun isArchive(f: File) = com.blacklabs.linkbin.archive.Archives.supported(f.name)
 
 /** A full file explorer for every file on the phone, with a simple Basic mode and an Advanced (MT Manager-style) mode. */
 @Composable
@@ -342,8 +343,8 @@ fun ExplorerScreen(vm: VaultViewModel) {
                 text = {
                     Column {
                         OutlinedTextField(name, { name = it }, singleLine = true, label = { Text("Name") })
-                        if (ask == "zip") Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(top = 8.dp)) {
-                            listOf("zip", "7z", "tar.gz").forEach { f -> ToolPill(selected = fmt == f, onClick = { fmt = f }, label = { Text(f.uppercase()) }) }
+                        if (ask == "zip") Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(top = 8.dp).horizontalScroll(rememberScrollState())) {
+                            com.blacklabs.linkbin.archive.Archives.makeFormats.forEach { (f, _) -> ToolPill(selected = fmt == f, onClick = { fmt = f }, label = { Text(f.uppercase()) }) }
                         }
                     }
                 },
@@ -356,7 +357,7 @@ fun ExplorerScreen(vm: VaultViewModel) {
                             "rename" -> run("Renaming…") { sel.firstOrNull()?.let { FileOps.rename(it, name) } }
                             "zip" -> run("Packing…") {
                                 val target = here ?: sel.first().parentFile
-                                FileOps.compress(sel, File(target, name + if (fmt == "tar.gz") ".tar.gz" else ".$fmt"), fmt)
+                                FileOps.compress(sel, File(target, name.replace('/', '_').removeSuffix(".$fmt") + ".$fmt"), fmt)
                             }
                         }
                     }, enabled = name.isNotBlank()) { Text("OK") }
@@ -393,7 +394,12 @@ fun ExplorerScreen(vm: VaultViewModel) {
                 confirmButton = { TextButton(onClick = { ask = null }) { Text("Close") } }
             )
         }
-        "unzip" -> { ask = null; val a = sel.firstOrNull(); if (a != null) run("Unpacking…") { val out = File(a.parentFile, a.name.substringBefore('.')); out.mkdirs(); FileOps.extract(a, out) } }
+        "unzip" -> { ask = null; val a = sel.firstOrNull(); if (a != null) run("Unpacking…") { val base = a.nameWithoutExtension.removeSuffix(".tar").trim('.').ifBlank { "Archive" }
+            var out = File(a.parentFile, base)
+            var suffix = 1
+            while (out.exists()) out = File(a.parentFile, "$base (${suffix++})")
+            require(out.mkdir()) { "Cannot create folder" }
+            FileOps.extract(a, out) } }
         "tolinkbin" -> { ask = null; vm.importFiles(sel.filter { it.isFile }.map { android.net.Uri.fromFile(it) }, null); selected = emptySet() }
     }
 }
@@ -421,49 +427,54 @@ private fun BasicHome(vm: VaultViewModel, bookmarks: List<String>, onOpen: (Stri
             }
         }
         vols.forEach { v ->
-            val used = (v.total - v.free).coerceAtLeast(0)
-            Surface(shape = RoundedCornerShape(22.dp), modifier = Modifier.fillMaxWidth().clickable { onOpen(v.path) }) {
-                Column(Modifier.background(Brush.linearGradient(listOf(Color(0xFF152344), Color(0xFF174F67), Color(0xFF007769)))).padding(16.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(if (v.name.startsWith("Internal")) Icons.Rounded.PhoneAndroid else Icons.Rounded.SdCard, null, tint = Color.White)
-                        Text("  " + v.name, color = Color.White, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-                        Text(sizeText(used) + " / " + sizeText(v.total), color = Color.White, fontSize = 12.sp)
+            val fraction = if (v.total > 0) (1f - v.free.toFloat() / v.total).coerceIn(0f, 1f) else 0f
+            Surface(onClick = { onOpen(v.path) }, shape = RoundedCornerShape(24.dp),
+                color = Color(0xFF121C36), modifier = Modifier.fillMaxWidth()) {
+                Row(Modifier.padding(18.dp), verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                    Box(Modifier.size(78.dp), contentAlignment = Alignment.Center) {
+                        CircularProgressIndicator(progress = { fraction }, Modifier.fillMaxSize(), strokeWidth = 7.dp,
+                            color = Color(0xFF69ECD9), trackColor = Color(0xFF36425D))
+                        Text("${(fraction*100).toInt()}%", color = Color.White, fontWeight = FontWeight.Bold)
                     }
-                    LinearProgressIndicator(progress = { if (v.total > 0) used.toFloat() / v.total else 0f }, modifier = Modifier.fillMaxWidth().padding(top = 10.dp).height(8.dp).clip(RoundedCornerShape(4.dp)),
-                        color = Color.White, trackColor = Color.White.copy(alpha = 0.3f))
-                    Text(if (v.total > 0) "${(100.0 * used / v.total).toInt()}% used" else "Storage",
-                        fontSize = 26.sp, fontWeight = FontWeight.Bold, color = Color.White, modifier = Modifier.padding(top = 8.dp))
-                    Text("${sizeText(v.free)} free", color = Color.White.copy(alpha = 0.9f), fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(v.name, color = Color(0xFF90E8E1), fontSize = 13.sp)
+                        Text("${sizeText(v.free)} free", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                        Text("${sizeText(v.total)} total", color = Color(0xFFBDD0E1), fontSize = 12.sp)
+                    }
+                    Icon(Icons.Rounded.ChevronRight, "Browse", tint = Color.White)
                 }
             }
         }
-        Text("Categories", fontWeight = FontWeight.Bold)
+        Text("Jump to a folder", fontWeight = FontWeight.Bold)
+        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf("Download" to "Downloads", "DCIM" to "Camera", "Pictures" to "Pictures",
+                "Documents" to "Documents", "Music" to "Music", "Movies" to "Movies",
+                "Android/media/com.whatsapp/WhatsApp/Media" to "WhatsApp").filter { File(root, it.first).isDirectory }
+                .forEach { (path, label) ->
+                    Surface(onClick = { onOpen("$root/$path") }, color = MaterialTheme.colorScheme.primaryContainer, shape = RoundedCornerShape(16.dp)) {
+                        Text(label, Modifier.padding(horizontal = 16.dp, vertical = 12.dp))
+                    }
+                }
+        }
+        Text("Browse by type", fontWeight = FontWeight.Bold)
         val cats = listOf(
             Triple("image", "Images", Icons.Rounded.Image to Color(0xFFF2A60D)), Triple("video", "Videos", Icons.Rounded.VideoFile to Color(0xFFD6336C)),
             Triple("audio", "Audio", Icons.Rounded.AudioFile to Color(0xFF8259DC)), Triple("doc", "Documents", Icons.Rounded.Description to Color(0xFF2F6BD6)),
             Triple("apk", "APKs", Icons.Rounded.Android to Color(0xFF3DAA5C)), Triple("archive", "Archives", Icons.Rounded.FolderZip to Color(0xFFE8561A))
         )
-        cats.chunked(if (androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp > 620) 6 else 2).forEach { row ->
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                row.forEach { (k, l, ic) ->
-                    Column(
-                        Modifier.weight(1f).clip(RoundedCornerShape(20.dp)).background(Brush.linearGradient(listOf(ic.second.copy(alpha = .18f), MaterialTheme.colorScheme.surface))).clickable { onKind(k) }.padding(vertical = 14.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally
-                    ) {
-                        Box(Modifier.size(44.dp).clip(CircleShape).background(ic.second), contentAlignment = Alignment.Center) { Icon(ic.first, null, tint = Color.White) }
-                        Text(l, fontSize = 13.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(top = 6.dp))
+        Surface(shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.surface) {
+            Column {
+                cats.forEach { (key, label, art) ->
+                    Row(Modifier.fillMaxWidth().clickable { onKind(key) }.padding(horizontal = 16.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                        Box(Modifier.size(40.dp).clip(RoundedCornerShape(14.dp)).background(art.second.copy(alpha=.14f)), contentAlignment = Alignment.Center) {
+                            Icon(art.first, null, tint = art.second)
+                        }
+                        Text(label, Modifier.weight(1f), fontWeight = FontWeight.SemiBold)
+                        Icon(Icons.Rounded.ChevronRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
-            }
-        }
-        Text("Quick folders", fontWeight = FontWeight.Bold)
-        val quick = listOf("Download" to Icons.Rounded.Download, "DCIM" to Icons.Rounded.PhotoCamera, "Pictures" to Icons.Rounded.Image, "Documents" to Icons.Rounded.Description,
-            "Music" to Icons.Rounded.MusicNote, "Movies" to Icons.Rounded.Movie, "Android/media/com.whatsapp/WhatsApp/Media" to Icons.Rounded.Chat)
-        quick.filter { File(root, it.first).exists() }.forEach { (p, ic) ->
-            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(MaterialTheme.colorScheme.surfaceContainer).clickable { onOpen("$root/$p") }.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-                Icon(ic, null, tint = look.accent)
-                Text("  " + (if (p.contains("whatsapp")) "WhatsApp media" else p), Modifier.weight(1f))
-                Text("${FileOps.countIn(File(root, p))} items", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
         if (bookmarks.isNotEmpty()) {

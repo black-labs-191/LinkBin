@@ -72,7 +72,7 @@ import com.blacklabs.linkbin.Page
 import com.blacklabs.linkbin.StatusFilter
 import com.blacklabs.linkbin.Tab
 import com.blacklabs.linkbin.VaultViewModel
-import com.blacklabs.linkbin.ui.common.LinkSoulsLogo
+import com.blacklabs.linkbin.ui.common.ChatMark
 import com.blacklabs.linkbin.data.FileEntity
 import com.blacklabs.linkbin.data.LinkEntity
 import com.blacklabs.linkbin.ui.common.Favicon
@@ -267,7 +267,7 @@ fun HomeScreen(vm: VaultViewModel, padding: PaddingValues, actions: HomeActions)
                         "apps" -> CategoryTile(Cat.APPS, "APKs & Apps", "$apkCount saved · Extract, backup & batch install", null, m, ts, onClick = { vm.tab = Tab.APPS }, height = tileH)
                         "backup" -> CategoryTile(Cat.BACKUP, "Backup & Restore", "$backups backups · Phone & Google Drive", null, m, ts, onClick = { vm.page = Page.BACKUP }, height = tileH)
                         "chat" -> CategoryTile(Cat.LINKS, "Chat", "Talk with LinkBin users", null, m, ts, onClick = { vm.page = Page.CHATS }, height = tileH,
-                            artwork = { LinkSoulsLogo(Modifier.size(56.dp, if (tileH < 110.dp) 34.dp else 50.dp)) })
+                            artwork = { ChatMark(Modifier.size(56.dp, if (tileH < 110.dp) 34.dp else 50.dp)) })
                         "services" -> CategoryTile(Cat.APPS, "Apps & services", "Canva, Gemini, YouTube…", null, m, ts, onClick = { vm.page = Page.SERVICES }, icon = Icons.Rounded.Apps, height = tileH)
                         "cleaner" -> CategoryTile(Cat.SHEETS, "Cleaner", "Hibernate apps, clear cache", null, m, ts, onClick = { vm.page = Page.CLEANER }, icon = Icons.Rounded.CleaningServices, height = tileH)
                         "explorer" -> CategoryTile(Cat.MEDIA, "File explorer", "Every file on your phone", null, m, ts, onClick = { vm.page = Page.FILEMANAGER }, icon = Icons.Rounded.SdStorage, height = tileH)

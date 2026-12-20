@@ -35,7 +35,11 @@ object Inbox {
         val a = JSONArray(sp(ctx).getString(KEY, "[]"))
         (0 until a.length()).map { a.getJSONObject(it) }.map {
             InboxItem(it.optLong("id"), it.optString("type"), it.optString("title"), it.optString("text"), it.optLong("time"), it.optBoolean("read"), it.optString("target"))
-        }.sortedByDescending { it.time }
+        }.sortedByDescending { it.time }.let { entries ->
+            // Keep only the latest status for each recurring automatic job.
+            val seen = mutableSetOf<String>()
+            entries.filter { it.type != "backup" || it.title !in setOf("Automatic backup done", "Backed up to Google Drive") || seen.add(it.title) }
+        }
     } catch (e: Exception) { emptyList() }
 
     @Synchronized

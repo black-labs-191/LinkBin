@@ -361,7 +361,7 @@ class Repository(
             ext in setOf("mp4", "mkv", "avi", "mov", "3gp", "webm") || mime.startsWith("video/") -> "video"
             ext in setOf("mp3", "wav", "m4a", "aac", "ogg", "flac") || mime.startsWith("audio/") -> "audio"
             ext in setOf("apk", "xapk", "apks", "apkm") -> "apk"
-            ext in setOf("zip", "rar", "7z", "tar", "gz", "tgz", "bz2", "tbz2", "xz", "txz", "lzma", "cab", "jar", "z", "lz4", "cpio", "ar", "arj") -> "archive"
+            ext in com.blacklabs.linkbin.archive.Archives.extensions -> "archive"
             else -> "other"
         }
     }

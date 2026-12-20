@@ -26,7 +26,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.blacklabs.linkbin.R
 import com.blacklabs.linkbin.VaultViewModel
-import com.blacklabs.linkbin.ui.common.LinkSoulsLogo
+import com.blacklabs.linkbin.ui.common.ChatMark
 
 /** About LinkBin: every feature in version 0.1, grouped. */
 @Composable
@@ -42,17 +42,17 @@ fun AboutScreen(vm: VaultViewModel) {
         }
         Spacer(Modifier.height(18.dp))
         Block("What’s new in $version") {
-            Feature(Icons.Rounded.Backup, "Welcome and restore", "Choose daily themes on first launch. After login, review the five newest available phone and Drive backups before restoring.")
+            Feature(Icons.Rounded.Backup, "Welcome and restore", "Choose daily themes on Home after signing in. Restoring keeps setup complete and pauses automatic backups. After login, review the five newest available phone and Drive backups before restoring.")
             Feature(Icons.Rounded.Widgets, "Navigation and controls", "Shape the bottom bar, basket, selected tab and icons independently. Preview Settings rows and tool pills as you change them.")
             Feature(Icons.Rounded.Speed, "Network lab", "Use Data saver for a 5 MB download target without an upload. See the estimated time for 1 GB and compare your best download in History.")
-            Feature(Icons.Rounded.Folder, "File explorer", "Resume the last folder, check storage use and find folders, files from the last seven days, archives or files of at least 100 MiB.")
-            Feature(Icons.Rounded.Description, "Office workspace", "Reorder, reverse or add files before merging PDFs or converting photos. Search documents and media by filename. Focus on writing and check reading time. Fit spreadsheet columns, inspect a selection and mark a PDF page to return to later.")
-            Feature(Icons.Rounded.Movie, "Media studio", "Compare a photo with its original. Match video filters or speed across clips, view timeline duration and adjust music playback speed.")
-            Feature(Icons.Rounded.Public, "Web and links", "Transfer links directly from Tools. Copy a clean browser URL or remove tracking parameters before saving. Filter links by offline copies, notes and missing tags. Search and sort attached services.")
-            Feature(Icons.Rounded.Forum, "LinkSouls and vault", "Filter chats by unread, direct and group messages. Search authenticator accounts by service or username. Open lock controls directly, confirm a new PIN and lock immediately.")
+            Feature(Icons.Rounded.Folder, "File explorer", "Browse storage and quick folders. Create ZIP, 7z, TAR, TAR.GZ, TAR.BZ2 and TAR.XZ archives. Resume the last folder, check storage use and find folders, files from the last seven days, archives or files of at least 100 MiB.")
+            Feature(Icons.Rounded.Description, "Office workspace", "Change selected text to upper, lower or title case. Summarize a spreadsheet range. Rotate all PDF pages or reverse the page order.")
+            Feature(Icons.Rounded.Movie, "Media studio", "Save and recall photo looks during editing. Duplicate a clip or reset its trim. Match video filters or speed across clips, view timeline duration and adjust music playback speed.")
+            Feature(Icons.Rounded.Public, "Web and links", "Print pages, hide images or limit downloads to unmetered connections. Copy a clean browser URL or remove tracking parameters before saving. Filter links by offline copies, notes and missing tags. Search and sort attached services.")
+            Feature(Icons.Rounded.Forum, "Chat and vault", "Filter chats by unread, direct and group messages. Search authenticator accounts by service or username. Open lock controls directly, confirm a new PIN and lock immediately.")
             Feature(Icons.Rounded.Android, "Apps and phone care", "Find split, large or disabled apps. Review pending or failed installs, filter cleaner selections and sort local backups by size.")
             Feature(Icons.Rounded.Widgets, "Tools and library", "Star tools and switch between list and grid. Sort files, find tags and domains, expand folders together and filter unread notifications.")
-            Feature(Icons.Rounded.Palette, "Personalization", "Serif is the default. Preview styles before choosing one of 20 colours. Schedule different looks for tools, tabs, icons and popups. The LinkSouls shortcut has a white tile. The sign-in screen shows all nine feature groups.")
+            Feature(Icons.Rounded.Palette, "Personalization", "Serif is the default. Preview styles before choosing one of 20 colours. Schedule different looks for tools, tabs, icons and popups. The Chat shortcut has a white tile. The sign-in screen shows all nine feature groups.")
         }
         Block("Links") {
             Feature(Icons.Rounded.Link, "Save links from anywhere", "Share from any app, paste into Quick Create, the quick-save notification, the quick-settings tile or the home screen shortcut. Pick the bin like in Google Drive.")
@@ -89,7 +89,7 @@ fun AboutScreen(vm: VaultViewModel) {
             Feature(Icons.Rounded.Android, "Apps & services, browser and AI", "Attach Canva, Adobe, Figma, Google apps, Gemini, ChatGPT, Claude, YouTube, news and Islamic reminder pages in folders. They open in their own app or in LinkBin's browser with mobile and desktop sites, uploads and downloads.")
             Feature(Icons.Rounded.Android, "Home screen", "Hold any tool, service or customization to add it to your phone's home screen, and add the LinkBin widgets from the widget list.")
             Feature(Icons.Rounded.Android, "Archives, ringtones and more", "Open and unpack ZIP, 7z, RAR, TAR, GZ, BZ2, XZ and more into bins; pack files as ZIP, 7z or TAR.GZ; set any song as ringtone, notification or alarm sound, or as a tone for WhatsApp and other apps.")
-            Feature({ LinkSoulsLogo(Modifier.size(28.dp)) }, "Chat", "Chat with other LinkBin users by code or email: one-to-one and groups, links, photos, files up to 15 MB, whole folders of links, seen ticks, 12 chat themes and new-message alerts.")
+            Feature({ ChatMark(Modifier.size(28.dp)) }, "Chat", "Chat with other LinkBin users by code or email: one-to-one and groups, links, photos, files up to 15 MB, whole folders of links, seen ticks, 12 chat themes and new-message alerts.")
             Feature(Icons.Rounded.Android, "Cleaner & hibernator", "Stop apps running in the background and clear their cache one after another behind a LinkBin loading screen, using the LinkBin Cleaner accessibility helper you switch on.")
             Feature(Icons.Rounded.Android, "Browser add-ons", "Ad and tracker blocker, dark pages, text size, pop-up control, find in page, translate, and user scripts from Greasy Fork (like extensions). Google sign-in continues in a secure Chrome tab.")
             Feature(Icons.Rounded.SelectAll, "Select many at once", "Hold a link, file, photo or folder, then slide your finger to select more. Select all, then share, move, delete, archive, tag, install or make a PDF in one go.")

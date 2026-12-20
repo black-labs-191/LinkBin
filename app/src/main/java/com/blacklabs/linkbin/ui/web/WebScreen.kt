@@ -173,6 +173,7 @@ fun WebScreen(vm: VaultViewModel, req: WebRequest, onClose: () -> Unit) {
             settings.mediaPlaybackRequiresUserGesture = false
             settings.mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
             settings.userAgentString = mobileUa(settings.userAgentString)
+            settings.loadsImagesAutomatically = prefs.custom("web.images", "1") == "1"
             settings.textZoom = prefs.custom("web.zoom", "100").toIntOrNull() ?: 100
             settings.javaScriptCanOpenWindowsAutomatically = prefs.custom("web.popups", "") == "1"
             CookieManager.getInstance().setAcceptCookie(true)
@@ -277,6 +278,7 @@ fun WebScreen(vm: VaultViewModel, req: WebRequest, onClose: () -> Unit) {
             try {
                 val name = URLUtil.guessFileName(url, contentDisposition, mimeType)
                 val r = DownloadManager.Request(Uri.parse(url))
+                    .setAllowedOverMetered(prefs.custom("web.unmetered", "") != "1")
                     .setMimeType(mimeType)
                     .addRequestHeader("User-Agent", userAgent)
                     .addRequestHeader("Cookie", CookieManager.getInstance().getCookie(url) ?: "")
@@ -338,6 +340,29 @@ fun WebScreen(vm: VaultViewModel, req: WebRequest, onClose: () -> Unit) {
                     DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                         DropdownMenuItem(text = { Text("New tab") }, leadingIcon = { Icon(Icons.Rounded.Add, null) }, onClick = { menu = false; newTab() })
                         DropdownMenuItem(text = { Text("Reload") }, leadingIcon = { Icon(Icons.Rounded.Refresh, null) }, onClick = { menu = false; web.reload() })
+                        DropdownMenuItem(text = { Text("Downloads") }, onClick = {
+                            menu = false
+                            runCatching { ctx.startActivity(android.content.Intent(DownloadManager.ACTION_VIEW_DOWNLOADS)) }
+                                .onFailure { vm.say("Open Downloads in File explorer") }
+                        })
+                        DropdownMenuItem(text = { Text(if (prefs.custom("web.unmetered", "") == "1") "Allow mobile downloads" else "Unmetered downloads only") }, onClick = {
+                            menu = false
+                            prefs.saveCustom("web.unmetered", if (prefs.custom("web.unmetered", "") == "1") "0" else "1")
+                        })
+                        DropdownMenuItem(text = { Text(if (web.settings.loadsImagesAutomatically) "Hide images" else "Load images") }, onClick = {
+                            menu = false
+                            val load = !web.settings.loadsImagesAutomatically
+                            prefs.saveCustom("web.images", if (load) "1" else "0")
+                            web.settings.loadsImagesAutomatically = load
+                            web.reload()
+                        })
+                        DropdownMenuItem(text = { Text("Print or save as PDF") }, onClick = {
+                            menu = false
+                            val job = web.title?.take(80)?.ifBlank { null } ?: "LinkBin page"
+                            runCatching { (ctx.getSystemService(Context.PRINT_SERVICE) as android.print.PrintManager)
+                                .print(job, web.createPrintDocumentAdapter(job), null) }
+                                .onFailure { vm.say("Printing is unavailable") }
+                        })
                         DropdownMenuItem(text = { Text("Browser bar colour") }, leadingIcon = { Icon(Icons.Rounded.Palette, null) }, onClick = {
                             menu = false
                             val order = listOf("theme", "dark", "light", "accent", "glass")

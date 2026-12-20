@@ -10,7 +10,7 @@ internal val toolScreens = listOf(
     "ImageEdit" to "Photo editor", "VideoEdit" to "Video editor", "Web" to "Browser",
     Page.BACKUP.name to "Backups", Page.CHROME.name to "Bookmarks",
     Page.SERVICES.name to "Services", Page.CLEANER.name to "Cleaner",
-    Page.CHATS.name to "LinkSouls", Page.INBOX.name to "Inbox",
+    Page.CHATS.name to "Chat", Page.INBOX.name to "Inbox",
     Page.FILEMANAGER.name to "File explorer", Page.PASSWORDS.name to "Passwords and 2FA",
     Page.NETWORK.name to "Speed test", Page.ACCOUNT.name to "Account"
 )

@@ -62,7 +62,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.blacklabs.linkbin.VaultViewModel
-import com.blacklabs.linkbin.ui.common.LinkSoulsLogo
+import com.blacklabs.linkbin.ui.common.ChatMark
 import com.blacklabs.linkbin.notify.Inbox
 import com.blacklabs.linkbin.notify.InboxItem
 import com.blacklabs.linkbin.ui.settings.PageHeader
@@ -160,7 +160,7 @@ private fun InboxCard(vm: VaultViewModel, n: InboxItem) {
             )
     ) {
         Row(Modifier.padding(14.dp), verticalAlignment = Alignment.Top) {
-            if (n.type == "chat") LinkSoulsLogo(Modifier.size(46.dp))
+            if (n.type == "chat") ChatMark(Modifier.size(46.dp))
             else Box(Modifier.size(46.dp).clip(RoundedCornerShape(15.dp)).background(Brush.linearGradient(listOf(k.a, k.b))), contentAlignment = Alignment.Center) {
                 Icon(k.icon, null, tint = Color.White, modifier = Modifier.size(24.dp))
             }

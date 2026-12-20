@@ -137,10 +137,15 @@ fun AuthScreen(vm: VaultViewModel, firstRun: Boolean) {
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
 
-    fun finish() { vm.driveBackups = emptyList()
+    fun finish() {
+        vm.prefs.saveCustom("backup.setup", "waiting")
+        vm.prefs.saveCustom("backup.resume", System.currentTimeMillis().toString())
+        vm.tab = com.blacklabs.linkbin.Tab.HOME
+        vm.driveBackups = emptyList()
         vm.driveLoaded = false
         vm.page = com.blacklabs.linkbin.Page.RESTORE
-        vm.prefs.saveOnboarded(true) }
+        vm.prefs.saveOnboarded(true)
+    }
     fun run(block: suspend () -> Result<Unit>) {
         if (!auth.configured) { error = "Online sign-in is not set up in this build yet. Add google-services.json (see setup notes), or continue without an account."; return }
         busy = true; error = null
@@ -180,7 +185,7 @@ fun AuthScreen(vm: VaultViewModel, firstRun: Boolean) {
             Text("LinkBin", fontSize = 40.sp, fontWeight = FontWeight.ExtraBold, color = cs.onBackground, modifier = Modifier.padding(top = 6.dp))
             Text("BLACK LABS TECH", fontSize = 11.sp, letterSpacing = 2.sp, color = cs.onSurfaceVariant)
             val features = listOf(
-                "LinkSouls" to Icons.Rounded.Forum, "Web & AI" to Icons.Rounded.Public,
+                "Chat" to Icons.Rounded.Forum, "Web & AI" to Icons.Rounded.Public,
                 "Office & PDFs" to Icons.Rounded.Description, "Media editors" to Icons.Rounded.Movie,
                 "Phone care" to Icons.Rounded.CleaningServices, "Passwords & 2FA" to Icons.Rounded.Lock,
                 "APKs & Apps" to Icons.Rounded.Android, "Themes" to Icons.Rounded.Palette,
@@ -209,7 +214,7 @@ fun AuthScreen(vm: VaultViewModel, firstRun: Boolean) {
                                 ) {
                                     Box(Modifier.size(30.dp).clip(RoundedCornerShape(11.dp))
                                         .background(if (index == 0) Color.White else tint), contentAlignment = Alignment.Center) {
-                                        if (index == 0) com.blacklabs.linkbin.ui.common.LinkSoulsLogo(Modifier.size(29.dp))
+                                        if (index == 0) com.blacklabs.linkbin.ui.common.ChatMark(Modifier.size(29.dp))
                                         else Icon(symbol, null, Modifier.size(18.dp), tint = Color.White)
                                     }
                                     Text(label, style = MaterialTheme.typography.labelLarge, fontSize = 13.sp, lineHeight = 16.sp,
@@ -266,7 +271,7 @@ fun AuthScreen(vm: VaultViewModel, firstRun: Boolean) {
             }
             Spacer(Modifier.height(12.dp))
             OutlinedButton(
-                onClick = { vm.prefs.saveOnboarded(true); vm.page = null },
+                onClick = { vm.prefs.saveCustom("backup.resume", System.currentTimeMillis().toString()); vm.prefs.saveOnboarded(true); vm.page = null },
                 shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).height(50.dp)
             ) { Text(if (firstRun) "Continue without an account" else "Not now") }
             Text(

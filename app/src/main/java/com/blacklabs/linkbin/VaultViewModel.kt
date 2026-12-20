@@ -116,7 +116,7 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
         }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
     private var _tab by mutableStateOf(
-        tabFor(if (prefs.custom("restore.done", "").isNotBlank()) prefs.custom("state.tab", prefs.startTab) else prefs.startTab)
+        tabFor(if (prefs.custom("restore.done", "").isNotBlank()) "home" else prefs.startTab)
     )
     /** The open tab. It is remembered so a backup can bring you back to where you were. */
     var tab: Tab
@@ -356,8 +356,16 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
             zipBusy = "Packing ${list.size} files…"
             val ok = try {
                 val base = name.ifBlank { "LinkBin files" }.removeSuffix(".zip").removeSuffix(".7z").removeSuffix(".tar.gz")
-                val ext = when (format) { "7z" -> ".7z"; "tar.gz" -> ".tar.gz"; else -> ".zip" }
-                val mime = when (format) { "7z" -> "application/x-7z-compressed"; "tar.gz" -> "application/gzip"; else -> "application/zip" }
+                require(com.blacklabs.linkbin.archive.Archives.makeFormats.any { it.first == format })
+                val ext = ".$format"
+                val mime = when (format) {
+                    "7z" -> "application/x-7z-compressed"
+                    "tar" -> "application/x-tar"
+                    "tar.gz" -> "application/gzip"
+                    "tar.bz2" -> "application/x-bzip2"
+                    "tar.xz" -> "application/x-xz"
+                    else -> "application/zip"
+                }
                 val used = HashSet<String>()
                 val items = list.map { f ->
                     var n = f.name; var k = 1
@@ -845,7 +853,10 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
         if (backupBusy) { say("Please wait, a backup is already running"); return }
         viewModelScope.launch {
             backupBusy = true
-            try { job() } catch (e: Exception) { say(e.message ?: "Something went wrong") }
+            try {
+                job()
+                if (FB.hasPending(getApplication<Application>())) return@launch
+            } catch (e: Exception) { say(e.message ?: "Something went wrong") }
             backupStatus = ""
             backupBusy = false
         }
@@ -893,20 +904,32 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
         restartApp()
     }
 
-    fun restartApp() {
+    private fun restartApp() {
         val app = getApplication<Application>()
+        val parent = object : android.os.Binder() {
+            override fun onTransact(code: Int, data: android.os.Parcel, reply: android.os.Parcel?, flags: Int): Boolean {
+                if (code == FIRST_CALL_TRANSACTION && getCallingUid() == android.os.Process.myUid()) {
+                    android.os.Process.killProcess(android.os.Process.myPid())
+                    return true
+                }
+                return false
+            }
+        }
         try {
-            val i = android.content.Intent(app, MainActivity::class.java)
-                .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK or android.content.Intent.FLAG_ACTIVITY_CLEAR_TASK)
-            app.startActivity(i)
-        } catch (_: Exception) { }
-        Runtime.getRuntime().exit(0)
+            app.startActivity(android.content.Intent(app, com.blacklabs.linkbin.backup.RestoreActivity::class.java)
+                .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                .putExtras(android.os.Bundle().apply { putBinder("parent", parent) }))
+        } catch (e: Exception) {
+            FB.cancelPending(app)
+            throw e
+        }
     }
 
     fun restoreLocal(b: com.blacklabs.linkbin.backup.LocalBackup, replace: Boolean) = busy {
         if (b.full) stageAndRestart { b.file.inputStream() }
         else {
             val r = withContext(Dispatchers.IO) { BM.restoreLocal(repo, b.file, replace) }
+            if (page == Page.RESTORE) page = null
             importSummary = "Restored.\nAdded ${r.added}\nDuplicates skipped ${r.duplicates}"
         }
     }
@@ -915,10 +938,12 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
         val app = getApplication<Application>()
         val head = withContext(Dispatchers.IO) { app.contentResolver.openInputStream(uri)?.use { s -> ByteArray(2).also { s.read(it) } } } ?: throw Exception("Could not read that file")
         if (FB.looksLikeZip(head)) {
+            require(replace) { "Full backups cannot be merged. Choose Restore to replace your library." }
             stageAndRestart { app.contentResolver.openInputStream(uri) ?: throw Exception("Could not read that file") }
         } else {
             val text = withContext(Dispatchers.IO) { app.contentResolver.openInputStream(uri)?.use { String(it.readBytes(), Charsets.UTF_8) } } ?: throw Exception("Could not read that file")
             val r = withContext(Dispatchers.IO) { if (replace) ImportExport.restoreAll(repo, text) else ImportExport.import(repo, text) }
+            if (page == Page.RESTORE) page = null
             importSummary = "Restored.\nAdded ${r.added}\nDuplicates skipped ${r.duplicates}"
         }
     }
@@ -946,6 +971,7 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
         if (b.full) { status("Downloading from Google Drive…"); stageAndRestart { BM.driveOpen(token, b.id) } }
         else {
             val r = withContext(Dispatchers.IO) { BM.driveRestoreLegacy(repo, token, b.id, replace) }
+            if (page == Page.RESTORE) page = null
             importSummary = "Restored from Drive.\nAdded ${r.added}\nDuplicates skipped ${r.duplicates}"
         }
     }

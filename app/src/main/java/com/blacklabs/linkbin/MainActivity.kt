@@ -161,7 +161,7 @@ class MainActivity : FragmentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        if (savedInstanceState == null && vm.prefs.splashSeconds > 0) setOpening(true)
+        if (savedInstanceState == null && vm.prefs.splashSeconds > 0 && vm.prefs.custom("restore.done", "").isBlank()) setOpening(true)
         if (savedInstanceState == null) handle(intent)
         setContent { Root(vm, this) }
     }
@@ -225,7 +225,7 @@ class MainActivity : FragmentActivity() {
 @Composable
 private fun Root(vm: VaultViewModel, activity: MainActivity) {
     val prefs = vm.prefs
-    var showSplash by rememberSaveable { mutableStateOf(prefs.splashSeconds > 0) }
+    var showSplash by rememberSaveable { mutableStateOf(prefs.splashSeconds > 0 && prefs.custom("restore.done", "").isBlank()) }
     if (showSplash) {
         DisposableEffect(activity) {
             activity.setOpening(true)
@@ -236,10 +236,12 @@ private fun Root(vm: VaultViewModel, activity: MainActivity) {
         return
     }
     val ctx = LocalContext.current
+    val restoring = vm.page == Page.RESTORE || prefs.custom("restore.done", "").isNotBlank() ||
+        prefs.custom("restore.error", "").isNotBlank()
     // Android 7–9 only: saving into Downloads, Ringtones and other shared folders needs storage permission once
     val storageLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { prefs.saveCustom("perm.storage.asked", "1") }
-    LaunchedEffect(prefs.onboarded, showSplash, vm.page) {
-        if (!showSplash && prefs.onboarded && vm.page != Page.RESTORE && Build.VERSION.SDK_INT < 29 && prefs.custom("perm.storage.asked", "") != "1" &&
+    LaunchedEffect(prefs.onboarded, showSplash, restoring) {
+        if (!showSplash && prefs.onboarded && !restoring && Build.VERSION.SDK_INT < 29 && prefs.custom("perm.storage.asked", "") != "1" &&
             ContextCompat.checkSelfPermission(ctx, Manifest.permission.WRITE_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED
         ) storageLauncher.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE)
     }
@@ -248,8 +250,8 @@ private fun Root(vm: VaultViewModel, activity: MainActivity) {
         if (granted || Build.VERSION.SDK_INT < 33) { prefs.saveQuickNotification(true); QuickSaveNotification.show(ctx) }
     }
     // First open after install: ask for notification permission and switch the quick-save notification on.
-    LaunchedEffect(showSplash, prefs.onboarded, vm.page) {
-        if (!showSplash && prefs.onboarded && vm.page != Page.RESTORE && !prefs.notifAsked) {
+    LaunchedEffect(showSplash, prefs.onboarded, restoring) {
+        if (!showSplash && prefs.onboarded && !restoring && !prefs.notifAsked) {
             val needs = Build.VERSION.SDK_INT >= 33 &&
                 ContextCompat.checkSelfPermission(ctx, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
             if (needs) notifLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
@@ -275,23 +277,40 @@ private fun Root(vm: VaultViewModel, activity: MainActivity) {
                     !prefs.onboarded -> AuthScreen(vm, firstRun = true)
                     else -> Shell(vm)
                 }
-                if (!prefs.onboarded && !vm.locked && prefs.custom("theme.welcome", "") == "") {
+                LaunchedEffect(vm.page, prefs.onboarded) {
+                    if (prefs.onboarded && vm.page == null && prefs.custom("backup.setup", "") == "waiting") {
+                        prefs.saveCustom("backup.setup", "done")
+                    }
+                }
+                if (prefs.onboarded && vm.auth.account != null && !vm.locked && vm.tab == Tab.HOME &&
+                    vm.page == null && vm.web == null && prefs.custom("restore.done", "").isEmpty() &&
+                    prefs.custom("restore.error", "").isEmpty() && prefs.custom("theme.welcome", "") == "") {
                     fun choose(interval: String) {
                         prefs.saveCustom("theme.auto.every", interval)
                         prefs.saveCustom("theme.auto.scope", "all")
                         prefs.saveCustom("theme.auto.last", System.currentTimeMillis().toString())
                         prefs.saveCustom("theme.welcome", "done")
                     }
-                    com.blacklabs.linkbin.ui.common.AlertDialog(
+                    androidx.compose.material3.AlertDialog(
                         onDismissRequest = { choose("0") },
-                        title = { Text("Change themes automatically?") },
-                        text = { Text("Try a new style and colour each day. You can change the schedule later in Customizations.") },
-                        confirmButton = { TextButton({ choose("1440") }) { Text("Change daily") } },
-                        dismissButton = { TextButton({ choose("0") }) { Text("Keep my theme") } }
+                        title = { Text("A fresh look every day?") },
+                        text = {
+                            Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    for (tone in listOf(0xFF087F76, 0xFF4869CB, 0xFFAD4275, 0xFFDC691D)) {
+                                        androidx.compose.material3.Surface(Modifier.weight(1f).size(42.dp),
+                                            shape = MaterialTheme.shapes.medium, color = androidx.compose.ui.graphics.Color(tone)) {}
+                                    }
+                                }
+                                Text("Let LinkBin pick a new theme each day, or stay with this one. You can change the schedule in Customizations at any time.")
+                            }
+                        },
+                        confirmButton = { androidx.compose.material3.Button({ choose("1440") }) { Text("Try daily themes") } },
+                        dismissButton = { TextButton({ choose("0") }) { Text("Keep this look") } }
                     )
                 }
                 CrashReport()
-                RestoreDone(vm)
+                if (!vm.locked) RestoreDone(vm)
             }
         }
     }
@@ -301,6 +320,7 @@ private fun Root(vm: VaultViewModel, activity: MainActivity) {
 @Composable
 private fun RestoreDone(vm: VaultViewModel) {
     val prefs = vm.prefs
+    val folders by vm.folders.collectAsStateWithLifecycle()
     val done = prefs.custom("restore.done", "")
     val error = prefs.custom("restore.error", "")
     val files by vm.files.collectAsStateWithLifecycle()
@@ -319,11 +339,11 @@ private fun RestoreDone(vm: VaultViewModel) {
     val stamp = done.toLongOrNull()?.let { java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.MEDIUM, java.text.DateFormat.SHORT).format(java.util.Date(it)) } ?: ""
     AlertDialog(
         onDismissRequest = { prefs.saveCustom("restore.done", "") },
-        title = { Text("Everything is back") },
+        title = { Text("Backup restored") },
         text = {
             Text(
-                "Restored the backup from $stamp:\n${links.size} links · ${files.size} files · ${apks.size} APK backups\n" +
-                    "Themes, bottom bar, app icon, tab looks and all settings are back too." +
+                "Restored the backup from $stamp:\n${links.size} links · ${folders.size} bins · ${files.size} files · ${apks.size} APK backups\n" +
+                    "Your next automatic backup will wait for the scheduled interval." +
                     (if (apks.isNotEmpty()) "\n\nWant to reinstall your apps from the APK backups now?" else "")
             )
         },

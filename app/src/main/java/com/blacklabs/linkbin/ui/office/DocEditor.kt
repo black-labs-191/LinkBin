@@ -301,6 +301,24 @@ fun DocEditor(vm: VaultViewModel, file: FileEntity, onClose: () -> Unit) {
                     })
                     DropdownMenuItem(text = { Text("Save to phone…") }, onClick = { menu = false; save { exportTarget.value = File(file.path); saver.launch(file.name) } })
                     DropdownMenuItem(text = { Text("Share") }, onClick = { menu = false; save { vm.shareFile(ctx, file) } })
+                    listOf("UPPERCASE", "lowercase", "Title Case").forEach { action ->
+                        DropdownMenuItem(text = { Text(action) }, onClick = {
+                            menu = false
+                            val et = editText ?: return@DropdownMenuItem
+                            val (start, end) = sel()
+                            if (start == end) vm.say("Select text first")
+                            else {
+                                val source = et.text.substring(start, end)
+                                val result = when (action) {
+                                    "UPPERCASE" -> source.uppercase()
+                                    "lowercase" -> source.lowercase()
+                                    else -> Regex("[\\p{L}]+").replace(source) { it.value.lowercase().replaceFirstChar { ch -> ch.titlecase() } }
+                                }
+                                et.text.replace(start, end, result)
+                                et.setSelection(start, start + result.length)
+                            }
+                        })
+                    }
                     DropdownMenuItem(text = { Text("Find & replace") }, onClick = { menu = false; findDialog = true })
                     DropdownMenuItem(text = { Text("Insert date and time") }, onClick = {
                         menu = false
