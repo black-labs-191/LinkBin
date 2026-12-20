@@ -29,11 +29,13 @@ val appVersionCode = tagVersion?.let { t ->
 } ?: 101
 
 android {
-    namespace = "com.blacklabs.datashelf"
+    namespace = "com.blacklabs.linkbin"
     compileSdk = 34
 
     defaultConfig {
         applicationId = "app.blacklabs.linkbin"
+        // Android persists enabled launcher aliases across upgrades by fully qualified name.
+        manifestPlaceholders["launcherNamespace"] = "com.blacklabs.datashelf"
         minSdk = 24
         targetSdk = 34
         versionCode = appVersionCode

@@ -1,0 +1,251 @@
+package com.blacklabs.linkbin.ui.account
+
+import androidx.compose.foundation.clickable
+
+import androidx.compose.foundation.border
+
+import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
+import com.blacklabs.linkbin.ui.common.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import coil.compose.AsyncImage
+import com.blacklabs.linkbin.Page
+import com.blacklabs.linkbin.SnackEvent
+import com.blacklabs.linkbin.VaultViewModel
+import com.blacklabs.linkbin.auth.SocialProvider
+import kotlinx.coroutines.launch
+
+fun Context.findActivity(): Activity? {
+    var c: Context? = this
+    while (c is ContextWrapper) { if (c is Activity) return c; c = c.baseContext }
+    return null
+}
+
+/** Shared header + scroll container for the Account / Backup / Theme pages. */
+@Composable
+fun PageScaffold(title: String, onBack: () -> Unit, content: @Composable () -> Unit) {
+    Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+        Column(Modifier.fillMaxSize().statusBarsPadding()) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back") }
+                Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+            }
+            Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).navigationBarsPadding().padding(horizontal = 16.dp, vertical = 4.dp)) {
+                content()
+                Spacer(Modifier.height(24.dp))
+            }
+        }
+    }
+}
+
+private data class SocialStyle(val bg: Color, val fg: Color, val glyph: String, val border: Boolean = false)
+
+private fun styleOf(p: SocialProvider) = when (p) {
+    SocialProvider.GOOGLE -> SocialStyle(Color.White, Color(0xFF4285F4), "G", true)
+    SocialProvider.FACEBOOK -> SocialStyle(Color(0xFF1877F2), Color.White, "f")
+    SocialProvider.MICROSOFT -> SocialStyle(Color(0xFF2F2F2F), Color(0xFFF25022), "\u25A6")
+    SocialProvider.GITHUB -> SocialStyle(Color(0xFF24292F), Color.White, "GH")
+    SocialProvider.TWITTER -> SocialStyle(Color.Black, Color.White, "X")
+    SocialProvider.YAHOO -> SocialStyle(Color(0xFF6001D2), Color.White, "Y!")
+    SocialProvider.APPLE -> SocialStyle(Color.Black, Color.White, "A")
+}
+
+@Composable
+private fun SocialButton(p: SocialProvider, modifier: Modifier, busy: Boolean, onClick: () -> Unit) {
+    val st = styleOf(p)
+    Surface(
+        onClick = onClick, enabled = !busy, shape = RoundedCornerShape(16.dp), color = st.bg,
+        border = if (st.border) BorderStroke(1.dp, Color(0xFFDADCE0)) else null, modifier = modifier.height(52.dp)
+    ) {
+        Row(Modifier.padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
+            Text(st.glyph, color = st.fg, fontWeight = FontWeight.ExtraBold, fontSize = 18.sp)
+            Text(p.label, color = if (st.bg == Color.White) Color(0xFF1F1F1F) else Color.White, modifier = Modifier.padding(start = 10.dp), fontWeight = FontWeight.Medium, maxLines = 1)
+        }
+    }
+}
+
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@Composable
+fun AuthScreen(vm: VaultViewModel, firstRun: Boolean) {
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val auth = vm.auth
+    var signup by remember { mutableStateOf(false) }
+    var name by remember { mutableStateOf("") }
+    var email by remember { mutableStateOf("") }
+    var password by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+
+    fun finish() { vm.prefs.saveOnboarded(true); vm.page = null; vm.snack = SnackEvent("Welcome to LinkBin") }
+    fun run(block: suspend () -> Result<Unit>) {
+        if (!auth.configured) { error = "Online sign-in is not set up in this build yet. Add google-services.json (see setup notes), or continue without an account."; return }
+        busy = true; error = null
+        scope.launch {
+            val r = block()
+            busy = false
+            if (r.isSuccess) finish() else error = r.exceptionOrNull()?.message ?: "Sign-in failed"
+        }
+    }
+    fun social(p: SocialProvider) {
+        val act = ctx.findActivity() ?: return
+        run { auth.signInWithProvider(act, p) }
+    }
+
+    val look = com.blacklabs.linkbin.ui.theme.LocalLook.current
+    val cs = MaterialTheme.colorScheme
+    val fieldColors = androidx.compose.material3.OutlinedTextFieldDefaults.colors(
+        focusedContainerColor = if (look.dark) Color.White.copy(alpha = 0.06f) else Color.White.copy(alpha = 0.85f),
+        unfocusedContainerColor = if (look.dark) Color.White.copy(alpha = 0.04f) else Color.White.copy(alpha = 0.7f)
+    )
+    Box(Modifier.fillMaxSize()) {
+        com.blacklabs.linkbin.ui.theme.ThemeBackground(look)
+        Column(
+            Modifier.fillMaxSize().navigationBarsPadding().verticalScroll(rememberScrollState()),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            // the LinkBin artwork from the opening screen
+            Box(Modifier.fillMaxWidth()) {
+                LinkBinHero(Modifier.fillMaxWidth().clip(RoundedCornerShape(bottomStart = 36.dp, bottomEnd = 36.dp)))
+                Box(
+                    Modifier.matchParentSize().clip(RoundedCornerShape(bottomStart = 36.dp, bottomEnd = 36.dp))
+                        .background(Brush.verticalGradient(0.7f to Color.Transparent, 1f to look.bg.first().copy(alpha = 0.55f)))
+                )
+            }
+            Text("LinkBin", fontSize = 40.sp, fontWeight = FontWeight.ExtraBold, color = cs.onBackground, modifier = Modifier.padding(top = 6.dp))
+            Text("BLACK LABS TECH", fontSize = 11.sp, letterSpacing = 2.sp, color = cs.onSurfaceVariant)
+            // feature chips, like the opening screen
+            androidx.compose.foundation.layout.FlowRow(
+                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally), verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                listOf(
+                    "Web Links" to com.blacklabs.linkbin.ui.theme.Cat.LINKS, "PDFs & Docs" to com.blacklabs.linkbin.ui.theme.Cat.DOCS,
+                    "Excel & Word" to com.blacklabs.linkbin.ui.theme.Cat.SHEETS, "Photos & Videos" to com.blacklabs.linkbin.ui.theme.Cat.MEDIA,
+                    "APKs & Apps" to com.blacklabs.linkbin.ui.theme.Cat.APPS, "Backup & Vault" to com.blacklabs.linkbin.ui.theme.Cat.BACKUP
+                ).forEach { (label, cat) ->
+                    Row(
+                        Modifier.clip(RoundedCornerShape(20.dp)).background(if (look.dark) Color.White.copy(alpha = 0.08f) else Color.White.copy(alpha = 0.9f))
+                            .border(1.dp, look.cat(cat).copy(alpha = 0.35f), RoundedCornerShape(20.dp)).padding(horizontal = 12.dp, vertical = 7.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Box(Modifier.size(8.dp).clip(CircleShape).background(look.cat(cat)))
+                        Text(label, fontSize = 12.sp, color = cs.onSurface, modifier = Modifier.padding(start = 6.dp))
+                    }
+                }
+            }
+            com.blacklabs.linkbin.ui.home.GlassCard(Modifier.fillMaxWidth().padding(horizontal = 16.dp), corner = 28.dp, topLine = true) {
+                Text(if (signup) "Create your account" else "Welcome to LinkBin", fontWeight = FontWeight.Bold, fontSize = 20.sp, color = cs.onSurface)
+                Text(
+                    if (signup) "One account for your backups and profile." else "Sign in to back up to Google Drive and show your profile.",
+                    fontSize = 13.sp, color = cs.onSurfaceVariant, modifier = Modifier.padding(bottom = 12.dp)
+                )
+                SocialButton(SocialProvider.GOOGLE, Modifier.fillMaxWidth(), busy) { social(SocialProvider.GOOGLE) }
+                Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.weight(1f).height(1.dp).background(cs.outline.copy(alpha = 0.3f)))
+                    Text("  or use email  ", color = cs.onSurfaceVariant, fontSize = 12.sp)
+                    Box(Modifier.weight(1f).height(1.dp).background(cs.outline.copy(alpha = 0.3f)))
+                }
+                if (signup) {
+                    OutlinedTextField(name, { name = it }, label = { Text("Name") }, singleLine = true, shape = RoundedCornerShape(16.dp), colors = fieldColors, modifier = Modifier.fillMaxWidth())
+                    Spacer(Modifier.height(8.dp))
+                }
+                OutlinedTextField(email, { email = it }, label = { Text("Email") }, singleLine = true, shape = RoundedCornerShape(16.dp), colors = fieldColors,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email), modifier = Modifier.fillMaxWidth())
+                Spacer(Modifier.height(8.dp))
+                OutlinedTextField(password, { password = it }, label = { Text("Password") }, singleLine = true, shape = RoundedCornerShape(16.dp), colors = fieldColors,
+                    visualTransformation = PasswordVisualTransformation(),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password), modifier = Modifier.fillMaxWidth())
+                error?.let { Text(it, color = cs.error, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 8.dp), textAlign = TextAlign.Center) }
+                Spacer(Modifier.height(12.dp))
+                Box(
+                    Modifier.fillMaxWidth().height(54.dp).clip(RoundedCornerShape(18.dp))
+                        .background(Brush.horizontalGradient(listOf(look.accent, look.accent2)))
+                        .clickable(enabled = !busy) {
+                            if (email.isBlank() || password.isBlank() || (signup && name.isBlank())) error = "Please fill in every field."
+                            else run { if (signup) auth.signUpEmail(name, email, password) else auth.signInEmail(email, password) }
+                        },
+                    contentAlignment = Alignment.Center
+                ) {
+                    if (busy) CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp, color = Color.White)
+                    else Text(if (signup) "Sign up" else "Log in", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                }
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                    TextButton(onClick = { signup = !signup; error = null }) { Text(if (signup) "I have an account" else "Create an account") }
+                    if (!signup) TextButton(onClick = {
+                        if (email.isBlank()) error = "Type your email first, then tap Forgot password."
+                        else run { auth.resetPassword(email).also { if (it.isSuccess) vm.snack = SnackEvent("Password reset email sent") } }
+                    }) { Text("Forgot password") }
+                }
+            }
+            Spacer(Modifier.height(12.dp))
+            OutlinedButton(
+                onClick = { vm.prefs.saveOnboarded(true); vm.page = null },
+                shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).height(50.dp)
+            ) { Text(if (firstRun) "Continue without an account" else "Not now") }
+            Text(
+                "Your links and files always stay on this phone. An account only adds cloud backup.", style = MaterialTheme.typography.bodySmall,
+                color = cs.onSurfaceVariant, textAlign = TextAlign.Center, modifier = Modifier.padding(horizontal = 24.dp, vertical = 12.dp)
+            )
+            Text(
+                "BLACK LABS TECH", fontSize = 11.sp, letterSpacing = 2.sp, color = cs.onSurface,
+                modifier = Modifier.padding(bottom = 18.dp).clip(RoundedCornerShape(14.dp)).background(cs.onSurface.copy(alpha = 0.06f))
+                    .border(1.dp, cs.outline.copy(alpha = 0.3f), RoundedCornerShape(14.dp)).padding(horizontal = 16.dp, vertical = 7.dp)
+            )
+        }
+    }
+}
+
+internal fun providerLabel(id: String) = when (id) {
+    "google.com" -> "Google"; "facebook.com" -> "Facebook"; "microsoft.com" -> "Microsoft"; "github.com" -> "GitHub"
+    "twitter.com" -> "X"; "yahoo.com" -> "Yahoo"; "apple.com" -> "Apple"; else -> "email"
+}
