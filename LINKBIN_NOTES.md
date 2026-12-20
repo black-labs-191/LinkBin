@@ -31,8 +31,8 @@
   `LinkBin-vX.Y.Z.apk` (softprops/action-gh-release); its text comes from `docs/releases/vX.Y.Z.md`
   (write that file before releasing; CHANGELOG.md gets one line per version). The Claude session's
   git proxy refuses tag pushes and ref/release API writes, so the USER presses Run workflow (Actions →
-  Build LinkBin → Run workflow → version) to publish; Claude only pushes branches and merges PRs. README shows
-  `docs/images/linkbin-promo.png`. First build of this layout passed on 16 Dec 2026 (debug, no secrets).
+  Build LinkBin → Run workflow → version) to publish; Claude only pushes branches and merges PRs.
+  First build of this layout passed on 16 Dec 2026 (debug, no secrets).
 - **Secrets (repo Settings → Secrets and variables → Actions)**, never in the repo:
   `GOOGLE_SERVICES_JSON` (file text), `KEYSTORE_BASE64`, `KEYSTORE_PASSWORD`, `KEY_ALIAS`, `KEY_PASSWORD`.
   The workflow writes `app/google-services.json` and `app/release.keystore` and deletes them after.
