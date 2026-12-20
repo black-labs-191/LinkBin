@@ -1,5 +1,6 @@
 package com.blacklabs.linkbin.ui.tags
 
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -36,6 +37,7 @@ fun TagsScreen(vm: VaultViewModel, padding: PaddingValues) {
     val domains by vm.domainCounts.collectAsStateWithLifecycle()
     val links by vm.allLinks.collectAsStateWithLifecycle()
     var showDomains by remember { mutableStateOf(false) }
+    var term by remember { mutableStateOf("") }
     var renaming by remember { mutableStateOf<String?>(null) }
 
     Column(Modifier.fillMaxSize().padding(top = padding.calculateTopPadding())) {
@@ -43,12 +45,15 @@ fun TagsScreen(vm: VaultViewModel, padding: PaddingValues) {
             FilterChip(selected = !showDomains, onClick = { showDomains = false }, label = { Text("Tags (${tags.size})") })
             FilterChip(selected = showDomains, onClick = { showDomains = true }, label = { Text("Domains (${domains.size})") }, modifier = Modifier.padding(start = 8.dp))
         }
+        androidx.compose.material3.OutlinedTextField(term, { term = it }, Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+            placeholder = { Text(if (showDomains) "Find a domain" else "Find a tag") }, singleLine = true,
+            shape = androidx.compose.foundation.shape.RoundedCornerShape(20.dp))
         if (!showDomains) {
             if (tags.isEmpty()) {
                 Text("No tags yet. Add tags when saving a link, or set an auto-tag rule for a domain in Settings.", modifier = Modifier.padding(16.dp))
             }
             LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = padding.calculateBottomPadding())) {
-                items(tags, key = { it.first }) { (tag, count) ->
+                items(tags.filter { it.first.contains(term.trim(), true) }, key = { it.first }) { (tag, count) ->
                     ListItem(
                         headlineContent = { Text("#$tag") },
                         supportingContent = { Text("$count link(s)") },
@@ -60,7 +65,7 @@ fun TagsScreen(vm: VaultViewModel, padding: PaddingValues) {
         } else {
             val icons = links.groupBy { it.domain }.mapValues { e -> e.value.firstOrNull { it.faviconUrl.isNotBlank() }?.faviconUrl ?: "" }
             LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = padding.calculateBottomPadding())) {
-                items(domains, key = { it.first }) { (domain, count) ->
+                items(domains.filter { it.first.contains(term.trim(), true) }, key = { it.first }) { (domain, count) ->
                     val unread = links.filter { it.domain == domain && !it.read && !it.archived }
                     ListItem(
                         headlineContent = { Text(domain) },

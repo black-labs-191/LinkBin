@@ -150,8 +150,12 @@ fun PinnedSection(vm: VaultViewModel, onEdit: () -> Unit) {
                             .then(if (style == "card") Modifier.background(MaterialTheme.colorScheme.surfaceContainer).padding(vertical = 10.dp) else Modifier.padding(vertical = 4.dp)),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
-                        if (p.target == "page:CHATS" && preferredStyle(prefs, "pin.style." + p.target) == "theme") {
-                            Box(Modifier.size(if (cols >= 5) 48.dp else 56.dp), contentAlignment = Alignment.Center) {
+                        if (p.target == "page:CHATS") {
+                            val art = Studio.parse(preferredStyle(prefs, "pin.style." + p.target))
+                            val shape = art?.shape ?: pinShape(style)
+                            Box(Modifier.size(if (cols >= 5) 48.dp else 56.dp)
+                                .softShadow(shape, 5.dp, Color(0xFF7D3486), .22f).clip(shape)
+                                .background(Color.White).ornament(art, Color(0xFF8B2582)).padding(2.dp), contentAlignment = Alignment.Center) {
                                 LinkSoulsLogo(Modifier.size(56.dp))
                             }
                         } else {

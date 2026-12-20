@@ -68,6 +68,12 @@ fun WallpaperSheet(vm: VaultViewModel, onDismiss: () -> Unit) {
         }
     }
     ModalBottomSheet(onDismissRequest = onDismiss) {
+        Box(Modifier.fillMaxWidth().height(92.dp).padding(horizontal = 18.dp).clip(RoundedCornerShape(20.dp)), contentAlignment = Alignment.Center) {
+            Wallpapers.Background(prefs)
+            androidx.compose.material3.Surface(shape = RoundedCornerShape(16.dp)) {
+                Text("LinkBin", Modifier.padding(horizontal = 20.dp, vertical = 8.dp), style = MaterialTheme.typography.titleMedium)
+            }
+        }
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).navigationBarsPadding().padding(horizontal = 20.dp, vertical = 4.dp)) {
             Text("Customize background", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
             Text("Text colours switch automatically so everything stays readable.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)

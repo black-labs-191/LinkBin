@@ -186,7 +186,7 @@ fun ToolsScreen(vm: VaultViewModel, padding: PaddingValues, actions: HomeActions
             Tool("Import / export", "JSON, CSV and HTML bookmarks", Icons.Rounded.SwapVert, Color(0xFF00ACC1), "tab:SETTINGS") { vm.tab = Tab.SETTINGS }
         ),
         "Make it yours" to listOf(
-            Tool("Themes", "${com.blacklabs.linkbin.ui.theme.ThemeEngine.count} themes in ${com.blacklabs.linkbin.ui.theme.ThemeFamilies.size} types", Icons.Rounded.Palette, Color(0xFFE91E63), "page:THEME") { vm.page = Page.THEME },
+            Tool("Themes", "Browse styles · 20 colours per style", Icons.Rounded.Palette, Color(0xFFE91E63), "page:THEME") { vm.page = Page.THEME },
             Tool("Bottom bar", "${com.blacklabs.linkbin.ui.nav.BarKit.presets.size} ready bars or build your own", Icons.Rounded.Widgets, Color(0xFF475569), "page:NAVBAR") { vm.page = Page.NAVBAR },
             Tool("Customizations", "Icon, fonts, popups, tabs and more", Icons.Rounded.Tune, Color(0xFF00897B), "page:CUSTOMS") { vm.page = Page.CUSTOMS },
             Tool("Lock LinkBin", "PIN and fingerprint", Icons.Rounded.Lock, Color(0xFF455A64), "tab:SETTINGS") { vm.tab = Tab.SETTINGS }
@@ -268,9 +268,10 @@ fun OfficeScreen(vm: VaultViewModel, padding: PaddingValues, actions: HomeAction
     val ctx = LocalContext.current
     val files by vm.files.collectAsStateWithLifecycle()
     var filter by rememberSaveable { mutableStateOf("all") }
+    var fileQuery by rememberSaveable { mutableStateOf("") }
     val order = vm.prefs.custom("office.sort", "Newest")
-    val docs = remember(files, filter, order) {
-        files.filter { it.kind in setOf("sheet", "doc", "pdf") && (filter == "all" || it.kind == filter) }.ordered(order)
+    val docs = remember(files, filter, order, fileQuery) {
+        files.filter { it.name.contains(fileQuery.trim(), true) && it.kind in setOf("sheet", "doc", "pdf") && (filter == "all" || it.kind == filter) }.ordered(order)
     }
     val look = LocalLook.current
     LazyVerticalGrid(
@@ -282,6 +283,7 @@ fun OfficeScreen(vm: VaultViewModel, padding: PaddingValues, actions: HomeAction
             Column {
                 com.blacklabs.linkbin.ui.common.TabTitle("Office", Modifier.fillMaxWidth())
                 FeatureBanner(Icons.Rounded.Description, "${docs.size} documents", sizeText(docs.sumOf { it.size }) + " · Excel, Word and PDF", Color(0xFF3858B4))
+                OutlinedTextField(fileQuery, { fileQuery = it }, Modifier.fillMaxWidth(), singleLine = true, label = { Text("Find a document") })
                 LibraryOrder(order) { vm.prefs.saveCustom("office.sort", it) }
             }
         }
@@ -354,9 +356,10 @@ fun MediaScreen(vm: VaultViewModel, padding: PaddingValues, actions: HomeActions
     val files by vm.files.collectAsStateWithLifecycle()
     var filter by rememberSaveable { mutableStateOf("all") }
     var selected by remember { mutableStateOf(setOf<Long>()) }
+    var fileQuery by rememberSaveable { mutableStateOf("") }
     val order = vm.prefs.custom("media.sort", "Newest")
-    val media = remember(files, filter, order) {
-        files.filter { it.kind in setOf("image", "video", "audio") && (filter == "all" || it.kind == filter) }.ordered(order)
+    val media = remember(files, filter, order, fileQuery) {
+        files.filter { it.name.contains(fileQuery.trim(), true) && it.kind in setOf("image", "video", "audio") && (filter == "all" || it.kind == filter) }.ordered(order)
     }
     val look = LocalLook.current
     Column(Modifier.fillMaxSize().padding(top = padding.calculateTopPadding())) {
@@ -376,7 +379,8 @@ fun MediaScreen(vm: VaultViewModel, padding: PaddingValues, actions: HomeActions
                 )
             }
         }
-        Box(Modifier.padding(horizontal = 16.dp)) {
+        Column(Modifier.padding(horizontal = 16.dp)) {
+            OutlinedTextField(fileQuery, { fileQuery = it }, Modifier.fillMaxWidth(), singleLine = true, label = { Text("Find photos, videos or music") })
             LibraryOrder(order) { vm.prefs.saveCustom("media.sort", it) }
         }
         val gridState = androidx.compose.foundation.lazy.grid.rememberLazyGridState()

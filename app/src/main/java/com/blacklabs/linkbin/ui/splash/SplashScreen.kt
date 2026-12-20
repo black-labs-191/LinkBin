@@ -195,6 +195,16 @@ fun SplashScreen(
         Bitmap.createBitmap(b, 0, BAND_TOP, b.width, b.height - BAND_TOP)
     }
     val cords = remember { listOf(Cord(false),Cord(true)) }
+    // The original artwork includes an obsolete theme count. Keep the label in
+    // artwork coordinates so the same text follows both opening layers.
+    val themeLabel = remember {
+        Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = 0xff151924.toInt()
+            typeface = android.graphics.Typeface.DEFAULT_BOLD
+            textSize = 20f
+            textAlign = Paint.Align.CENTER
+        }
+    }
     val meshPaint = remember { Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG) }
     val mesh = remember { FloatArray((MESH_W + 1) * (MESH_H + 1) * 2) }
 
@@ -207,8 +217,13 @@ fun SplashScreen(
         Canvas(Modifier.fillMaxSize()) {
             val t = total * (clockT / duration).coerceIn(0f,1f)
             openingFrame { sky ->
+                fun label() {
+                    drawRect(Color(0xfff7f9fc), Offset(370f, 1081f), Size(146f, 35f))
+                    drawIntoCanvas { it.nativeCanvas.drawText("Theme studio", 443f, 1106f, themeLabel) }
+                }
                 if (t <= .10f) {
                     artwork(poster)
+                    label()
                     return@openingFrame
                 }
                 artwork(base)
@@ -223,6 +238,7 @@ fun SplashScreen(
                 }
                 // Start on the supplied poster, then hand off to its moving layers.
                 if (t < .42f) artwork(poster, alpha = 1f - smooth(.10f, .42f, t))
+                label()
             }
         }
     }

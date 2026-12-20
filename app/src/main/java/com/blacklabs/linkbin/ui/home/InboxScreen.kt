@@ -103,7 +103,8 @@ fun InboxScreen(vm: VaultViewModel) {
     LaunchedEffect(Unit) { Inbox.seedTips(ctx) }
     BackHandler { vm.page = null }
     val types = listOf("all" to "All") + items.map { it.type }.distinct().map { it to kindOf(it).label }
-    val shown = items.filter { filter == "all" || it.type == filter }
+    var unreadOnly by remember { mutableStateOf(false) }
+    val shown = items.filter { (!unreadOnly || !it.read) && (filter == "all" || it.type == filter) }
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
             PageHeader("Notifications", "${items.count { !it.read }} new · ${items.size} in total", onBack = { vm.page = null }) {
@@ -122,6 +123,7 @@ fun InboxScreen(vm: VaultViewModel) {
                 }
             }
             LazyRow(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                item { FilterChip(unreadOnly, { unreadOnly = !unreadOnly }, label = { Text("Unread only") }) }
                 items(types) { (k, l) -> FilterChip(selected = filter == k, onClick = { filter = k }, label = { Text(l) }) }
             }
             if (shown.isEmpty()) Column(Modifier.fillMaxWidth().padding(40.dp), horizontalAlignment = Alignment.CenterHorizontally) {

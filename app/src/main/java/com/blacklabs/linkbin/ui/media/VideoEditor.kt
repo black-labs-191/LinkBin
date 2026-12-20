@@ -264,9 +264,9 @@ fun VideoEditor(vm: VaultViewModel, files: List<FileEntity>, onClose: () -> Unit
     BackHandler { if (!exporting) confirmExit = true }
 
     Column(Modifier.fillMaxSize().background(Color(0xFF0E1013)).statusBarsPadding().navigationBarsPadding()) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().background(androidx.compose.ui.graphics.Brush.horizontalGradient(listOf(Color(0xFF39245F), Color(0xFF101622)))).padding(horizontal = 8.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             TextButton(onClick = { confirmExit = true }, enabled = !exporting) { Text("Close", color = Color.White) }
-            Text("Video editor", Modifier.weight(1f), color = Color.White, fontWeight = FontWeight.SemiBold)
+            Text("Timeline · " + timeText(clips.sumOf { ((it.end - it.start) / it.speed).toLong() }), Modifier.weight(1f), color = Color.White, fontWeight = FontWeight.SemiBold)
             Button(onClick = { export() }, enabled = !exporting && clips.isNotEmpty()) { Text(if (exporting) "${(progress * 100).toInt()}%" else "Export") }
         }
         if (exporting) LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth())
@@ -323,6 +323,7 @@ fun VideoEditor(vm: VaultViewModel, files: List<FileEntity>, onClose: () -> Unit
                 "speed" -> {
                     Text("Speed ${c.speed}x", color = Color.White, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 16.dp))
                     LazyRow(contentPadding = PaddingValues(horizontal = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        item { Pill("Apply speed to all") { clips.forEach { it.speed = c.speed } } }
                         items(listOf(0.25f, 0.5f, 0.75f, 1f, 1.5f, 2f, 3f, 4f)) { s -> Pill("${s}x", c.speed == s) { c.speed = s } }
                     }
                     Row(Modifier.padding(horizontal = 10.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -332,6 +333,13 @@ fun VideoEditor(vm: VaultViewModel, files: List<FileEntity>, onClose: () -> Unit
                 }
                 "filters" -> {
                     LazyRow(contentPadding = PaddingValues(horizontal = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        item { Pill("Match all clips") {
+                            clips.forEach { clip ->
+                                clip.filter = c.filter; clip.brightness = c.brightness
+                                clip.contrast = c.contrast; clip.saturation = c.saturation
+                            }
+                            vm.say("Applied the look to ${clips.size} clips")
+                        } }
                         items(VideoFilters) { (k, l) -> Pill(l, c.filter == k) { c.filter = k } }
                     }
                     SliderRow("Brightness", c.brightness) { c.brightness = it }

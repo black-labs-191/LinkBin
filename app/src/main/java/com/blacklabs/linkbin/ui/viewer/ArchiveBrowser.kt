@@ -163,7 +163,7 @@ fun ArchiveView(vm: VaultViewModel, file: FileEntity, onClose: () -> Unit) {
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
             // top bar
-            Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.primaryContainer).padding(horizontal = 6.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = { if (path.isNotEmpty()) path = path.substringBeforeLast('/', "") else onClose() }) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back") }
                 if (search != null) {
                     OutlinedTextField(search ?: "", { search = it }, singleLine = true, placeholder = { Text("Search inside") }, modifier = Modifier.weight(1f))
@@ -182,6 +182,10 @@ fun ArchiveView(vm: VaultViewModel, file: FileEntity, onClose: () -> Unit) {
                             DropdownMenuItem(text = { Text((if (sort == k) "✓ " else "") + l) }, onClick = { menu = false; sort = k; prefs.saveCustom("arc.sort", k) })
                         }
                         DropdownMenuItem(text = { Text((if (foldersFirst) "✓ " else "") + "Folders first") }, onClick = { menu = false; foldersFirst = !foldersFirst; prefs.saveCustom("arc.foldersFirst", if (foldersFirst) "1" else "0") })
+                        DropdownMenuItem(text = { Text("Select files over 10 MiB") }, onClick = {
+                            menu = false; picked = clean.filter { it.size > 10L * 1024 * 1024 }.map { it.name }.toSet()
+                            if (picked.isEmpty()) vm.say("No files over 10 MiB")
+                        })
                         DropdownMenuItem(text = { Text("Select everything") }, onClick = { menu = false; picked = clean.map { it.name }.toSet() })
                         DropdownMenuItem(text = { Text("Open with another app") }, onClick = { menu = false; vm.openExternally(ctx, file) })
                     }

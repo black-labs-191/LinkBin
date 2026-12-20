@@ -41,6 +41,7 @@ object Studio {
 }
 
 data class Design(val pattern: Int, val form: Int) {
+    val label get() = Studio.patterns[pattern] + " · " + Studio.silhouettes[form]
     val art by lazy { SurfaceArt(form, (pattern + form) % Studio.finishes.size) }
     fun style(dark: Boolean): LookStyle = if (dark) {
         when (form % 5) {
@@ -118,7 +119,7 @@ fun Modifier.ornament(art: SurfaceArt?, ink: Color): Modifier {
 
 /** Repeat the pattern at a density-independent scale, in the gallery and on the live page. */
 fun DrawScope.drawPattern(s: ThemeSpec, design: Design) {
-    val cell = 84.dp.toPx()
+    val cell = (58 + (design.form % 5) * 14).dp.toPx()
     val pen = 1.6.dp.toPx()
     val stroke = Stroke(pen)
     val path = Path()
@@ -128,7 +129,7 @@ fun DrawScope.drawPattern(s: ThemeSpec, design: Design) {
         val p = Offset(x,y)
         val mid = p + Offset(cell/2,cell/2)
         val color = if ((row + col) % 2 == 0) s.accent else s.accent2
-        val c = color.copy(alpha = if (s.dark) .16f else .13f)
+        val c = color.copy(alpha = if (s.dark) .25f else .21f)
         fun line(x1: Float,y1: Float,x2: Float,y2: Float, width: Float = pen) =
             drawLine(c,p+Offset(x1*cell,y1*cell),p+Offset(x2*cell,y2*cell),width)
         when (design.pattern) {
@@ -175,4 +176,20 @@ fun DrawScope.drawPattern(s: ThemeSpec, design: Design) {
             }
         }
     }
+}
+
+
+// Interleave patterns so adjacent previews differ in both silhouette and backdrop.
+fun styleGallery(dark: Boolean, search: String = ""): List<ThemeFamily> {
+    val term = search.trim()
+    val matching = ThemeFamilies.filter { f ->
+        f.dark == dark && (f.design?.label ?: f.label).contains(term, ignoreCase = true)
+    }
+    val n = Studio.silhouettes.size
+    val studio = matching.filter { it.design != null }.sortedBy {
+        val d = requireNotNull(it.design)
+        ((d.form - d.pattern + n) % n) * Studio.patterns.size + d.pattern
+    }
+    val classic = matching.filter { it.design == null }
+    return classic.take(1) + studio + classic.drop(1)
 }

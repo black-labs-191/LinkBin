@@ -95,6 +95,7 @@ fun ImageEditor(vm: VaultViewModel, file: FileEntity, onClose: () -> Unit) {
     val cs = MaterialTheme.colorScheme
     var base by remember { mutableStateOf<Bitmap?>(null) }
     var edit by remember { mutableStateOf(ImageEdit()) }
+    var original by remember { mutableStateOf(false) }
     var tab by remember { mutableStateOf("crop") }
     var param by remember { mutableStateOf("brightness") }
     var aspect by remember { mutableStateOf(0f) }    // 0 = free
@@ -144,9 +145,9 @@ fun ImageEditor(vm: VaultViewModel, file: FileEntity, onClose: () -> Unit) {
     }
 
     Column(Modifier.fillMaxSize().background(Color(0xFF111316)).statusBarsPadding().navigationBarsPadding()) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().background(androidx.compose.ui.graphics.Brush.horizontalGradient(listOf(Color(0xFF163750), Color(0xFF101622)))).padding(horizontal = 8.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             TextButton(onClick = onClose) { Text("Cancel", color = Color.White) }
-            Text("Edit photo", Modifier.weight(1f), color = Color.White, fontWeight = FontWeight.SemiBold)
+            Box(Modifier.weight(1f)) { Pill(if (original) "After" else "Before", original) { original = !original } }
             TextButton(onClick = { edit = ImageEdit(); markup.clear(); aspect = 0f }) { Text("Reset", color = Color.White) }
             Box {
                 Button(onClick = { saveMenu = true }, enabled = !saving && b != null) { Text(if (saving) "Saving…" else "Save") }
@@ -159,6 +160,7 @@ fun ImageEditor(vm: VaultViewModel, file: FileEntity, onClose: () -> Unit) {
         Box(Modifier.weight(1f).fillMaxWidth().padding(12.dp), contentAlignment = Alignment.Center) {
             when {
                 b == null -> CircularProgressIndicator()
+                original -> Image(b.asImageBitmap(), "Original", Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
                 tab == "crop" -> geo?.let { g -> CropBox(g, edit.crop, aspect) { edit = edit.copy(crop = it) } }
                 tab == "markup" -> full?.let { MarkupSurface(it, markup, Modifier.fillMaxSize()) }
                 else -> full?.let { Image(it, null, Modifier.fillMaxSize(), contentScale = ContentScale.Fit) }
@@ -233,9 +235,9 @@ fun Pill(label: String, selected: Boolean = false, onClick: () -> Unit) {
     val cs = MaterialTheme.colorScheme
     Text(
         label,
-        Modifier.clip(RoundedCornerShape(16.dp)).background(if (selected) cs.primary else Color(0xFF2A2E35)).clickable(onClick = onClick)
+        Modifier.clip(RoundedCornerShape(12.dp)).background(if (selected) Color(0xFF8CEAD9) else Color(0xFF252F41)).clickable(onClick = onClick)
             .padding(horizontal = 14.dp, vertical = 8.dp),
-        color = if (selected) cs.onPrimary else Color.White, fontSize = 13.sp
+        color = if (selected) Color(0xFF102843) else Color.White, fontSize = 13.sp
     )
 }
 

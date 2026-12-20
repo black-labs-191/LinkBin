@@ -101,6 +101,7 @@ import com.blacklabs.linkbin.ui.nav.barTabsFrom
 import com.blacklabs.linkbin.ui.nav.saveBar
 import com.blacklabs.linkbin.ui.nav.saveSavedBars
 import com.blacklabs.linkbin.ui.nav.savedBars
+import com.blacklabs.linkbin.ui.theme.Cat
 import com.blacklabs.linkbin.ui.theme.LocalLook
 import com.blacklabs.linkbin.ui.theme.Palettes
 import com.blacklabs.linkbin.ui.theme.ThemeBackground
@@ -126,17 +127,7 @@ fun CustomizationsScreen(vm: VaultViewModel) {
         var ic by remember { mutableStateOf(prefs.custom("settings.icons", "squares")) }
         AlertDialog(
             onDismissRequest = { settingsAsk = false },
-            title = { Text("Settings page style") },
-            text = {
-                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("Rows", fontWeight = FontWeight.SemiBold)
-                    androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        SettingsLook.styles.forEach { (k, l) -> FilterChip(selected = st == k, onClick = { st = k; prefs.saveCustom("settings.style", k) }, label = { Text(l) }) }
-                    }
-                    Text("Icons", fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 6.dp))
-                    androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        SettingsLook.icons.forEach { (k, l) -> FilterChip(selected = ic == k, onClick = { ic = k; prefs.saveCustom("settings.icons", k) }, label = { Text(l) }) }
-                    }
+            title = { Column { Text("Settings page style")
                     Text("Preview", fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 6.dp))
                     androidx.compose.runtime.CompositionLocalProvider(LocalSettingsStyle provides (st to ic)) {
                         if (st == "tiles") Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -147,22 +138,34 @@ fun CustomizationsScreen(vm: VaultViewModel) {
                             SettingRow(Icons.Rounded.Widgets, Color(0xFF475569), "Bottom bar", "${com.blacklabs.linkbin.ui.nav.BarKit.presets.size} bars") {}
                         }
                     }
+ } },
+            text = {
+                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("Rows", fontWeight = FontWeight.SemiBold)
+                    androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        SettingsLook.styles.forEach { (k, l) -> FilterChip(selected = st == k, onClick = { st = k; prefs.saveCustom("settings.style", k) }, label = { Text(l) }) }
+                    }
+                    Text("Icons", fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 6.dp))
+                    androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        SettingsLook.icons.forEach { (k, l) -> FilterChip(selected = ic == k, onClick = { ic = k; prefs.saveCustom("settings.icons", k) }, label = { Text(l) }) }
+                    }
+
                 }
             },
             confirmButton = { TextButton(onClick = { settingsAsk = false }) { Text("Done") } }
         )
     }
-    SettingsPage("Customizations", "Make every part of LinkBin your own", onBack = { vm.page = null }) {
-        Box(Modifier.fillMaxWidth().height(118.dp).clip(RoundedCornerShape(22.dp))) {
+    SettingsPage("Customizations", "Make every part of LinkBin your own", onBack = { vm.page = null }, preview = {         Box(Modifier.fillMaxWidth().height(118.dp).clip(RoundedCornerShape(22.dp))) {
             ThemeBackground(LocalLook.current)
             BarPreview(prefs.barConfig(), barTabsFrom(prefs.navTabs), Modifier.fillMaxSize().padding(bottom = 8.dp))
         }
+ }) {
         fun pin(target: String, label: String) { vm.pinAsk = com.blacklabs.linkbin.PinAsk(target, label, 0xFF12857A) }
         Group("Colours & style") {
             HubRow(Icons.Rounded.Autorenew, "Auto styles", "Schedule bars, icons, tiles, popups, chat and each tab separately") { rotate = true }
             HubRow(Icons.Rounded.Apps, "Icon packs", "${com.blacklabs.linkbin.ui.common.packNames.size} app-wide styles · preview or restore the original icons") { iconPacks = true }
             HubRow(Icons.Rounded.Widgets, "Tile & bubble styles", "${com.blacklabs.linkbin.ui.theme.Studio.choices.size} designs · style individual tiles, shortcuts and chat bubbles") { showStyles = true }
-            HubRow(Icons.Rounded.Palette, "Themes", "${com.blacklabs.linkbin.ui.theme.ThemeFamilies.size} types × ${com.blacklabs.linkbin.ui.theme.ThemePalettes.size} colours · ${ThemeEngine.count} themes", { pin("page:THEME", "Themes") }) { vm.page = Page.THEME }
+            HubRow(Icons.Rounded.Palette, "Themes", "Over 300 styles · 20 colours per style", { pin("page:THEME", "Themes") }) { vm.page = Page.THEME }
             HubRow(Icons.Rounded.Autorenew, "Auto theme change", com.blacklabs.linkbin.ui.theme.ThemeAuto.label(prefs), { pin("page:THEME", "Themes") }) { vm.page = Page.THEME }
             HubRow(Icons.Rounded.Wallpaper, "Background", "Theme art, colours, gradients or your own photo") { vm.page = null; vm.wallpaperSheet = true }
             HubRow(Icons.Rounded.FontDownload, "Fonts", "${com.blacklabs.linkbin.ui.theme.AppFonts.list.size} fonts for the whole app, or your own .ttf", { pin("page:FONTS", "Fonts") }) { vm.page = Page.FONTS }
@@ -211,12 +214,21 @@ fun CustomizationsScreen(vm: VaultViewModel) {
 @Composable
 private fun HubRow(icon: ImageVector, title: String, sub: String, onLongClick: (() -> Unit)? = null, onClick: () -> Unit) {
     val look = LocalLook.current
+    val category = when (icon) {
+        Icons.Rounded.Palette, Icons.Rounded.Wallpaper, Icons.Rounded.Home -> Cat.MEDIA
+        Icons.Rounded.Widgets, Icons.Rounded.Dashboard, Icons.Rounded.ChatBubbleOutline -> Cat.DOCS
+        Icons.Rounded.Apps, Icons.Rounded.Tab -> Cat.APPS
+        Icons.Rounded.FontDownload, Icons.Rounded.TextFields -> Cat.SHEETS
+        Icons.Rounded.ViewAgenda, Icons.Rounded.AddToHomeScreen -> Cat.BACKUP
+        else -> Cat.LINKS
+    }
+    val tint = look.cat(category)
     Row(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).combinedClickable(onClick = onClick, onLongClick = onLongClick).padding(vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Box(
-            Modifier.size(42.dp).clip(RoundedCornerShape(13.dp)).background(Brush.linearGradient(listOf(look.accent, look.accent2))),
+            Modifier.size(42.dp).clip(RoundedCornerShape(13.dp)).background(Brush.linearGradient(listOf(com.blacklabs.linkbin.ui.theme.mix(tint, Color.White, .13f), tint))),
             contentAlignment = Alignment.Center
         ) { Icon(icon, null, tint = Color.White, modifier = Modifier.size(22.dp)) }
         Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
@@ -422,15 +434,13 @@ fun TabsCustomScreen(vm: VaultViewModel) {
     val prefs = vm.prefs
     val tab = vm.customTab
     val tabName = TabLooks.tabs.firstOrNull { it.first == tab }?.second ?: "Home"
-    SettingsPage("Customize each tab", "Pick a tab, then change how it looks", onBack = { vm.page = Page.CUSTOMS }) {
+    SettingsPage("Customize each tab", "Pick a tab, then change how it looks", onBack = { vm.page = Page.CUSTOMS }, preview = { TabPreview(prefs, tab, tabName) }) {
         androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             TabLooks.tabs.forEach { (k, l) ->
                 val changed = isCustomised(prefs, k)
                 FilterChip(selected = tab == k, onClick = { vm.customTab = k }, label = { Text(if (changed) "$l •" else l) })
             }
         }
-        // live preview of the header with this tab's look
-        TabPreview(prefs, tab, tabName)
         Group("Title") {
             var title by remember(tab) { mutableStateOf(prefs.tabValue(tab, "title", "")) }
             var sub by remember(tab) { mutableStateOf(prefs.tabValue(tab, "subtitle", "")) }
@@ -722,7 +732,7 @@ private fun PinPickerDialog(vm: VaultViewModel, onClose: () -> Unit) {
 fun FontsScreen(vm: VaultViewModel) {
     val prefs = vm.prefs
     val ctx = androidx.compose.ui.platform.LocalContext.current
-    val current = prefs.custom("font.family", "app")
+    val current = prefs.custom("font.family", "serif")
     val ttf = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
             val ok = try {
@@ -738,7 +748,7 @@ fun FontsScreen(vm: VaultViewModel) {
             } else vm.say("That file is not a font LinkBin can read")
         }
     }
-    SettingsPage("Fonts", "One font for the whole app", onBack = { vm.page = Page.CUSTOMS }) {
+    SettingsPage("Fonts", "One font for the whole app", onBack = { vm.page = Page.CUSTOMS }, preview = { Text("LinkBin · Aa Bb 123", style = MaterialTheme.typography.headlineMedium) }) {
         Group("Text size") {
             OptionChipsRaw(listOf("0.85" to "Small", "0.92" to "Compact", "1.0" to "Normal", "1.1" to "Large", "1.2" to "Larger", "1.3" to "Huge"),
                 listOf("0.85", "0.92", "1.0", "1.1", "1.2", "1.3").minByOrNull { kotlin.math.abs(it.toFloat() - prefs.fontScale) } ?: "1.0") { prefs.saveFontScale(it.toFloat()) }
@@ -790,7 +800,7 @@ fun PopupsScreen(vm: VaultViewModel) {
     val styles = com.blacklabs.linkbin.ui.common.PopupStyles.list
     val groups = listOf("Original") + com.blacklabs.linkbin.ui.theme.Studio.finishes
     var group by remember { mutableStateOf((com.blacklabs.linkbin.ui.theme.Studio.parse(current)?.finish ?: -1) + 1) }
-    SettingsPage("Popups", "How questions and message boxes look", onBack = { vm.page = Page.CUSTOMS }) {
+    SettingsPage("Popups", "How questions and message boxes look", onBack = { vm.page = Page.CUSTOMS }, preview = { com.blacklabs.linkbin.ui.common.PopupPreview(current, Modifier.fillMaxWidth(.78f)) }) {
         Text("${styles.size} styles · tap a preview to apply it", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Choices(groups.mapIndexed { i, label -> i.toString() to label }, group.toString()) { group = it.toInt() }
         TextButton(onClick = { tryIt = true }) { Text("Try current popup") }

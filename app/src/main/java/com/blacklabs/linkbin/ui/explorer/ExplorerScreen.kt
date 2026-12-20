@@ -159,7 +159,7 @@ fun ExplorerScreen(vm: VaultViewModel) {
 
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
-            PageHeader("File explorer", if (mode == "basic") "Basic · tap Advanced for every tool" else "Advanced · tabs, hidden files, every tool", onBack = { vm.page = null }) {
+            PageHeader("File explorer", if (mode == "basic") "Storage & categories" else "Tabs & file operations", onBack = { vm.page = null }) {
                 Row(Modifier.clip(RoundedCornerShape(20.dp)).background(MaterialTheme.colorScheme.surfaceContainerHigh)) {
                     listOf("basic" to "Basic", "advanced" to "Advanced").forEach { (k, l) ->
                         Text(l, Modifier.clip(RoundedCornerShape(20.dp)).background(if (mode == k) MaterialTheme.colorScheme.primary else Color.Transparent)
@@ -285,15 +285,36 @@ fun ExplorerScreen(vm: VaultViewModel) {
                     }
                 }
             }
-            val list = files
-            if (list == null) Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
-            else if (list.isEmpty()) Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Icon(Icons.Rounded.FolderOpen, null, Modifier.size(64.dp), tint = MaterialTheme.colorScheme.outline)
-                    Text(if (q.isNullOrBlank()) "This folder is empty" else "Nothing found", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            var filter by remember(dir.path, q) { mutableStateOf("All") }
+            val list by produceState<List<File>?>(null, files, filter) {
+                val source = files
+                value = if (source == null || filter == "All") source else withContext(Dispatchers.IO) {
+                    val cutoff = System.currentTimeMillis() - 7L * 86_400_000
+                    source.filter { file -> when (filter) {
+                        "Folders" -> file.isDirectory
+                        "Large" -> file.isFile && file.length() >= 100L * 1024 * 1024
+                        "This week" -> file.lastModified() >= cutoff
+                        "Archives" -> isArchive(file)
+                        else -> true
+                    } }
                 }
             }
-            else FileList(list, selected, grid, onTap = { f ->
+            LazyRow(Modifier.fillMaxWidth(), contentPadding = PaddingValues(horizontal = 12.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf("All", "Folders", "This week", "Large", "Archives").forEach { label ->
+                    item { FilterChip(filter == label, { filter = label; selected = emptySet() },
+                        label = { Text(if (label == "Large") "100 MiB+" else label) }) }
+                }
+            }
+            val visible = list
+            if (visible == null) Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+            else if (visible.isEmpty()) Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Icon(Icons.Rounded.FolderOpen, null, Modifier.size(64.dp), tint = MaterialTheme.colorScheme.outline)
+                    Text(if (filter != "All") "No matches · Try All" else if (q.isNullOrBlank()) "This folder is empty" else "Nothing found", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+            else FileList(visible, selected, grid, onTap = { f ->
                 when {
                     selected.isNotEmpty() -> selected = if (f.path in selected) selected - f.path else selected + f.path
                     f.isDirectory -> go(f.path)
@@ -386,10 +407,23 @@ private fun BasicHome(vm: VaultViewModel, bookmarks: List<String>, onOpen: (Stri
     val vols = remember { FileOps.volumes(ctx) }
     val root = android.os.Environment.getExternalStorageDirectory().path
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        val last = vm.prefs.custom("fx.last", root)
+        if (last != root && File(last).isDirectory) {
+            Surface(onClick = { onOpen(last) }, shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.primaryContainer) {
+                Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Rounded.History, null)
+                    Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
+                        Text("Resume browsing", fontSize = 12.sp)
+                        Text(File(last).name, fontWeight = FontWeight.Bold, maxLines = 1)
+                    }
+                    Icon(Icons.Rounded.ChevronRight, null)
+                }
+            }
+        }
         vols.forEach { v ->
             val used = (v.total - v.free).coerceAtLeast(0)
             Surface(shape = RoundedCornerShape(22.dp), modifier = Modifier.fillMaxWidth().clickable { onOpen(v.path) }) {
-                Column(Modifier.background(Brush.linearGradient(listOf(look.accent, look.accent2))).padding(16.dp)) {
+                Column(Modifier.background(Brush.linearGradient(listOf(Color(0xFF152344), Color(0xFF174F67), Color(0xFF007769)))).padding(16.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(if (v.name.startsWith("Internal")) Icons.Rounded.PhoneAndroid else Icons.Rounded.SdCard, null, tint = Color.White)
                         Text("  " + v.name, color = Color.White, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
@@ -397,6 +431,8 @@ private fun BasicHome(vm: VaultViewModel, bookmarks: List<String>, onOpen: (Stri
                     }
                     LinearProgressIndicator(progress = { if (v.total > 0) used.toFloat() / v.total else 0f }, modifier = Modifier.fillMaxWidth().padding(top = 10.dp).height(8.dp).clip(RoundedCornerShape(4.dp)),
                         color = Color.White, trackColor = Color.White.copy(alpha = 0.3f))
+                    Text(if (v.total > 0) "${(100.0 * used / v.total).toInt()}% used" else "Storage",
+                        fontSize = 26.sp, fontWeight = FontWeight.Bold, color = Color.White, modifier = Modifier.padding(top = 8.dp))
                     Text("${sizeText(v.free)} free", color = Color.White.copy(alpha = 0.9f), fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp))
                 }
             }
@@ -407,11 +443,11 @@ private fun BasicHome(vm: VaultViewModel, bookmarks: List<String>, onOpen: (Stri
             Triple("audio", "Audio", Icons.Rounded.AudioFile to Color(0xFF8259DC)), Triple("doc", "Documents", Icons.Rounded.Description to Color(0xFF2F6BD6)),
             Triple("apk", "APKs", Icons.Rounded.Android to Color(0xFF3DAA5C)), Triple("archive", "Archives", Icons.Rounded.FolderZip to Color(0xFFE8561A))
         )
-        cats.chunked(3).forEach { row ->
+        cats.chunked(if (androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp > 620) 6 else 2).forEach { row ->
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 row.forEach { (k, l, ic) ->
                     Column(
-                        Modifier.weight(1f).clip(RoundedCornerShape(20.dp)).background(ic.second.copy(alpha = 0.12f)).clickable { onKind(k) }.padding(vertical = 16.dp),
+                        Modifier.weight(1f).clip(RoundedCornerShape(20.dp)).background(Brush.linearGradient(listOf(ic.second.copy(alpha = .18f), MaterialTheme.colorScheme.surface))).clickable { onKind(k) }.padding(vertical = 14.dp),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
                         Box(Modifier.size(44.dp).clip(CircleShape).background(ic.second), contentAlignment = Alignment.Center) { Icon(ic.first, null, tint = Color.White) }

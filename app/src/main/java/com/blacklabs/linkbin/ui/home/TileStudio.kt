@@ -94,6 +94,12 @@ fun StylePicker(prefs: Prefs, initial: String = "tile.all", close: () -> Unit) {
                     }, Modifier.weight(1f), fontWeight = FontWeight.SemiBold)
                     TextButton(onClick = { save(fallback) }) { Text(if (individual) "Use default" else "Reset") }
                 }
+                val sample = Studio.parse(selected)
+                val shape = sample?.shape ?: MaterialTheme.shapes.medium
+                Box(Modifier.fillMaxWidth().height(56.dp).clip(shape).background(tileLook(look, Cat.LINKS, selected).bg)
+                    .ornament(sample, look.accent), Alignment.Center) {
+                    Text(when (group) { 1 -> "Pinned shortcut"; 2 -> "Hello from LinkSouls"; else -> "Web Links" }, fontWeight = FontWeight.Bold)
+                }
                 LazyVerticalGrid(GridCells.Adaptive(145.dp), Modifier.weight(1f),
                     horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp),
                     contentPadding = PaddingValues(vertical = 10.dp)) {

@@ -153,6 +153,7 @@ fun ChatsScreen(vm: VaultViewModel) {
     val uid = ChatRepo.uid()
     val ready = ChatRepo.db() != null
     var me by remember { mutableStateOf(if (ready) ChatRepo.localMe(prefs.custom("profile.name", "")) else null) }
+    var inboxFilter by remember { mutableStateOf("All") }
     var chats by remember { mutableStateOf<List<Chat>?>(null) }
     var error by remember { mutableStateOf("") }
     var setup by remember { mutableStateOf<String?>(null) }
@@ -184,7 +185,7 @@ fun ChatsScreen(vm: VaultViewModel) {
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         Box(Modifier.fillMaxSize()) {
             Column(Modifier.fillMaxSize().statusBarsPadding()) {
-                PageHeader("Chat", "Talk with other LinkBin users", onBack = { vm.page = null }) {
+                PageHeader("LinkSouls", "Messages and groups", onBack = { vm.page = null }) {
                     LinkSoulsLogo(Modifier.size(68.dp, 60.dp), "LinkSouls")
                     IconButton(onClick = { settings = true }) { Icon(Icons.Rounded.MoreVert, "Chat settings") }
                 }
@@ -234,14 +235,21 @@ fun ChatsScreen(vm: VaultViewModel) {
                                 if (rules) "In Firebase console → Firestore Database → Rules, paste the LinkBin rules (Chat ⋮ → Copy Firestore rules) and Publish." else error
                             )
                         }
-                        val list = chats
+                        com.blacklabs.linkbin.ui.common.ToolControls("${chats.orEmpty().count { it.unread(uid) }} unread", listOf("All", "Unread", "Groups", "Direct"), inboxFilter) { inboxFilter = it }
+                        val list = chats?.filter { chat -> when (inboxFilter) {
+                            "Unread" -> chat.unread(uid)
+                            "Groups" -> chat.group
+                            "Direct" -> !chat.group
+                            else -> true
+                        } }
                         when {
                             list == null && error.isBlank() -> Box(Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+                            list != null && list.isEmpty() && inboxFilter != "All" -> Notice("No matches", "Choose All to see every conversation.")
                             list.isNullOrEmpty() -> Notice("No chats yet", "Tap New chat and type a friend's LinkBin code or email.")
                             else -> LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 110.dp)) {
                                 items(list, key = { it.id }) { c ->
                                     Row(
-                                        Modifier.fillMaxWidth().clickable { vm.openChat = c.id }.padding(horizontal = 16.dp, vertical = 10.dp),
+                                        Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp).clip(RoundedCornerShape(20.dp)).background(if (c.unread(uid)) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainer).clickable { vm.openChat = c.id }.padding(14.dp),
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
                                         Avatar(c.titleFor(uid), c.photoFor(uid))

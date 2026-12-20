@@ -259,11 +259,11 @@ fun DocEditor(vm: VaultViewModel, file: FileEntity, onClose: () -> Unit) {
     BackHandler { if (dirty) confirmExit = true else onClose() }
 
     Column(Modifier.fillMaxSize().background(cs.background).statusBarsPadding().navigationBarsPadding().imePadding()) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().background(androidx.compose.ui.graphics.Brush.horizontalGradient(listOf(cs.primaryContainer, cs.surface))).padding(horizontal = 4.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = { if (dirty) confirmExit = true else onClose() }) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back") }
             Column(Modifier.weight(1f)) {
                 Text(file.name, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text((if (dirty) "Edited · not saved · " else "") + "$words words", fontSize = 11.sp, color = cs.onSurfaceVariant)
+                Text((if (dirty) "Edited · not saved · " else "") + "$words words · ${(words + 199) / 200} min read", fontSize = 11.sp, color = cs.onSurfaceVariant)
             }
             IconButton(onClick = { undo.removeLastOrNull()?.let { s -> editText?.let { redo.add(Snap(SpannableStringBuilder(it.text), it.selectionStart, it.selectionEnd)) }; restore(s) } }, enabled = et0 != null) { Icon(Icons.AutoMirrored.Rounded.Undo, "Undo") }
             IconButton(onClick = { redo.removeLastOrNull()?.let { s -> editText?.let { undo.add(Snap(SpannableStringBuilder(it.text), it.selectionStart, it.selectionEnd)) }; restore(s) } }, enabled = et0 != null) { Icon(Icons.AutoMirrored.Rounded.Redo, "Redo") }
@@ -314,7 +314,11 @@ fun DocEditor(vm: VaultViewModel, file: FileEntity, onClose: () -> Unit) {
         }
 
         if (isDocx) {
-            LazyRow(Modifier.fillMaxWidth().background(cs.surfaceContainer), contentPadding = PaddingValues(horizontal = 6.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            var focus by remember { mutableStateOf(false) }
+            com.blacklabs.linkbin.ui.common.ToolControls("Writing", listOf(if (focus) "Show format" else "Focus", "100%", "125%", "150%"), "${(zoom * 100).toInt()}%") {
+                if (it.endsWith("%")) zoom = it.dropLast(1).toFloat() / 100f else focus = !focus
+            }
+            if (!focus) LazyRow(Modifier.fillMaxWidth().background(cs.surfaceContainer), contentPadding = PaddingValues(horizontal = 6.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 item { ToolChip("B", false, bold = true) { charStyle({ it is StyleSpan && it.style == Typeface.BOLD && true }, { StyleSpan(Typeface.BOLD) }) } }
                 item { ToolChip("I", false, italic = true) { charStyle({ it is StyleSpan && it.style == Typeface.ITALIC }, { StyleSpan(Typeface.ITALIC) }) } }
                 item { ToolChip("U", false, underline = true) { charStyle({ it is UnderlineSpan }, { UnderlineSpan() }) } }

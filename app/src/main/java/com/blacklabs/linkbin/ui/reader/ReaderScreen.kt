@@ -96,7 +96,12 @@ fun ReaderScreen(vm: VaultViewModel, id: Long) {
                     }
                     val body = text
                     if (hasSnapshot && body != null) {
-                        Text(body, fontSize = 17.sp, lineHeight = 27.sp, modifier = Modifier.padding(top = 16.dp, bottom = 24.dp))
+                        val words = remember(body) { Regex("\\S+").findAll(body).count() }
+                        val size = vm.prefs.custom("reader.size", "17").toIntOrNull()?.coerceIn(14, 28) ?: 17
+                        com.blacklabs.linkbin.ui.common.ToolControls("${(words + 199) / 200} min read", listOf("A−", "Reset", "A+")) {
+                            vm.prefs.saveCustom("reader.size", when (it) { "A−" -> size - 2; "A+" -> size + 2; else -> 17 }.coerceIn(14, 28).toString())
+                        }
+                        Text(body, fontSize = size.sp, lineHeight = (size * 1.6f).sp, modifier = Modifier.padding(top = 16.dp, bottom = 24.dp))
                         OutlinedButton(onClick = { vm.setKeepOffline(id, false) }, modifier = Modifier.padding(bottom = 24.dp)) {
                             Text("Remove offline copy")
                         }

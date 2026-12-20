@@ -344,20 +344,29 @@ fun CategoryTile(
             .combinedClickable(onClick = onClick, onLongClick = LocalTileHold.current)
             .padding(14.dp)
     ) {
-        if (artwork != null) artwork()
-        else Box(Modifier.size(42.dp).clip(RoundedCornerShape(13.dp)).background(look.badge), contentAlignment = Alignment.Center) {
+        val composition = (art?.form ?: 0) % 4
+        val edge = if (composition == 1 && extra == null) Alignment.TopEnd else Alignment.TopStart
+        val iconShape = when (composition) {
+            1 -> androidx.compose.foundation.shape.CircleShape
+            2 -> androidx.compose.foundation.shape.CutCornerShape(9.dp)
+            3 -> RoundedCornerShape(18.dp, 5.dp, 18.dp, 5.dp)
+            else -> RoundedCornerShape(13.dp)
+        }
+        if (artwork != null) Box(Modifier.align(edge)) { artwork() }
+        else Box(Modifier.align(edge).size(42.dp).clip(iconShape).background(look.badge), contentAlignment = Alignment.Center) {
             Icon(icon ?: catIcon(cat), null, tint = look.badgeIcon, modifier = Modifier.size(23.dp))
         }
         if (badge != null) {
             Text(
                 badge, fontSize = 10.sp, fontWeight = FontWeight.SemiBold, color = look.text,
-                modifier = Modifier.align(Alignment.TopEnd).clip(RoundedCornerShape(10.dp))
+                modifier = Modifier.align(if (edge == Alignment.TopEnd) Alignment.TopStart else Alignment.TopEnd).clip(RoundedCornerShape(10.dp))
                     .background(look.text.copy(alpha = 0.08f)).border(1.dp, look.text.copy(alpha = 0.12f), RoundedCornerShape(10.dp))
                     .padding(horizontal = 8.dp, vertical = 3.dp)
             )
         }
         extra?.invoke(this, look)
-        Column(Modifier.align(Alignment.BottomStart)) {
+        Column(Modifier.align(if (composition == 3) Alignment.BottomCenter else Alignment.BottomStart),
+            horizontalAlignment = if (composition == 3) Alignment.CenterHorizontally else Alignment.Start) {
             Text(title, fontWeight = FontWeight.Bold, fontSize = 16.sp, color = look.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(line, fontSize = 11.5.sp, lineHeight = 14.sp, color = look.sub, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }

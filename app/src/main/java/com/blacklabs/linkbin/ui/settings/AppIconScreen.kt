@@ -159,13 +159,14 @@ fun AppIconScreen(vm: VaultViewModel) {
     var shape by remember { mutableStateOf(prefs.custom("app.icon.shape", "system")) }
     var color by remember { mutableStateOf(prefs.custom("app.icon.color", "cream")) }
     val applied = prefs.custom("app.icon.shape", "system") == shape && prefs.custom("app.icon.color", "cream") == color
-    SettingsPage("App icon", "Shape and colour of the LinkBin icon", onBack = { vm.page = com.blacklabs.linkbin.Page.CUSTOMS }) {
+    SettingsPage("App icon", "Shape and colour of the LinkBin icon", onBack = { vm.page = com.blacklabs.linkbin.Page.CUSTOMS }, preview = {
         Box(Modifier.fillMaxWidth().height(170.dp).clip(RoundedCornerShape(24.dp)).background(Brush.linearGradient(listOf(Color(0xFF3B3240), Color(0xFF1E2A2A)))), contentAlignment = Alignment.Center) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 IconSample(shape, color, 84.dp)
                 Text("LinkBin", color = Color.White, fontSize = 14.sp, modifier = Modifier.padding(top = 4.dp))
             }
         }
+    }) {
         Group("Border shape (${AppIcons.shapes.size})") {
             AppIcons.shapes.chunked(3).forEach { row ->
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {

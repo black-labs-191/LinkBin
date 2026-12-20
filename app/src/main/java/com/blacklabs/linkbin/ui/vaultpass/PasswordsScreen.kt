@@ -396,6 +396,8 @@ private fun LiveCode(p: PassItem, onCopy: () -> Unit) {
 @Composable
 private fun CodesTab(vm: VaultViewModel, codes: List<PassItem>, onScan: () -> Unit, onAdd: () -> Unit, onOpen: (PassItem) -> Unit) {
     val ctx = LocalContext.current
+    var find by remember { mutableStateOf("") }
+    val matches = codes.filter { it.title.contains(find.trim(), true) || it.username.contains(find.trim(), true) }
     LazyColumn(contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 10.dp, bottom = 100.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         item {
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -404,9 +406,13 @@ private fun CodesTab(vm: VaultViewModel, codes: List<PassItem>, onScan: () -> Un
             }
         }
         if (codes.isEmpty()) item { Text("No 2FA codes yet. When a site shows a QR code for an authenticator app, scan it here.", Modifier.fillMaxWidth().padding(24.dp), textAlign = TextAlign.Center, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-        items(codes, key = { it.id }) { p ->
+        if (codes.isNotEmpty()) item {
+            androidx.compose.material3.OutlinedTextField(find, { find = it }, Modifier.fillMaxWidth(),
+                label = { Text("Search codes · ${matches.size} accounts") }, singleLine = true, shape = RoundedCornerShape(20.dp))
+        }
+        items(matches, key = { it.id }) { p ->
             Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth().clickable { onOpen(p) }) {
-                Column(Modifier.padding(14.dp)) {
+                Column(Modifier.fillMaxWidth().background(androidx.compose.ui.graphics.Brush.linearGradient(listOf(MaterialTheme.colorScheme.primaryContainer, MaterialTheme.colorScheme.surface))).padding(18.dp)) {
                     Text(p.title, fontWeight = FontWeight.Bold, fontSize = 18.sp)
                     if (p.username.isNotBlank()) Text(p.username, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Text("Tap the code to copy", fontSize = 12.sp, color = MaterialTheme.colorScheme.primary)

@@ -1,5 +1,7 @@
 package com.blacklabs.linkbin.ui.settings
 
+import androidx.compose.material.icons.rounded.Bookmarks
+
 import com.blacklabs.linkbin.ui.common.AlertDialog
 import androidx.compose.ui.graphics.Brush
 import com.blacklabs.linkbin.ui.theme.ThemePalettes
@@ -26,6 +28,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredSize
@@ -167,83 +170,79 @@ fun ThemeThumb(spec: ThemeSpec, prefs: Prefs, width: Dp, selected: Boolean, onCl
     }
 }
 
-/** Theme gallery: tabs of theme types, each type in every colour, with live previews and auto-change. */
+/** Browse designs first, then compare the selected design in all twenty palettes. */
 @Composable
 fun ThemeGalleryScreen(vm: VaultViewModel) {
     val prefs = vm.prefs
     val current = ThemeEngine.byId(prefs.themeId)
-    var group by rememberSaveable { mutableStateOf(ThemeEngine.family(current.family).group) }
-    var family by rememberSaveable { mutableStateOf(current.family) }
-    var tone by rememberSaveable { mutableStateOf("all") }
+    var tone by rememberSaveable { mutableStateOf(if (current.dark) "dark" else "light") }
+    var query by rememberSaveable { mutableStateOf("") }
+    var family by rememberSaveable { mutableStateOf<String?>(null) }
     var preview by remember { mutableStateOf<ThemeSpec?>(null) }
     var autoAsk by remember { mutableStateOf(false) }
-    val available = remember(tone) { ThemeFamilies.filter { tone == "all" || (tone == "dark") == it.dark } }
-    val groups = remember(available) { ThemeGroups.filter { g -> available.any { it.group == g.first } } }
-    val families = remember(available, group) { available.filter { it.group == group } }
-    val shown = remember(family) { ThemeEngine.ofFamily(family) }
-    BackHandler { if (preview != null) preview = null else vm.page = null }
+    val designs = remember(tone, query) {
+        com.blacklabs.linkbin.ui.theme.styleGallery(tone == "dark", query)
+    }
+    val shown = remember(family) { family?.let { ThemeEngine.ofFamily(it) }.orEmpty() }
+    val grid = androidx.compose.foundation.lazy.grid.rememberLazyGridState()
+    androidx.compose.runtime.LaunchedEffect(query, tone) { grid.scrollToItem(0) }
+    fun goBack() {
+        when {
+            preview != null -> preview = null
+            family != null -> family = null
+            else -> vm.page = null
+        }
+    }
+    BackHandler { goBack() }
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-        Column(Modifier.fillMaxSize().statusBarsPadding()) {
-            PageHeader("Themes", "${ThemeFamilies.size} types × ${ThemePalettes.size} colours = ${ThemeEngine.count} themes", onBack = { vm.page = null }) {
-                TextButton(onClick = { vm.wallpaperSheet = true }) { Text("Wallpaper") }
+        Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
+            PageHeader(family?.let { ThemeEngine.family(it).let { f -> f.design?.label ?: f.label } } ?: "Themes",
+                if (family == null) "${designs.size} styles · 20 colours each" else "Choose a colour to preview", onBack = { goBack() }) {
+                TextButton(onClick = { autoAsk = true }) { Text("Auto") }
             }
-            ScrollableTabRow(
-                selectedTabIndex = groups.indexOfFirst { it.first == group }.coerceAtLeast(0),
-                edgePadding = 12.dp, containerColor = Color.Transparent, divider = {}
-            ) {
-                groups.forEach { (k, l) ->
-                    Tab(selected = group == k, onClick = { group = k; family = available.first { it.group == k }.key }, text = { Text(l, maxLines = 1) })
-                }
-            }
-            LazyRow(contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                items(families, key = { it.key }) { f -> FilterChip(selected = family == f.key, onClick = { family = f.key }, label = { Text(f.label) }) }
-            }
-            LazyVerticalGrid(
-                GridCells.Adaptive(150.dp), Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 6.dp, bottom = 24.dp),
-                horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(14.dp)
-            ) {
-                item(span = { GridItemSpan(maxLineSpan) }) {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Surface(shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.primaryContainer) {
-                            Column(Modifier.fillMaxWidth().padding(14.dp)) {
-                                Text("Now using: " + current.name, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onPrimaryContainer)
-                                Text(ThemeEngine.family(family).about + " · ${ThemePalettes.size} colours", fontSize = 12.sp, color = MaterialTheme.colorScheme.onPrimaryContainer)
-                            }
-                        }
-                        Surface(shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.clickable { autoAsk = true }) {
-                            Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Icon(Icons.Rounded.Autorenew, null, tint = MaterialTheme.colorScheme.primary)
-                                Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
-                                    Text("Change theme by itself", fontWeight = FontWeight.SemiBold)
-                                    Text(ThemeAuto.label(prefs), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                }
-                                TextButton(onClick = { ThemeAuto.switchNow(prefs); vm.say("Theme: " + ThemeEngine.byId(prefs.themeId).name) }) { Text("Shuffle") }
-                            }
-                        }
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            listOf("all" to "All", "light" to "Light", "dark" to "Dark").forEach { (k, l) ->
-                                FilterChip(selected = tone == k, onClick = {
-                                    val selected = ThemeEngine.family(family)
-                                    if (k != "all" && (k == "dark") != selected.dark) {
-                                        val next = ThemeFamilies.firstOrNull {
-                                            it.group == group && it.dark == (k == "dark") && it.design == selected.design
-                                        } ?: ThemeFamilies.first { it.dark == (k == "dark") }
-                                        group = next.group
-                                        family = next.key
-                                    }
-                                    tone = k
-                                }, label = { Text(l) })
-                            }
-                        }
+            if (family == null) {
+                Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    androidx.compose.material3.OutlinedTextField(query, { query = it }, Modifier.weight(1f),
+                        placeholder = { Text("Find style") }, singleLine = true, shape = RoundedCornerShape(20.dp))
+                    listOf("light" to "Light", "dark" to "Dark").forEach { (id, label) ->
+                        FilterChip(tone == id, { tone = id }, label = { Text(label) })
                     }
                 }
-                items(shown, key = { it.id }) { spec ->
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        ThemeThumb(spec, prefs, 150.dp, spec.id == prefs.themeId && prefs.wallpaper in setOf("theme", "linkbin")) { preview = spec }
-                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 6.dp)) {
-                            Box(Modifier.size(10.dp).clip(CircleShape).background(Brush.linearGradient(listOf(spec.accent, spec.accent2))))
-                            Text(" " + spec.palette.name + if (spec.dark) " · dark" else " · light", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+            }
+            LazyVerticalGrid(
+                GridCells.Adaptive(148.dp), Modifier.weight(1f),
+                state = if (family == null) grid else androidx.compose.foundation.lazy.grid.rememberLazyGridState(),
+                contentPadding = PaddingValues(12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp)
+            ) {
+                if (family == null) {
+                    item(span = { GridItemSpan(maxLineSpan) }) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(current.name, Modifier.weight(1f), style = MaterialTheme.typography.labelLarge)
+                            TextButton({ vm.wallpaperSheet = true }) { Text("Wallpaper") }
+                            TextButton({ ThemeAuto.switchNow(prefs) }) { Text("Shuffle") }
+                        }
+                    }
+                    if (designs.isEmpty()) item(span = { GridItemSpan(maxLineSpan) }) {
+                        TextButton({ query = "" }) { Text("No matching style · Clear search") }
+                    }
+                    items(designs, key = { it.key }) { f ->
+                        val example = ThemeEngine.get(f.key, current.palette.key)
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            ThemeThumb(example, prefs, 146.dp, current.family == f.key) { family = f.key }
+                            Text(f.design?.label ?: f.label, fontWeight = FontWeight.Bold, fontSize = 13.sp,
+                                modifier = Modifier.padding(top = 6.dp).clickable { family = f.key })
+                        }
+                    }
+                } else {
+                    items(shown, key = { it.id }) { spec ->
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            ThemeThumb(spec, prefs, 146.dp, spec.id == prefs.themeId) { preview = spec }
+                            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 6.dp)) {
+                                Box(Modifier.size(12.dp).clip(CircleShape).background(Brush.linearGradient(listOf(spec.accent, spec.accent2))))
+                                Text("  " + spec.palette.name, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                            }
                         }
                     }
                 }
@@ -318,11 +317,16 @@ internal fun RadioRow(label: String, selected: Boolean, onClick: () -> Unit) {
 }
 
 @Composable
-internal fun SettingsPage(title: String, subtitle: String?, onBack: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
+internal fun SettingsPage(title: String, subtitle: String?, onBack: () -> Unit, preview: (@Composable () -> Unit)? = null, content: @Composable ColumnScope.() -> Unit) {
     BackHandler { onBack() }
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         Column(Modifier.fillMaxSize().statusBarsPadding()) {
             PageHeader(title, subtitle, onBack)
+            if (preview != null) {
+                val limit = (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp * .24f).dp
+                Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 5.dp)
+                    .heightIn(max = limit), contentAlignment = Alignment.Center) { preview() }
+            }
             Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).navigationBarsPadding().padding(horizontal = 16.dp, vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 content()
                 Spacer(Modifier.height(24.dp))
@@ -363,7 +367,7 @@ internal fun Toggle(label: String, sub: String?, value: Boolean, onChange: (Bool
 @Composable
 fun LooksScreen(vm: VaultViewModel) {
     val prefs = vm.prefs
-    SettingsPage("Links & folders look", null, onBack = { vm.page = com.blacklabs.linkbin.Page.CUSTOMS }) {
+    SettingsPage("Links & folders look", null, onBack = { vm.page = com.blacklabs.linkbin.Page.CUSTOMS }, preview = { CompositionSample(itemLookFrom(prefs)) }) {
         Group("Link cards") {
             Text("Layout", fontWeight = FontWeight.Medium)
             Choices(com.blacklabs.linkbin.ui.common.LinkViews, prefs.linkView) { prefs.saveLinkView(it) }
@@ -376,8 +380,7 @@ fun LooksScreen(vm: VaultViewModel) {
             Toggle("Show pictures", null, prefs.showThumbs) { prefs.saveShowThumbs(it) }
             Toggle("Show descriptions", null, prefs.showDesc) { prefs.saveShowDesc(it) }
             Toggle("Show tags and folder", null, prefs.showTags) { prefs.saveShowTags(it) }
-            // live sample
-            CompositionSample(itemLookFrom(prefs))
+
         }
         Group("Folders") {
             Text("Layout", fontWeight = FontWeight.Medium)
@@ -435,7 +438,7 @@ fun CustomizeScreen(vm: VaultViewModel) {
             prefs.splashTapSkip) { previewOpening = false }
         return
     }
-    SettingsPage("Text, motion & opening", null, onBack = { vm.page = com.blacklabs.linkbin.Page.CUSTOMS }) {
+    SettingsPage("Text, motion & opening", null, onBack = { vm.page = com.blacklabs.linkbin.Page.CUSTOMS }, preview = { Text("LinkBin · ${prefs.splashSeconds}s opening", style = MaterialTheme.typography.headlineSmall) }) {
         Group("Opening animation") {
             Text("Length: ${if (prefs.splashSeconds == 0) "off" else "${prefs.splashSeconds} seconds"}", fontWeight = FontWeight.Medium)
             Choices(listOf("0" to "Off") + (2..10).map { it.toString() to "$it s" }, prefs.splashSeconds.toString()) { prefs.saveSplashSeconds(it.toInt()) }
@@ -467,20 +470,23 @@ fun ChromeImportScreen(vm: VaultViewModel) {
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> if (uri != null) { vm.importBookmarks(uri); vm.page = null } }
     val ctx = androidx.compose.ui.platform.LocalContext.current
     SettingsPage("Import Chrome bookmarks", null, onBack = { vm.page = null }) {
-        Group("Pick your bookmarks file") {
+        var source by rememberSaveable { mutableStateOf("Phone") }
+        com.blacklabs.linkbin.ui.common.FeatureBanner(Icons.Rounded.Bookmarks, "Bring your bookmarks", "Folders stay together · Duplicates are skipped")
+        Choices(listOf("Phone" to "Phone", "Computer" to "Computer", "Share" to "One page"), source) { source = it }
+        if (source != "Share") Group("Pick your bookmarks file") {
             Text("LinkBin reads Chrome's bookmarks file and keeps every folder, under a \"Chrome bookmarks\" bin. Links you already saved are skipped.", fontSize = 14.sp)
             Button(onClick = { picker.launch(arrayOf("text/html", "application/json", "application/octet-stream", "text/plain", "*/*")) }, modifier = Modifier.fillMaxWidth().height(52.dp)) { Text("Choose bookmarks file") }
         }
-        Group("Get the file from a computer (easiest)") {
+        if (source == "Computer") Group("Export from Chrome") {
             Text("1. Open Chrome on your computer.\n2. Press Ctrl + Shift + O (Bookmark manager).\n3. Tap ⋮ (top right) → Export bookmarks.\n4. Send the .html file to your phone (Drive, WhatsApp, cable), then tap Choose bookmarks file.", fontSize = 14.sp, lineHeight = 21.sp)
         }
-        Group("Or from Google Takeout (phone only)") {
+        if (source == "Phone") Group("Export with Google Takeout") {
             Text("Chrome on Android cannot export bookmarks itself, but Google can: open takeout.google.com, choose only Chrome, export, open the zip and pick Bookmarks.html (or the \"Bookmarks\" file).", fontSize = 14.sp, lineHeight = 21.sp)
             OutlinedButton(onClick = {
                 try { ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("https://takeout.google.com/settings/takeout/custom/chrome")).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (_: Exception) { }
             }, modifier = Modifier.fillMaxWidth()) { Text("Open Google Takeout") }
         }
-        Group("Save single pages from Chrome") {
+        if (source == "Share") Group("Save single pages from Chrome") {
             Text("In Chrome tap ⋮ → Share → LinkBin, then pick the bin. The quick-save notification also catches links you copy.", fontSize = 14.sp, lineHeight = 21.sp)
         }
     }

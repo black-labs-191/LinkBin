@@ -73,7 +73,14 @@ import com.blacklabs.linkbin.ui.common.rememberExporter
 @Composable
 fun VaultScreen(vm: VaultViewModel, padding: PaddingValues) {
     val ctx = LocalContext.current
-    val links by vm.visible.collectAsStateWithLifecycle()
+    val results by vm.visible.collectAsStateWithLifecycle()
+    var subset by remember { mutableStateOf("Any") }
+    val links = remember(results, subset) { results.filter { link -> when (subset) {
+        "Offline" -> link.hasSnapshot
+        "Notes" -> link.notes.isNotBlank()
+        "Untagged" -> link.tagList().isEmpty()
+        else -> true
+    } } }
     val query by vm.query.collectAsStateWithLifecycle()
     val folders by vm.folders.collectAsStateWithLifecycle()
     val selected = vm.selected
@@ -129,6 +136,7 @@ fun VaultScreen(vm: VaultViewModel, padding: PaddingValues) {
             HomeHeader(vm, query.text) { vm.setText(it) }
         }
 
+        if (!selecting) com.blacklabs.linkbin.ui.common.ToolControls("${links.size} links", listOf("Any", "Offline", "Notes", "Untagged"), subset) { subset = it }
         val clip = vm.clipUrl
         if (clip != null && !selecting) {
             Row(

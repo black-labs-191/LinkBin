@@ -205,6 +205,11 @@ fun PackPicker(prefs:Prefs,close:()->Unit) {
                     TextButton({prefs.saveCustom("glyph.pack","-1")}) {Text(if(current<0) "✓ Original" else "Original")}
                     Button(close) {Text("Done")}
                 }
+                Surface(shape=RoundedCornerShape(18.dp),color=MaterialTheme.colorScheme.primaryContainer) {
+                    Row(Modifier.fillMaxWidth().padding(14.dp),horizontalArrangement=Arrangement.SpaceBetween) {
+                        listOf(Icons.Rounded.Home,Icons.Rounded.Link,Icons.Rounded.Folder,Icons.Rounded.Apps,Icons.Rounded.Widgets,Icons.Rounded.Settings).forEach { Icon(it,null,Modifier.size(26.dp)) }
+                    }
+                }
                 val scope=rememberCoroutineScope()
                 LazyRow(horizontalArrangement=Arrangement.spacedBy(6.dp)) {
                     itemsIndexed(families) { i,name -> FilterChip(current / pens.size == i && current>=0,{scope.launch {scroll.scrollToItem(i * pens.size)}},label={Text(name)}) }

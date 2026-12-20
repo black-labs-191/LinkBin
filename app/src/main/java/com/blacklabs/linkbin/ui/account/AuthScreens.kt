@@ -27,6 +27,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.*
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
@@ -169,16 +170,19 @@ fun AuthScreen(vm: VaultViewModel, firstRun: Boolean) {
                 horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally), verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 listOf(
-                    "Web Links" to com.blacklabs.linkbin.ui.theme.Cat.LINKS, "PDFs & Docs" to com.blacklabs.linkbin.ui.theme.Cat.DOCS,
-                    "Excel & Word" to com.blacklabs.linkbin.ui.theme.Cat.SHEETS, "Photos & Videos" to com.blacklabs.linkbin.ui.theme.Cat.MEDIA,
-                    "APKs & Apps" to com.blacklabs.linkbin.ui.theme.Cat.APPS, "Backup & Vault" to com.blacklabs.linkbin.ui.theme.Cat.BACKUP
-                ).forEach { (label, cat) ->
+                    "LinkSouls" to Icons.Rounded.Forum, "Web & AI" to Icons.Rounded.Public,
+                    "Office & PDFs" to Icons.Rounded.Description, "Media editors" to Icons.Rounded.Movie,
+                    "Phone care" to Icons.Rounded.CleaningServices, "Passwords & 2FA" to Icons.Rounded.Lock,
+                    "APKs & Apps" to Icons.Rounded.Android, "Themes" to Icons.Rounded.Palette,
+                    "Backup & Vault" to Icons.Rounded.CloudSync
+                ).forEachIndexed { index, (label, symbol) ->
+                    val cat = com.blacklabs.linkbin.ui.theme.Cat.values()[index % 6]
                     Row(
                         Modifier.clip(RoundedCornerShape(20.dp)).background(if (look.dark) Color.White.copy(alpha = 0.08f) else Color.White.copy(alpha = 0.9f))
                             .border(1.dp, look.cat(cat).copy(alpha = 0.35f), RoundedCornerShape(20.dp)).padding(horizontal = 12.dp, vertical = 7.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Box(Modifier.size(8.dp).clip(CircleShape).background(look.cat(cat)))
+                        if (index == 0) com.blacklabs.linkbin.ui.common.LinkSoulsLogo(Modifier.size(22.dp)) else Icon(symbol, null, Modifier.size(17.dp), tint = look.cat(cat))
                         Text(label, fontSize = 12.sp, color = cs.onSurface, modifier = Modifier.padding(start = 6.dp))
                     }
                 }

@@ -41,6 +41,9 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
@@ -126,7 +129,7 @@ fun NetworkScreen(vm: VaultViewModel) {
     BackHandler { vm.page = null }
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
-            PageHeader("Speed test & network", NetInfo.type(ctx) + (if (NetInfo.type(ctx) == "Mobile data") " · " + NetInfo.mobileGen(ctx) else ""), onBack = { vm.page = null })
+            PageHeader("Network lab", NetInfo.type(ctx) + (if (NetInfo.type(ctx) == "Mobile data") " · " + NetInfo.mobileGen(ctx) else ""), onBack = { vm.page = null })
             ScrollableTabRow(selectedTabIndex = tab, edgePadding = 12.dp) {
                 listOf("Speed test", "Network", "Signal", "Tools", "History").forEachIndexed { i, t -> Tab(selected = tab == i, onClick = { tab = i }, text = { Text(t) }) }
             }
@@ -147,7 +150,7 @@ private object NetHistory {
     fun load(vm: VaultViewModel): List<SpeedResult> = try {
         val a = JSONArray(vm.prefs.custom("net.history", "[]"))
         (0 until a.length()).map { a.getJSONObject(it) }.map {
-            SpeedResult(it.optLong("t"), it.optString("s"), it.optString("n"), it.optDouble("p"), it.optDouble("j"), it.optInt("l"), it.optDouble("d"), it.optDouble("u"), it.optLong("b"))
+            SpeedResult(it.optLong("t"), it.optString("s"), it.optString("n"), it.optDouble("p"), it.optDouble("j"), it.optInt("l"), it.optDouble("d"), it.optDouble("u").takeIf { value -> value.isFinite() }, it.optLong("b"))
         }
     } catch (e: Exception) { emptyList() }
 
@@ -210,7 +213,7 @@ private fun SpeedTab(vm: VaultViewModel) {
         saveSettings()
         busy = true
         job = scope.launch {
-            ping = null; jitter = null; loss = null; down = null; up = null; used = 0; samples.clear(); upSamples.clear(); pingTable.clear(); compare.clear(); live = 0f; progress = 0f
+            server = null; ping = null; jitter = null; loss = null; down = null; up = null; used = 0; samples.clear(); upSamples.clear(); pingTable.clear(); compare.clear(); live = 0f; progress = 0f
             if (mode == "compare") {
                 phase = "compare"
                 val list = SpeedTest.servers.filter { it.id in compareIds }
@@ -225,7 +228,7 @@ private fun SpeedTab(vm: VaultViewModel) {
             }
             // 1) pick server and ping
             phase = "ping"
-            val pickAuto = mode == "default" || serverId == "auto"
+            val pickAuto = mode == "quick" || mode == "default" || serverId == "auto"
             val s: SpeedServer = if (mode == "custom" && serverId == "url" && customUrl.isNotBlank()) SpeedTest.custom(customUrl)
             else if (!pickAuto) SpeedTest.servers.firstOrNull { it.id == serverId } ?: SpeedTest.servers[0]
             else {
@@ -243,11 +246,11 @@ private fun SpeedTab(vm: VaultViewModel) {
             if (ok.isEmpty()) { phase = "done"; vm.say("This server didn't answer. Try another one."); return@launch }
             // 2) download
             phase = "down"; progress = 0f
-            val dBytes = if (mode == "custom") downMb * 1_000_000L else 40_000_000L
-            val (d, db) = SpeedTest.download(s, dBytes, if (mode == "custom") streams.toInt() else 4, if (mode == "custom") secs.toInt() else 12, tickMs) { v, pr -> live = v.toFloat(); progress = pr; samples.add(v.toFloat()) }
+            val dBytes = when (mode) { "quick" -> 5_000_000L; "custom" -> downMb * 1_000_000L; else -> 40_000_000L }
+            val (d, db) = SpeedTest.download(s, dBytes, when (mode) { "quick" -> 1; "custom" -> streams.toInt(); else -> 4 }, if (mode == "custom") secs.toInt() else 12, tickMs) { v, pr -> live = v.toFloat(); progress = pr; samples.add(v.toFloat()) }
             down = d; used += db
             // 3) upload
-            if (mode == "default" || doUp) {
+            if (mode == "default" || (mode == "custom" && doUp)) {
                 phase = "up"; progress = 0f; live = 0f
                 val uBytes = if (mode == "custom") upMb * 1_000_000L else 15_000_000L
                 val (u, ub) = SpeedTest.upload(s, uBytes, if (mode == "custom") streams.toInt().coerceAtMost(4) else 3, if (mode == "custom") secs.toInt() else 10, tickMs) { v, pr -> live = v.toFloat(); progress = pr; upSamples.add(v.toFloat()) }
@@ -255,15 +258,15 @@ private fun SpeedTab(vm: VaultViewModel) {
             }
             phase = "done"; live = 0f
             val net = NetInfo.type(ctx) + if (NetInfo.type(ctx) == "Mobile data") " " + NetInfo.mobileGen(ctx) else ""
-            NetHistory.add(vm, SpeedResult(System.currentTimeMillis(), s.name + " · " + s.place, net, ping ?: 0.0, jitter ?: 0.0, loss ?: 0, down ?: 0.0, up ?: 0.0, used))
-            com.blacklabs.linkbin.notify.Inbox.add(ctx, "network", "Speed test: ↓ ${fmt(down ?: 0.0, unit).first} ↑ ${fmt(up ?: 0.0, unit).first} ${fmt(0.0, unit).second}", "${s.name} · ping ${"%.0f".format(ping ?: 0.0)} ms · $net", "page:NETWORK")
+            NetHistory.add(vm, SpeedResult(System.currentTimeMillis(), s.name + " · " + s.place, net, ping ?: 0.0, jitter ?: 0.0, loss ?: 0, down ?: 0.0, up, used))
+            com.blacklabs.linkbin.notify.Inbox.add(ctx, "network", "Speed test: ↓ ${fmt(down ?: 0.0, unit).first}${up?.let { " ↑ " + fmt(it, unit).first }.orEmpty()} ${fmt(0.0, unit).second}", "${s.name} · ping ${"%.0f".format(ping ?: 0.0)} ms · $net", "page:NETWORK")
         }.also { j -> j.invokeOnCompletion { busy = false } }
     }
 
     LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf("default" to "Default", "custom" to "Custom", "compare" to "Compare servers").forEach { (k, l) ->
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf("default" to "Full test", "quick" to "Data saver", "custom" to "Custom", "compare" to "Compare servers").forEach { (k, l) ->
                     FilterChip(selected = mode == k, onClick = { if (!running) { mode = k; prefs.saveCustom("net.mode", k) } }, label = { Text(l) })
                 }
             }
@@ -271,7 +274,8 @@ private fun SpeedTab(vm: VaultViewModel) {
         item {
             Text(
                 when (mode) {
-                    "default" -> "Picks the closest of 6 servers by ping, then tests download (40 MB, 4 connections) and upload (15 MB)."
+                    "quick" -> "5 MB download target · One connection · No upload"
+                    "default" -> "Automatic server · 40 MB down · 15 MB up"
                     "custom" -> "Your server, data size, connections and time. Settings are below."
                     else -> "Tests every server you tick below and ranks them by speed."
                 }, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -281,27 +285,39 @@ private fun SpeedTab(vm: VaultViewModel) {
         item {
             val shownTarget = when (phase) { "down", "up", "compare" -> live; "done" -> (down ?: 0.0).toFloat(); else -> 0f }
             val shown by animateFloatAsState(shownTarget, tween(tickMs.toInt().coerceIn(300, 1200)), label = "num")
-            val col = if (phase == "up") look.accent2 else look.accent
-            Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-                Box(Modifier.fillMaxWidth(0.9f).aspectRatio(1f), contentAlignment = Alignment.Center) {
-                    Gauge(if (phase == "down" || phase == "up" || phase == "compare") live else if (phase == "done") (down ?: 0.0).toFloat() else 0f, col, look.accent2, tickMs, Modifier.fillMaxSize())
+            val col = if (phase == "up") Color(0xFFFFBA73) else Color(0xFF56E5CE)
+            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(30.dp))
+                .background(Brush.linearGradient(listOf(Color(0xFF112D48), Color(0xFF0A162A), Color(0xFF10393E))))
+                .padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text(server?.place ?: "Auto server", Modifier.weight(1f), color = Color.White, fontWeight = FontWeight.Bold)
+                    Text(mb(used) + " used", color = col, fontSize = 12.sp)
+                }
+                val compactGauge = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp < 700
+                Box(Modifier.widthIn(max = if (compactGauge) 234.dp else 320.dp).fillMaxWidth().aspectRatio(1f), contentAlignment = Alignment.Center) {
+                    Gauge(if (phase == "down" || phase == "up" || phase == "compare") live else if (phase == "done") (down ?: 0.0).toFloat() else 0f, col, Color(0xFF88A6FF), tickMs, Modifier.fillMaxSize())
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         val (num, u) = fmt(shown.toDouble(), unit)
                         Text(
-                            if (phase == "ping") "…" else num, fontSize = if (num.length > 5) 40.sp else 50.sp, fontWeight = FontWeight.ExtraBold,
-                            style = androidx.compose.ui.text.TextStyle(fontFeatureSettings = "tnum"), maxLines = 1
+                            if (phase == "ping") "…" else num, fontSize = if (compactGauge || num.length > 5) 32.sp else 50.sp, fontWeight = FontWeight.ExtraBold,
+                            color = Color.White, style = androidx.compose.ui.text.TextStyle(fontFeatureSettings = "tnum"), maxLines = 1
                         )
-                        Text(u, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 15.sp)
+                        Text(u, color = Color(0xFFB7D6EC), fontSize = 15.sp)
                         Row(
                             Modifier.padding(top = 8.dp).clip(RoundedCornerShape(12.dp)).background(col.copy(alpha = 0.14f)).padding(horizontal = 12.dp, vertical = 4.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
-                                when (phase) { "ping" -> "Finding the best server…"; "down" -> "↓ Download"; "up" -> "↑ Upload"; "compare" -> "Comparing: ${server?.place ?: ""}"; "done" -> "Test done"; else -> "Ready" },
+                                when (phase) { "ping" -> "Pinging…"; "down" -> "↓ Download"; "up" -> "↑ Upload"; "compare" -> "Comparing…"; "done" -> "Test done"; else -> "Ready" },
                                 fontWeight = FontWeight.SemiBold, color = col, fontSize = 13.sp, maxLines = 1
                             )
                         }
                     }
+                }
+                if (phase == "done" && (down ?: 0.0) > 0) {
+                    val seconds = kotlin.math.ceil(8000.0 / down!!).toLong()
+                    Text("1 GB at this speed · ${seconds / 60}m ${seconds % 60}s", color = Color.White,
+                        modifier = Modifier.padding(bottom = 10.dp), fontSize = 14.sp)
                 }
                 if (!running) GoButton(phase == "done", Modifier.padding(top = 4.dp)) { start() }
             }
@@ -405,20 +421,19 @@ private fun SpeedTab(vm: VaultViewModel) {
 
 @Composable
 private fun GoButton(again: Boolean, modifier: Modifier, onClick: () -> Unit) {
-    val look = LocalLook.current
-    val pulse by rememberInfiniteTransition(label = "go").animateFloat(1f, 1.08f, infiniteRepeatable(tween(900), RepeatMode.Reverse), label = "p")
-    Box(
-        modifier.scale(pulse).size(88.dp).clip(CircleShape).background(Brush.linearGradient(listOf(look.accent, look.accent2))).clickable(onClick = onClick),
-        contentAlignment = Alignment.Center
-    ) { Text(if (again) "AGAIN" else "GO", color = Color.White, fontWeight = FontWeight.Black, fontSize = if (again) 16.sp else 24.sp) }
+    Box(modifier.fillMaxWidth().height(52.dp).clip(RoundedCornerShape(16.dp))
+        .background(Brush.horizontalGradient(listOf(Color(0xFF65EACB), Color(0xFF96D5FF))))
+        .clickable(onClick = onClick), contentAlignment = Alignment.Center) {
+        Text(if (again) "Test again" else "Start speed test", color = Color(0xFF0E233D), fontWeight = FontWeight.Bold, fontSize = 17.sp)
+    }
 }
 
 @Composable
 private fun Gauge(mbps: Float, color: Color, color2: Color, tickMs: Long, modifier: Modifier) {
     val frac by animateFloatAsState(gaugeFrac(mbps), tween(tickMs.toInt().coerceIn(300, 1200)), label = "g")
-    val track = MaterialTheme.colorScheme.surfaceContainerHighest
-    val labels = MaterialTheme.colorScheme.onSurfaceVariant.toArgb()
-    val tickCol = MaterialTheme.colorScheme.outlineVariant
+    val track = Color(0xFF264259)
+    val labels = Color(0xFFBFDDEE).toArgb()
+    val tickCol = Color(0xFF678EA9)
     Canvas(modifier) {
         val stroke = size.minDimension * 0.07f
         val d = size.minDimension - stroke * 2
@@ -771,7 +786,7 @@ private fun HistoryTab(vm: VaultViewModel) {
             }
             item {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("Average ↓ ${fmt(list.map { it.downMbps }.average(), unit).let { "${it.first} ${it.second}" }} · ↑ ${fmt(list.map { it.upMbps }.average(), unit).first}", Modifier.weight(1f), fontWeight = FontWeight.SemiBold)
+                    Text("Average ↓ ${fmt(list.map { it.downMbps }.average(), unit).let { "${it.first} ${it.second}" }} · ↑ ${list.mapNotNull { it.upMbps }.average().takeIf { it.isFinite() }?.let { fmt(it, unit).first } ?: "—"}", Modifier.weight(1f), fontWeight = FontWeight.SemiBold)
                     TextButton(onClick = { vm.prefs.saveCustom("net.history", "[]"); list = emptyList() }) { Text("Clear") }
                 }
             }
@@ -783,7 +798,7 @@ private fun HistoryTab(vm: VaultViewModel) {
                     }
                     Row(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                         Text("↓ ${fmt(r.downMbps, unit).first}", fontWeight = FontWeight.Bold, fontSize = 18.sp)
-                        Text("↑ ${fmt(r.upMbps, unit).first}", fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                        Text("↑ ${r.upMbps?.let { fmt(it, unit).first } ?: "—"}", fontWeight = FontWeight.Bold, fontSize = 18.sp)
                         Text("${"%.0f".format(r.pingMs)} ms", fontSize = 14.sp, modifier = Modifier.align(Alignment.CenterVertically))
                     }
                     Text("${r.server} · jitter ${"%.1f".format(r.jitterMs)} ms · loss ${r.lossPct}% · ${mb(r.usedBytes)}", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)

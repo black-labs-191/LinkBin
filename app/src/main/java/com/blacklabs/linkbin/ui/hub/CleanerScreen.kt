@@ -102,12 +102,16 @@ fun CleanerScreen(vm: VaultViewModel) {
     val saved = prefs.custom("cleaner.list", "").split(',').filter { it.isNotBlank() }.toSet()
     var picked by remember { mutableStateOf(saved) }
     var search by remember { mutableStateOf("") }
-    val list = remember(apps, search) { apps?.filter { (app, _) -> app.label.contains(search.trim(), true) || app.pkg.contains(search.trim(), true) } }
+    var scope by remember { mutableStateOf("All") }
+    val list = remember(apps, search, scope, picked) { apps?.filter { (app, bytes) ->
+        (app.label.contains(search.trim(), true) || app.pkg.contains(search.trim(), true)) &&
+            when (scope) { "Selected" -> app.pkg in picked; "10 MiB+" -> bytes >= 10L * 1024 * 1024; else -> true }
+    } }
     BackHandler { vm.page = null }
 
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
-            PageHeader("Cleaner & hibernator", "Stop apps running in the background and clear their cache", onBack = { vm.page = null })
+            PageHeader("Phone care", "Manage background activity and storage", onBack = { vm.page = null })
             TabRow(selectedTabIndex = tab) {
                 Tab(selected = tab == 0, onClick = { tab = 0 }, text = { Text("Hibernate") })
                 Tab(selected = tab == 1, onClick = { tab = 1 }, text = { Text("Clean cache") })
@@ -131,8 +135,10 @@ fun CleanerScreen(vm: VaultViewModel) {
             if (tab == 1 && !usage && Build.VERSION.SDK_INT >= 26) TextButton(onClick = {
                 try { ctx.startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)) } catch (_: Exception) { }
             }, modifier = Modifier.padding(horizontal = 8.dp)) { Text("Allow Usage access to see each app's cache size") }
+            val cache = apps.orEmpty().filter { it.first.pkg in picked }.sumOf { it.second.coerceAtLeast(0) }
+            com.blacklabs.linkbin.ui.common.ToolControls("${picked.size} selected" + if (usage) " · " + sizeText(cache) else "",
+                listOf("All", "Selected") + if (usage) listOf("10 MiB+") else emptyList(), scope) { scope = it }
             Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("${picked.size} selected", Modifier.weight(1f), fontSize = 13.sp)
                 TextButton(onClick = { picked = picked + list.orEmpty().map { it.first.pkg } }) { Text("All shown") }
                 TextButton(onClick = { picked = emptySet() }) { Text("None") }
                 TextButton(onClick = {

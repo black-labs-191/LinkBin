@@ -93,7 +93,31 @@ internal fun RotationDialog(prefs: Prefs, close: () -> Unit) {
                     Text("Auto styles", Modifier.weight(1f), style = MaterialTheme.typography.headlineSmall)
                     TextButton(onClick = close) { Text("Done") }
                 }
-                Text("Pick a schedule per style. Changes save immediately. Off keeps the current look.", style = MaterialTheme.typography.bodySmall)
+                var active by remember { mutableStateOf(rotations.first()) }
+                val selected = active.current(prefs)
+                val spec = if (active.id.startsWith("tool.") && selected.isNotEmpty()) ThemeEngine.byId(selected) else currentSpec(prefs)
+                if (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp > 540) {
+                    ThemeProvider(spec, prefs.corners) {
+                        Box(Modifier.fillMaxWidth().height(104.dp), contentAlignment = Alignment.Center) {
+                            ThemeBackground(spec)
+                            when (active.id) {
+                                "bar", "glyph.pack" -> BarPreview(prefs.barConfig(), barTabsFrom(prefs.navTabs), Modifier.fillMaxSize())
+                                "popup.style" -> com.blacklabs.linkbin.ui.common.PopupPreview(selected, Modifier.fillMaxWidth(.84f))
+                                else -> {
+                                    val art = Studio.parse(selected) ?: spec.design?.art
+                                    Surface(Modifier.ornament(art, spec.accent), shape = art?.shape ?: MaterialTheme.shapes.large) {
+                                        Column(Modifier.padding(12.dp)) {
+                                            Text(active.title, style = MaterialTheme.typography.titleMedium)
+                                            Text(Studio.choices.find { it.first == selected }?.second
+                                                ?: if (active.id.startsWith("tool.") || selected.isBlank()) spec.name else selected,
+                                                maxLines = 1, style = MaterialTheme.typography.bodySmall)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
                 Choices(ThemeAuto.orders, prefs.custom("rotate.order", "random")) { prefs.saveCustom("rotate.order", it) }
                 var filter by remember { mutableStateOf("") }
                 OutlinedTextField(filter, { filter = it }, Modifier.fillMaxWidth(), singleLine = true, label = { Text("Find a style or tab") })
@@ -116,7 +140,7 @@ internal fun RotationDialog(prefs: Prefs, close: () -> Unit) {
                                     }
                                 }
                                 Box {
-                                    OutlinedButton({ expanded = true }) {
+                                    OutlinedButton({ active = item; expanded = true }) {
                                         Text(ThemeAuto.intervals.firstOrNull { it.first == interval }?.second ?: "Off")
                                     }
                                     DropdownMenu(expanded, { expanded = false }) {
@@ -130,7 +154,7 @@ internal fun RotationDialog(prefs: Prefs, close: () -> Unit) {
                                     }
                                 }
                             }
-                            TextButton({ item.change(prefs, System.currentTimeMillis()) }) { Text("Change now") }
+                            TextButton({ active = item; item.change(prefs, System.currentTimeMillis()) }) { Text("Change now") }
                         }
                         HorizontalDivider()
                     }

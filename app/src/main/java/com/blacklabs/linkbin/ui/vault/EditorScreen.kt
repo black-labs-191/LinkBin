@@ -105,6 +105,12 @@ private fun EditorForm(vm: VaultViewModel, id: Long?, link: LinkEntity?, prefill
             com.blacklabs.linkbin.ui.common.FeatureBanner(Icons.Rounded.AddLink,
                 host?.takeIf { it.isNotBlank() }?.take(36) ?: "Save a web page",
                 if (url.isBlank()) "Paste a link to get started" else "Folder · " + vm.folderPath(folderId))
+            val cleaned = remember(url) { com.blacklabs.linkbin.ui.common.cleanWebLink(url) }
+            if (cleaned != url) {
+                Surface(shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.primaryContainer) {
+                    TextButton({ url = cleaned }, Modifier.fillMaxWidth()) { Text("Remove tracking parameters") }
+                }
+            }
             Surface(shape = RoundedCornerShape(22.dp), color = MaterialTheme.colorScheme.surfaceContainer) {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     OutlinedTextField(

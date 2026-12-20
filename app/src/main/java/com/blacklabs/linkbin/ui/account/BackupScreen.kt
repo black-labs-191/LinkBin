@@ -1,5 +1,6 @@
 package com.blacklabs.linkbin.ui.account
 
+import androidx.compose.foundation.layout.Spacer
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.IntentSenderRequest
@@ -150,12 +151,17 @@ fun BackupScreen(vm: VaultViewModel) {
     LaunchedEffect(vm.auth.account) { if (vm.auth.account != null && !vm.driveLoaded) withDriveToken(false) { vm.driveRefresh(it) } }
 
     PageScaffold("Backup and restore", onBack = { vm.page = null }) {
+        var order by remember { mutableStateOf("Newest") }
+        val latest = vm.localBackups.maxOfOrNull { it.time }
+        com.blacklabs.linkbin.ui.common.FeatureBanner(Icons.Rounded.Backup, "${vm.localBackups.size} local backups",
+            (latest?.let { "Latest · " + whenText(it) } ?: "No backup on this phone") + " · " + sizeText(vm.localBackups.sumOf { it.size }))
+        Spacer(Modifier.height(10.dp))
         // what is inside
         Surface(shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.primaryContainer, modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Rounded.Backup, null, tint = MaterialTheme.colorScheme.onPrimaryContainer)
-                    Text("  Everything is backed up", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onPrimaryContainer)
+                    Text("  What a full backup includes", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onPrimaryContainer)
                 }
                 Text(
                     "Links, folders, tags, notes and offline pages · all files (PDF, Excel, Word, photos, videos, music) · APK backups of your apps · " +
@@ -187,7 +193,16 @@ fun BackupScreen(vm: VaultViewModel) {
             }
             if (vm.localBackups.isEmpty()) Text("No backups on this phone yet.", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             else Text("Tap a backup to restore it:", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            vm.localBackups.forEach { b -> LocalRow(vm, b) { askLocal = b } }
+            if (vm.localBackups.isNotEmpty()) {
+                com.blacklabs.linkbin.ui.common.ToolControls("History", listOf("Newest", "Largest", "Full only"), order) { order = it }
+                val history = when (order) {
+                    "Largest" -> vm.localBackups.sortedByDescending { it.size }
+                    "Full only" -> vm.localBackups.filter { it.full }.sortedByDescending { it.time }
+                    else -> vm.localBackups.sortedByDescending { it.time }
+                }
+                if (history.isEmpty()) Text("No full backups yet.")
+                history.forEach { b -> LocalRow(vm, b) { askLocal = b } }
+            }
             Text(
                 "Phone backups live in LinkBin's own folder and are removed if LinkBin is uninstalled. Keep a copy in Google Drive or save a backup file too.",
                 fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant

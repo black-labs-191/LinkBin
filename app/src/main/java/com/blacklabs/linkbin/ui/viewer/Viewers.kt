@@ -1,5 +1,7 @@
 package com.blacklabs.linkbin.ui.viewer
 
+import androidx.compose.material.icons.rounded.InstallMobile
+
 import androidx.compose.foundation.clickable
 import androidx.compose.material3.Surface
 import androidx.compose.foundation.layout.PaddingValues
@@ -186,7 +188,7 @@ fun ImageViewer(vm: VaultViewModel, file: FileEntity, siblings: List<FileEntity>
                 IconButton(onClick = onClose) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back", tint = Color.White) }
                 Column(Modifier.weight(1f)) {
                     Text(current.name, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text("${pager.currentPage + 1} of ${list.size}", color = Color.White.copy(alpha = 0.7f), fontSize = 11.sp)
+                    Text("${pager.currentPage + 1} of ${list.size} · ${sizeText(current.size)}", color = Color.White.copy(alpha = 0.7f), fontSize = 11.sp)
                 }
                 Box {
                     IconButton(onClick = { menu = true }) { Icon(Icons.Rounded.MoreVert, "More", tint = Color.White) }
@@ -211,6 +213,12 @@ fun ImageViewer(vm: VaultViewModel, file: FileEntity, siblings: List<FileEntity>
                             }
                         })
                         DropdownMenuItem(text = { Text("Save to phone…") }, onClick = { menu = false; exportTarget.value = current; saver.launch(current.name) })
+                        DropdownMenuItem(text = { Text("Copy file name") }, onClick = {
+                            menu = false
+                            (ctx.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager)
+                                .setPrimaryClip(android.content.ClipData.newPlainText("File name", current.name))
+                            vm.say("File name copied")
+                        })
                         DropdownMenuItem(text = { Text("Details") }, onClick = { menu = false; info = true })
                         DropdownMenuItem(text = { Text("Open in another app") }, onClick = { menu = false; vm.openExternally(ctx, current) })
                     }
@@ -290,7 +298,12 @@ fun ApkFileView(vm: VaultViewModel, file: FileEntity, onClose: () -> Unit) {
                 color = cs.primary
             )
         }
-        Text("Size: ${sizeText(file.size)}")
+        com.blacklabs.linkbin.ui.common.FeatureBanner(androidx.compose.material.icons.Icons.Rounded.InstallMobile,
+            if (isApk) "Single APK" else "Split package", sizeText(file.size) + " · " + when {
+                i == null -> "Android checks compatibility at installation"
+                i.minSdk > android.os.Build.VERSION.SDK_INT -> "Requires a newer Android version"
+                else -> "Meets minimum Android version"
+            })
         if (!isApk && parts.isNotEmpty()) Text("Parts: " + parts.joinToString(", "), fontSize = 12.sp, color = cs.onSurfaceVariant)
         Spacer(Modifier.height(24.dp))
         Button(onClick = { InstallQueue.addFiles(listOf(File(file.path) to file.name)) }, modifier = Modifier.fillMaxWidth().height(52.dp)) { Text("Install / restore") }

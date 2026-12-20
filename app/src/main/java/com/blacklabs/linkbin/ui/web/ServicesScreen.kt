@@ -94,7 +94,11 @@ fun ServicesScreen(vm: VaultViewModel) {
     var newFolder by remember { mutableStateOf(false) }
     var folderMenu by remember { mutableStateOf<String?>(null) }
     fun reload() { items = ServiceStore.list(prefs); folders = ServiceStore.folders(prefs) }
-    val shown = items.filter { folder == "*" || it.folder == folder }
+    var search by remember { mutableStateOf("") }
+    var order by remember { mutableStateOf(prefs.custom("services.order", "My order")) }
+    val shown = items.filter { (folder == "*" || it.folder == folder) &&
+        (it.name + " " + it.folder + " " + it.url).contains(search.trim(), true) }
+        .let { if (order == "A–Z") it.sortedBy { s -> s.name.lowercase() } else it }
     BackHandler { if (folder != "*") folder = "*" else vm.page = null }
 
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
@@ -103,6 +107,9 @@ fun ServicesScreen(vm: VaultViewModel) {
                 PageHeader("Apps & services", "${items.size} attached · tap to open, hold for options", onBack = { vm.page = null }) {
                     TextButton(onClick = { vm.openWeb("https://www.google.com") }) { Text("Browser") }
                 }
+                androidx.compose.material3.OutlinedTextField(search, { search = it }, Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                    placeholder = { Text("Find a service, folder or site") }, shape = RoundedCornerShape(20.dp), singleLine = true,
+                    trailingIcon = { TextButton({ order = if (order == "My order") "A–Z" else "My order"; prefs.saveCustom("services.order", order) }) { Text(order) } })
                 LazyRow(contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     item { FilterChip(selected = folder == "*", onClick = { folder = "*" }, label = { Text("All") }) }
                     items(folders, key = { it }) { f ->

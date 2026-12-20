@@ -218,8 +218,22 @@ fun PdfViewer(vm: VaultViewModel, file: FileEntity, onClose: () -> Unit) {
     BackHandler { if (annotate != null) annotate = null else if (edited) confirmExit = true else onClose() }
 
     Column(Modifier.fillMaxSize().background(Color(0xFF2B2F38)).statusBarsPadding().navigationBarsPadding()) {
+        if (pages.isNotEmpty() && mode == "read") {
+            val key = "pdf.mark.${file.id}"
+            val mark = vm.prefs.custom(key, "").toIntOrNull()?.takeIf { it in pages.indices }
+            val page = listState.firstVisibleItemIndex.coerceIn(pages.indices)
+            com.blacklabs.linkbin.ui.common.ToolControls("Page ${page + 1} / ${pages.size}", listOf("Mark page") +
+                (if (mark != null) listOf("Go to ${mark + 1}", "Clear mark") else emptyList()) + "Fit width") {
+                when (it) {
+                    "Mark page" -> vm.prefs.saveCustom(key, page.toString())
+                    "Clear mark" -> vm.prefs.saveCustom(key, "")
+                    "Fit width" -> zoom = 1f
+                    else -> if (mark != null) co.launch { listState.scrollToItem(mark) }
+                }
+            }
+        }
         Surface(color = cs.surface) {
-            Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().background(androidx.compose.ui.graphics.Brush.horizontalGradient(listOf(cs.primaryContainer, cs.surface))).padding(horizontal = 4.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = { if (edited) confirmExit = true else onClose() }) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back") }
                 Column(Modifier.weight(1f)) {
                     Text(file.name, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)

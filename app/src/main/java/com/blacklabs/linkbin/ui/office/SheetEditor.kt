@@ -245,11 +245,11 @@ fun SheetEditor(vm: VaultViewModel, file: FileEntity, onClose: () -> Unit) {
 
     Column(Modifier.fillMaxSize().background(cs.background).statusBarsPadding().navigationBarsPadding().imePadding()) {
         // top bar
-        Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().background(androidx.compose.ui.graphics.Brush.horizontalGradient(listOf(cs.primaryContainer, cs.surface))).padding(horizontal = 4.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = { if (dirty) confirmExit = true else onClose() }) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back") }
             Column(Modifier.weight(1f).clickable { renameFile = true }) {
                 Text(name, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(if (dirty) "Edited · not saved" else "Spreadsheet", fontSize = 11.sp, color = cs.onSurfaceVariant)
+                Text((if (dirty) "Unsaved · " else "") + "${sel.bottom - sel.top + 1} rows × ${sel.right - sel.left + 1} columns", fontSize = 11.sp, color = cs.onSurfaceVariant)
             }
             IconButton(onClick = {
                 val u = undo.removeLastOrNull()
@@ -297,6 +297,19 @@ fun SheetEditor(vm: VaultViewModel, file: FileEntity, onClose: () -> Unit) {
         }
 
         // formatting toolbar
+        com.blacklabs.linkbin.ui.common.ToolControls(CellRef.name(sel.r, sel.c), listOf("Fit columns", "100%", "Top left", "Selection")) { option ->
+            when (option) {
+                "Top left" -> { scrollX = 0f; scrollY = 0f }
+                "100%" -> zoom = 1f
+                "Selection" -> vm.say("${CellRef.name(sel.top, sel.left)} – ${CellRef.name(sel.bottom, sel.right)} · ${(sel.bottom - sel.top + 1L) * (sel.right - sel.left + 1L)} cells")
+                else -> {
+                    val columns = sheet.usedCols().coerceIn(1, 100)
+                    val width = (0 until columns).sumOf { (sheet.colWidths[it] ?: 96f).toDouble() }
+                    zoom = ((ctx.resources.configuration.screenWidthDp / (46.0 + width)).toFloat()).coerceIn(.4f, 2f)
+                    scrollX = 0f
+                }
+            }
+        }
         val st = sheet.style(sel.r, sel.c)
         LazyRow(Modifier.fillMaxWidth().background(cs.surfaceContainer), contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 6.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             item { ToolChip("B", st.bold, bold = true) { val on = !all { it.bold }; styleSel { it.copy(bold = on) } } }
@@ -708,7 +721,7 @@ fun ToolChip(
     val cs = MaterialTheme.colorScheme
     Box(
         Modifier.height(36.dp).clip(RoundedCornerShape(10.dp))
-            .background(if (active) cs.primaryContainer else Color.Transparent)
+            .background(if (active) cs.primaryContainer else cs.surface)
             .clickable(onClick = onClick).padding(horizontal = 11.dp),
         contentAlignment = Alignment.Center
     ) {

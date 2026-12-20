@@ -1,5 +1,6 @@
 package com.blacklabs.linkbin.ui.web
 
+import androidx.compose.material.icons.rounded.Link
 import android.annotation.SuppressLint
 import android.app.DownloadManager
 import android.content.Context
@@ -310,7 +311,8 @@ fun WebScreen(vm: VaultViewModel, req: WebRequest, onClose: () -> Unit) {
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().imePadding()) {
             androidx.compose.runtime.CompositionLocalProvider(androidx.compose.material3.LocalContentColor provides barInk) {
-            Row(Modifier.fillMaxWidth().background(barBg).padding(horizontal = 4.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 5.dp).clip(RoundedCornerShape(23.dp))
+                .background(androidx.compose.ui.graphics.Brush.horizontalGradient(listOf(barBg, androidx.compose.ui.graphics.lerp(barBg, barInk, .09f)))).padding(horizontal = 2.dp, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = onClose) { Icon(Icons.Rounded.Close, "Close") }
                 TextField(
                     value = if (editing) address else (title.ifBlank { address }),
@@ -349,6 +351,14 @@ fun WebScreen(vm: VaultViewModel, req: WebRequest, onClose: () -> Unit) {
                         )
                         DropdownMenuItem(text = { Text("Add-ons (ad blocker, dark pages, scripts…)") }, leadingIcon = { Icon(Icons.Rounded.Extension, null) },
                             onClick = { menu = false; addons = true })
+                        DropdownMenuItem(text = { Text("Copy clean link") }, leadingIcon = { Icon(Icons.Rounded.Link, null) }, onClick = {
+                            menu = false
+                            val page = web.url ?: address
+                            val clean = com.blacklabs.linkbin.ui.common.cleanWebLink(page)
+                            (ctx.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager)
+                                .setPrimaryClip(android.content.ClipData.newPlainText("Link", clean))
+                            vm.say(if (page == clean) "Link copied" else "Copied without tracking parameters")
+                        })
                         DropdownMenuItem(text = { Text("Find in page") }, leadingIcon = { Icon(Icons.Rounded.Search, null) }, onClick = { menu = false; finding = true })
                         DropdownMenuItem(text = { Text("Translate page") }, leadingIcon = { Icon(Icons.Rounded.Translate, null) },
                             onClick = { menu = false; web.loadUrl(WebAddons.translateUrl(web.url ?: address)) })
@@ -391,7 +401,7 @@ fun WebScreen(vm: VaultViewModel, req: WebRequest, onClose: () -> Unit) {
                 IconButton(onClick = { if (web.canGoBack()) web.goBack() }, enabled = canBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back") }
                 IconButton(onClick = { if (web.canGoForward()) web.goForward() }, enabled = canForward) { Icon(Icons.AutoMirrored.Rounded.ArrowForward, "Forward") }
                 IconButton(onClick = { web.loadUrl(req.url) }) { Icon(Icons.Rounded.Home, "Start page") }
-                Text(if (desktop) "Desktop site" else "Mobile site", fontSize = 12.sp, color = barInk.copy(alpha = 0.7f), modifier = Modifier.weight(1f).padding(start = 8.dp))
+                Text(Uri.parse(web.url ?: address).host ?: if (desktop) "Desktop site" else "Mobile site", maxLines = 1, fontSize = 12.sp, color = barInk.copy(alpha = 0.7f), modifier = Modifier.weight(1f).padding(start = 8.dp))
                 IconButton(onClick = { newTab() }) { Icon(Icons.Rounded.Add, "New tab") }
                 IconButton(onClick = { desktop = !desktop; applyMode(true) }) { Icon(if (desktop) Icons.Rounded.Smartphone else Icons.Rounded.Computer, "Switch site") }
             }

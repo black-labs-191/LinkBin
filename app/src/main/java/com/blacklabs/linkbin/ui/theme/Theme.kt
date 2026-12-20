@@ -188,7 +188,7 @@ object AppFonts {
 }
 
 /** The chosen app font and popup style, handed down to every screen. */
-val LocalFontKey = androidx.compose.runtime.staticCompositionLocalOf { "app" }
+val LocalFontKey = androidx.compose.runtime.staticCompositionLocalOf { "serif" }
 val LocalPopupStyle = androidx.compose.runtime.staticCompositionLocalOf { "classic" }
 
 private fun fontFamily(context: Context): FontFamily {
@@ -238,7 +238,7 @@ fun currentSpec(prefs: com.blacklabs.linkbin.data.Prefs): ThemeSpec {
 @Composable
 fun LinkBinTheme(prefs: com.blacklabs.linkbin.data.Prefs, content: @Composable () -> Unit) {
     androidx.compose.runtime.CompositionLocalProvider(
-        LocalFontKey provides prefs.custom("font.family", "app") + "#" + prefs.custom("font.version", "0"),
+        LocalFontKey provides prefs.custom("font.family", "serif") + "#" + prefs.custom("font.version", "0"),
         com.blacklabs.linkbin.ui.common.LocalPack provides (prefs.custom("glyph.pack", "19").toIntOrNull() ?: -1),
         LocalPopupStyle provides prefs.custom("popup.style", "classic")
     ) {

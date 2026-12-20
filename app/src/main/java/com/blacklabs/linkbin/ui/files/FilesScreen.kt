@@ -142,7 +142,16 @@ fun FilesScreen(vm: VaultViewModel, padding: PaddingValues, onUpload: () -> Unit
         while (c != null && guard++ < 64) { path.add(0, c); c = c.parentId?.let { byId[it] } }
     }
     val subfolders = if (kinds.isEmpty()) folders.filter { it.parentId == vm.filesFolder }.sortedBy { it.name.lowercase() } else emptyList()
-    val shown = if (kinds.isEmpty()) files.filter { it.folderId == vm.filesFolder } else files.filter { it.kind in kinds }
+    val sort = vm.prefs.custom("files.order", "Default")
+    val shown = remember(files, kinds, vm.filesFolder, sort) {
+        val local = if (kinds.isEmpty()) files.filter { it.folderId == vm.filesFolder } else files.filter { it.kind in kinds }
+        when (sort) {
+            "Largest" -> local.sortedByDescending { it.size }
+            "A–Z" -> local.sortedBy { it.name.lowercase() }
+            "Recent" -> local.sortedByDescending { it.createdAt }
+            else -> local
+        }
+    }
     val keys: List<String> = subfolders.map { "d" + it.id } + shown.map { "f" + it.id }
     val selecting = sel.isNotEmpty()
     val selFiles = shown.filter { "f" + it.id in sel }
@@ -219,6 +228,9 @@ fun FilesScreen(vm: VaultViewModel, padding: PaddingValues, onUpload: () -> Unit
                 }
             }
             FilledTonalButton(onClick = onUpload) { Icon(Icons.Rounded.UploadFile, null, Modifier.size(18.dp)); Text("  Upload") }
+        }
+        com.blacklabs.linkbin.ui.common.ToolControls(com.blacklabs.linkbin.ui.common.sizeText(shown.sumOf { it.size }), listOf("Default", "Recent", "Largest", "A–Z"), sort) {
+            vm.prefs.saveCustom("files.order", it)
         }
         LazyRow(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             items(Filters) { (label, set) ->

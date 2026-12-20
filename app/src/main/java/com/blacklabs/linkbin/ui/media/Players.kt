@@ -127,7 +127,7 @@ fun VideoPlayerScreen(vm: VaultViewModel, file: FileEntity, playlist: List<FileE
             verticalAlignment = Alignment.CenterVertically
         ) {
             IconButton(onClick = onClose) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back", tint = Color.White) }
-            Text(current.name, Modifier.weight(1f), color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text("${index + 1}/${list.size}  ·  ${current.name}", Modifier.weight(1f), color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
             IconButton(onClick = { player.pause(); onEdit() }) { Icon(Icons.Rounded.Edit, "Edit video", tint = Color.White) }
             Box {
                 IconButton(onClick = { menu = true }) { Icon(Icons.Rounded.MoreVert, "More", tint = Color.White) }
@@ -135,6 +135,7 @@ fun VideoPlayerScreen(vm: VaultViewModel, file: FileEntity, playlist: List<FileE
                     listOf(0.25f, 0.5f, 0.75f, 1f, 1.25f, 1.5f, 2f, 3f).forEach { s ->
                         DropdownMenuItem(text = { Text((if (speed == s) "✓ " else "   ") + "Speed ${s}x") }, onClick = { speed = s; player.setPlaybackSpeed(s); menu = false })
                     }
+                    DropdownMenuItem(text = { Text("Replay last 10 seconds") }, onClick = { menu = false; player.seekTo((player.currentPosition - 10000).coerceAtLeast(0)) })
                     DropdownMenuItem(text = { Text("Share") }, onClick = { menu = false; vm.shareFile(ctx, current) })
                     DropdownMenuItem(text = { Text("Open in another app") }, onClick = { menu = false; vm.openExternally(ctx, current) })
                 }
@@ -215,6 +216,10 @@ fun AudioPlayerScreen(vm: VaultViewModel, file: FileEntity, playlist: List<FileE
             else Icon(Icons.Rounded.MusicNote, null, tint = Color.White, modifier = Modifier.size(120.dp))
         }
         Spacer(Modifier.height(24.dp))
+        var rate by remember { mutableStateOf("1×") }
+        com.blacklabs.linkbin.ui.common.ToolControls("Playback", listOf("0.75×", "1×", "1.25×", "1.5×", "2×"), rate) {
+            rate = it; player.setPlaybackSpeed(it.dropLast(1).toFloat())
+        }
         Text(meta.first, fontSize = 22.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
         if (meta.second.isNotEmpty()) Text(meta.second, color = cs.onSurfaceVariant)
         Spacer(Modifier.height(18.dp))

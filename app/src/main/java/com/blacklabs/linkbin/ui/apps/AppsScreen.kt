@@ -185,13 +185,19 @@ fun AppsScreen(vm: VaultViewModel, padding: PaddingValues, onInstallFromPhone: (
         }
     }
 
-    val shown = remember(apps, tab, query, prefs.apkSort) {
+    var subset by remember { mutableStateOf("All sizes") }
+    val shown = remember(apps, tab, query, prefs.apkSort, subset) {
         val q = query.trim().lowercase()
         val base = when (tab) {
             "system" -> apps.filter { it.system }
             "all" -> apps
             else -> apps.filter { !it.system }
-        }.filter { q.isEmpty() || it.label.lowercase().contains(q) || it.pkg.lowercase().contains(q) }
+        }.filter { when (subset) {
+            "Split apps" -> it.hasSplits
+            "100 MiB+" -> it.size >= 100L * 1024 * 1024
+            "Disabled" -> !it.enabled
+            else -> true
+        } }.filter { q.isEmpty() || it.label.lowercase().contains(q) || it.pkg.lowercase().contains(q) }
         when (prefs.apkSort) {
             "size" -> base.sortedByDescending { it.size }
             "installed" -> base.sortedByDescending { it.firstInstall }
@@ -249,6 +255,8 @@ fun AppsScreen(vm: VaultViewModel, padding: PaddingValues, onInstallFromPhone: (
             }
         }
 
+        if (tab != "backups") com.blacklabs.linkbin.ui.common.ToolControls("${shown.size} · ${sizeText(shown.sumOf { it.size })}",
+            listOf("All sizes", "Split apps", "100 MiB+", "Disabled"), subset) { subset = it; selected = emptySet() }
         if (tab == "backups") {
             BackupsList(vm, backups, selectedBackups, padding, onSelect = { id ->
                 selectedBackups = if (id in selectedBackups) selectedBackups - id else selectedBackups + id
@@ -509,7 +517,14 @@ fun InstallQueueSheet() {
                 }
                 Spacer(Modifier.height(10.dp))
             }
-            queue.toList().forEach { item ->
+            var queueFilter by remember { mutableStateOf("All") }
+            if (queue.size > 1) com.blacklabs.linkbin.ui.common.ToolControls("${queue.count { it.state == QState.FAILED }} failed",
+                listOf("All", "Pending", "Failed"), queueFilter) { queueFilter = it }
+            queue.toList().filter { busy || queue.size <= 1 || when (queueFilter) {
+                "Pending" -> it.state != QState.DONE
+                "Failed" -> it.state == QState.FAILED
+                else -> true
+            } }.forEach { item ->
                 Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceContainer) {
                     Column(Modifier.fillMaxWidth().padding(12.dp)) {
                         QueueRow(item, allowed && !busy) { co.launch { InstallQueue.installOne(ctx, item) } }
@@ -539,7 +554,7 @@ fun InstallQueueSheet() {
                     onClick = { co.launch { InstallQueue.installAll(ctx) } },
                     enabled = allowed && !InstallQueue.running && InstallQueue.items.any { it.state == QState.WAITING || it.state == QState.FAILED },
                     modifier = Modifier.weight(1f)
-                ) { Text(if (InstallQueue.running) "Installing…" else "Install all") }
+                ) { Text(if (InstallQueue.running) "Installing…" else "Install all (${queue.size})") }
                 if (complete > 0 && !busy) TextButton(onClick = { InstallQueue.clearFinished(); if (InstallQueue.items.isEmpty()) InstallQueue.visible = false }) { Text("Clear done") }
                 OutlinedButton(onClick = { InstallQueue.items.clear(); InstallQueue.visible = false }, enabled = !InstallQueue.running) { Text("Close") }
             }

@@ -193,6 +193,10 @@ fun CollectionsScreen(vm: VaultViewModel, padding: PaddingValues) {
                 }
             }
 
+            if (view == "tree") com.blacklabs.linkbin.ui.common.ToolControls("${folders.size} bins", listOf("Expand all", "Collapse all")) {
+                expanded.clear()
+                if (it == "Expand all") expanded.addAll(folders.map { f -> f.id })
+            }
             val bottom = padding.calculateBottomPadding()
             when (view) {
                 "tree" -> {

@@ -205,7 +205,7 @@ fun SettingsScreen(vm: VaultViewModel, padding: PaddingValues) {
         item { SectionLabel("About") }
         item {
             Card {
-                SettingRow(Icons.Rounded.Info, Color(0xFF0B7A75), "About LinkBin", "Every feature · by Black Labs Tech · version 0.1") { vm.page = Page.ABOUT }
+                SettingRow(Icons.Rounded.Info, Color(0xFF0B7A75), "About LinkBin", "What’s new · Feature guide · Black Labs Tech") { vm.page = Page.ABOUT }
             }
         }
     }

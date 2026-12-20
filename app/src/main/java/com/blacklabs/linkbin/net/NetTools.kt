@@ -29,7 +29,7 @@ data class SpeedServer(val id: String, val name: String, val place: String, val 
 
 data class SpeedResult(
     val time: Long, val server: String, val network: String, val pingMs: Double, val jitterMs: Double, val lossPct: Int,
-    val downMbps: Double, val upMbps: Double, val usedBytes: Long
+    val downMbps: Double, val upMbps: Double?, val usedBytes: Long
 )
 
 object SpeedTest {
