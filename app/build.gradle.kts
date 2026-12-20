@@ -22,18 +22,20 @@ val canSign = keystoreFile.exists() && storePass != null && keyAliasName != null
 // Version: a tag such as v0.2.0 sets versionName 0.2.0 and versionCode 200 (major*10000 + minor*100 + patch),
 // so every new tag installs as an update. Builds without a tag use the values below.
 val tagVersion: String? = System.getenv("LINKBIN_VERSION")?.removePrefix("v")?.takeIf { it.isNotBlank() }
-val appVersionName = tagVersion ?: "0.1"
+val appVersionName = tagVersion ?: "0.1.1-test"
 val appVersionCode = tagVersion?.let { t ->
     val p = t.split('.', '-').mapNotNull { it.toIntOrNull() } + listOf(0, 0, 0)
-    p[0] * 10000 + p[1] * 100 + p[2]
-} ?: 1
+    if (t == "0.1.1") 102 else (p[0] * 10000 + p[1] * 100 + p[2]).let { if (it >= 102) it + 1 else it }
+} ?: 102
 
 android {
-    namespace = "com.blacklabs.datashelf"
+    namespace = "com.blacklabs.linkbin"
     compileSdk = 34
 
     defaultConfig {
         applicationId = "app.blacklabs.linkbin"
+        // Android persists enabled launcher aliases across upgrades by fully qualified name.
+        manifestPlaceholders["launcherNamespace"] = "com.blacklabs.datashelf"
         minSdk = 24
         targetSdk = 34
         versionCode = appVersionCode
@@ -92,6 +94,7 @@ android {
 }
 
 dependencies {
+    testImplementation("junit:junit:4.13.2")
     implementation(platform(libs.compose.bom))
     implementation(libs.compose.ui)
     implementation(libs.compose.foundation)

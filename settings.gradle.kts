@@ -12,5 +12,5 @@ dependencyResolutionManagement {
         mavenCentral()
     }
 }
-rootProject.name = "DataShelf"
+rootProject.name = "LinkBin"
 include(":app")

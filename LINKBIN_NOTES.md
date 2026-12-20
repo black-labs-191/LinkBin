@@ -15,8 +15,7 @@
 - **Owner:** Muhammad Irfan Amir (GitHub `black-labs-191`, repo `LinkBin`; earlier `malic-4u/LinkBin`).
 - **Version:** set by git tags since 16 Dec 2026: tag `v0.2.0` → versionName `0.2.0`, versionCode `200`
   (major*10000 + minor*100 + patch). Untagged builds are 0.1 / 1.
-- **IDs:** namespace / Kotlin package `com.blacklabs.datashelf`, applicationId `app.blacklabs.linkbin`
-  (the project grew out of an older app called "DataShelf", so many names still say DataShelf / Vault).
+- **IDs:** namespace / Kotlin package `com.blacklabs.linkbin`, applicationId `app.blacklabs.linkbin`
 
 ## Part 2 — How the user builds it (important)
 
@@ -221,11 +220,11 @@ ExperimentalLayoutApi, ExperimentalComposeUiApi, ExperimentalAnimationApi.
 
 **Full backup & restore** (`backup/FullBackup.kt`, `backup/BackupManager.kt`, `backup/BackupWorker.kt`,
 `ui/account/BackupScreen.kt`, page `Page.BACKUP`):
-- One zip `LinkBin-backup-<date>.zip`: `db/datashelf.db` (Room DB after a WAL checkpoint), `files/files/**`
+- One zip `LinkBin-backup-<date>.zip`: `db/linkbin.db` (Room DB after a WAL checkpoint), `files/files/**`
   (every stored file incl. APK backups), `files/wallpaper.jpg`, `prefs.json` (every SharedPreferences
   entry with its type: theme, bar, icon, tab looks, lock, last tab `c.state.tab`), `linkbin-backup.json`
   (manifest: date, device, counts, old filesDir).
-- Restore = unpack into `files/restore_staging` (zip-slip checked) → app restarts → `DataShelfApp.onCreate`
+- Restore = unpack into `files/restore_staging` (zip-slip checked) → app restarts → `LinkBinApp.onCreate`
   calls `FullBackup.applyPending` BEFORE Room opens: today's data is moved to `files/restore_old`, the
   backup is moved in, prefs written with commit(); on any error everything is put back and
   `c.restore.error` is shown. After restore: file paths are re-pointed if the backup came from another
@@ -269,7 +268,7 @@ select all/none, actions, menu), `SelectTick`, `selectedFrame`. Used in Links (`
   ticked every 30 s in `Shell` and on open.
 - Fonts: `AppFonts` in `Theme.kt` (16 choices + own .ttf at files/fonts/custom.ttf), keys
   `c.font.family`, `c.font.version`; `LocalFontKey`. Popups: `ui/common/Popups.kt` — app-wide
-  `AlertDialog` wrapper (every screen imports `com.blacklabs.datashelf.ui.common.AlertDialog`),
+  `AlertDialog` wrapper (every screen imports `com.blacklabs.linkbin.ui.common.AlertDialog`),
   15 styles, key `c.popup.style`, `LocalPopupStyle`, `PopupPreview`.
 - Customizations hub regrouped: Colours & style / Navigation / Icon & home screen / Lists & text /
   Apps & services; pages `Page.FONTS`, `Page.POPUPS`, `Page.SERVICES`.
@@ -281,7 +280,7 @@ select all/none, actions, menu), `SelectTick`, `selectedFrame`. Used in Links (`
   `c.services.folders`; open in app / inside / phone browser; desktop flag.
 - Browser (`ui/web/WebScreen.kt`, `vm.web`/`vm.openWeb`): WebView, desktop/mobile UA, uploads,
   downloads to Downloads/LinkBin, full-screen video, share, save link, add to home screen.
-- Home-screen shortcuts (`services/HomeShortcuts.kt`): action `com.blacklabs.datashelf.OPEN`, extra
+- Home-screen shortcuts (`services/HomeShortcuts.kt`): action `com.blacklabs.linkbin.OPEN`, extra
   `target` = page:X / tab:X / web:url / service:id / action:add|upload|editPhoto…; `vm.openTarget`,
   `vm.pinAsk` dialog in `Shell`; long-press rows in Customizations, Tools, Account, Services.
 - Widgets (`widgets/Widgets.kt`): `QuickWidget` (add link, save copied, files, browser, services),
@@ -390,7 +389,7 @@ select all/none, actions, menu), `SelectTick`, `selectedFrame`. Used in Links (`
   NAVBAR, LOOKS, CHROME, CUSTOMIZE, CUSTOMS, ICONS, TABS, HOMEPAGE, FONTS, POPUPS, SERVICES, CLEANER, CHATS, INBOX,
   FILEMANAGER, PASSWORDS, HOMEEDIT, NETWORK), `Overlay` (Editor, Reader,
   Viewer, ImageEdit, VideoEdit), file/link actions, office creation, imports.
-- `DataShelfApp.kt` — Room DB + migrations, Coil with video frames, crash-report handler.
+- `LinkBinApp.kt` — Room DB + migrations, Coil with video frames, crash-report handler.
 - `data/` — `Prefs` (settings + `custom(key, default)` store), Room entities/DAOs, `Repository`,
   `ImportExport` (backups, Chrome bookmarks), metadata fetcher.
 - `apps/AppTools.kt` — app scanner, icons, APK backup, `InstallQueue` + `InstallReceiver`.

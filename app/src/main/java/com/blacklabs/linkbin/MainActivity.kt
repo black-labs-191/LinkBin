@@ -1,0 +1,733 @@
+package com.blacklabs.linkbin
+
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.heightIn
+import android.Manifest
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.os.Build
+import android.os.Bundle
+import androidx.activity.SystemBarStyle
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.viewModels
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Android
+import androidx.compose.material.icons.rounded.AutoFixHigh
+import androidx.compose.material.icons.rounded.Bookmarks
+import androidx.compose.material.icons.rounded.CreateNewFolder
+import androidx.compose.material.icons.rounded.Description
+import androidx.compose.material.icons.rounded.Link
+import androidx.compose.material.icons.rounded.Movie
+import androidx.compose.material.icons.rounded.PictureAsPdf
+import androidx.compose.material.icons.rounded.TableChart
+import androidx.compose.material.icons.rounded.UploadFile
+import com.blacklabs.linkbin.ui.common.AlertDialog
+import androidx.compose.material3.ExperimentalMaterial3Api
+import com.blacklabs.linkbin.ui.common.Icon
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.core.content.ContextCompat
+import androidx.fragment.app.FragmentActivity
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.blacklabs.linkbin.apps.InstallQueue
+import com.blacklabs.linkbin.ui.account.AboutScreen
+import com.blacklabs.linkbin.ui.account.AccountScreen
+import com.blacklabs.linkbin.ui.account.AuthScreen
+import com.blacklabs.linkbin.ui.account.BackupScreen
+import com.blacklabs.linkbin.ui.account.WallpaperSheet
+import com.blacklabs.linkbin.ui.apps.AppsScreen
+import com.blacklabs.linkbin.ui.apps.InstallQueueSheet
+import com.blacklabs.linkbin.ui.collections.CollectionsScreen
+import com.blacklabs.linkbin.ui.common.LocalItemLook
+import com.blacklabs.linkbin.ui.common.ViewOptionsDialog
+import com.blacklabs.linkbin.ui.common.itemLookFrom
+import com.blacklabs.linkbin.ui.files.FilesScreen
+import com.blacklabs.linkbin.ui.home.HomeActions
+import com.blacklabs.linkbin.ui.home.HomeScreen
+import com.blacklabs.linkbin.ui.hub.MediaScreen
+import com.blacklabs.linkbin.ui.hub.OfficeScreen
+import com.blacklabs.linkbin.ui.hub.ToolsScreen
+import com.blacklabs.linkbin.ui.lock.LockScreen
+import com.blacklabs.linkbin.ui.media.ImageEditor
+import com.blacklabs.linkbin.ui.media.VideoEditor
+import com.blacklabs.linkbin.ui.nav.LinkBinBottomBar
+import com.blacklabs.linkbin.ui.nav.barConfig
+import com.blacklabs.linkbin.ui.nav.barSpace
+import com.blacklabs.linkbin.ui.common.TabFrame
+import com.blacklabs.linkbin.ui.settings.ToolTheme
+import com.blacklabs.linkbin.ui.nav.barTabsFrom
+import com.blacklabs.linkbin.ui.reader.ReaderScreen
+import com.blacklabs.linkbin.ui.settings.ChromeImportScreen
+import com.blacklabs.linkbin.ui.settings.CustomizeScreen
+import com.blacklabs.linkbin.ui.settings.LooksScreen
+import com.blacklabs.linkbin.ui.settings.SettingsScreen
+import com.blacklabs.linkbin.ui.settings.ThemeGalleryScreen
+import com.blacklabs.linkbin.ui.splash.SplashScreen
+import com.blacklabs.linkbin.ui.tags.TagsScreen
+import com.blacklabs.linkbin.ui.theme.LinkBinTheme
+import com.blacklabs.linkbin.ui.theme.LocalLook
+import com.blacklabs.linkbin.ui.theme.Wallpapers
+import com.blacklabs.linkbin.ui.theme.mix
+import com.blacklabs.linkbin.ui.vault.EditorScreen
+import com.blacklabs.linkbin.ui.vault.VaultScreen
+import com.blacklabs.linkbin.ui.viewer.FileViewer
+
+class MainActivity : FragmentActivity() {
+
+    private val vm: VaultViewModel by viewModels()
+
+    private var opening = false
+
+    internal fun setOpening(active: Boolean) {
+        opening = active
+        val bars = androidx.core.view.WindowCompat.getInsetsController(window, window.decorView)
+        if (active) {
+            bars.systemBarsBehavior = androidx.core.view.WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            bars.hide(androidx.core.view.WindowInsetsCompat.Type.systemBars())
+        } else {
+            bars.systemBarsBehavior = androidx.core.view.WindowInsetsControllerCompat.BEHAVIOR_DEFAULT
+            bars.show(androidx.core.view.WindowInsetsCompat.Type.systemBars())
+        }
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+        if (savedInstanceState == null && vm.prefs.splashSeconds > 0) setOpening(true)
+        if (savedInstanceState == null) handle(intent)
+        setContent { Root(vm, this) }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handle(intent)
+    }
+
+    private fun isApk(name: String?, mime: String?) =
+        mime == "application/vnd.android.package-archive" ||
+            listOf(".apk", ".apks", ".xapk", ".apkm").any { name?.endsWith(it, true) == true }
+
+    /** Files opened with or shared to LinkBin from other apps. */
+    private fun handle(intent: Intent?) {
+        if (intent == null) return
+        intent.getStringExtra("cleaner_result")?.let {
+            if (it.isNotBlank()) { vm.say(it); com.blacklabs.linkbin.notify.Inbox.add(this, "cleaner", it, "Finished just now", "page:CLEANER") }
+            intent.removeExtra("cleaner_result")
+        }
+        when (intent.action) {
+            "com.blacklabs.datashelf.ADD", "com.blacklabs.linkbin.ADD" -> vm.openEditor(null)
+            "com.blacklabs.datashelf.OPEN", com.blacklabs.linkbin.services.HomeShortcuts.ACTION -> intent.getStringExtra(com.blacklabs.linkbin.services.HomeShortcuts.EXTRA)?.let { vm.openTarget(it) }
+            Intent.ACTION_VIEW -> {
+                val uri = intent.data ?: return
+                if (uri.scheme == "http" || uri.scheme == "https") { vm.openEditor(null, uri.toString()); return }
+                if (isApk(uri.lastPathSegment, intent.type)) InstallQueue.addUris(this, listOf(uri))
+                else vm.importAndOpen(listOf(uri), null)
+            }
+            Intent.ACTION_SEND -> {
+                @Suppress("DEPRECATION")
+                val uri: Uri? = if (Build.VERSION.SDK_INT >= 33) intent.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java) else intent.getParcelableExtra(Intent.EXTRA_STREAM)
+                if (uri != null) vm.importFiles(listOf(uri), null)
+            }
+            Intent.ACTION_SEND_MULTIPLE -> {
+                @Suppress("DEPRECATION")
+                val uris: List<Uri>? = if (Build.VERSION.SDK_INT >= 33) intent.getParcelableArrayListExtra(Intent.EXTRA_STREAM, Uri::class.java) else intent.getParcelableArrayListExtra(Intent.EXTRA_STREAM)
+                if (!uris.isNullOrEmpty()) vm.importFiles(uris, null)
+            }
+        }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        vm.onForegrounded()
+    }
+
+    override fun onStop() {
+        super.onStop()
+        vm.onBackgrounded()
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus && opening) setOpening(true)
+        if (hasFocus) vm.checkClipboard(this)
+    }
+}
+
+@Composable
+private fun Root(vm: VaultViewModel, activity: MainActivity) {
+    val prefs = vm.prefs
+    var showSplash by rememberSaveable { mutableStateOf(prefs.splashSeconds > 0) }
+    if (showSplash) {
+        DisposableEffect(activity) {
+            activity.setOpening(true)
+            onDispose { activity.setOpening(false) }
+        }
+        // Compose the library only after playback so its first layout cannot block the clock.
+        SplashScreen(prefs.splashSeconds.toFloat(), prefs.splashTapSkip) { showSplash = false }
+        return
+    }
+    val ctx = LocalContext.current
+    // Android 7–9 only: saving into Downloads, Ringtones and other shared folders needs storage permission once
+    val storageLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { prefs.saveCustom("perm.storage.asked", "1") }
+    LaunchedEffect(prefs.onboarded, showSplash, vm.page) {
+        if (!showSplash && prefs.onboarded && vm.page != Page.RESTORE && Build.VERSION.SDK_INT < 29 && prefs.custom("perm.storage.asked", "") != "1" &&
+            ContextCompat.checkSelfPermission(ctx, Manifest.permission.WRITE_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED
+        ) storageLauncher.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE)
+    }
+    val notifLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        prefs.saveNotifAsked(true)
+        if (granted || Build.VERSION.SDK_INT < 33) { prefs.saveQuickNotification(true); QuickSaveNotification.show(ctx) }
+    }
+    // First open after install: ask for notification permission and switch the quick-save notification on.
+    LaunchedEffect(showSplash, prefs.onboarded, vm.page) {
+        if (!showSplash && prefs.onboarded && vm.page != Page.RESTORE && !prefs.notifAsked) {
+            val needs = Build.VERSION.SDK_INT >= 33 &&
+                ContextCompat.checkSelfPermission(ctx, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+            if (needs) notifLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+            else { prefs.saveNotifAsked(true); prefs.saveQuickNotification(true); QuickSaveNotification.show(ctx) }
+        }
+    }
+    LinkBinTheme(prefs) {
+        val dark = LocalLook.current.dark
+        DisposableEffect(dark) {
+            val transparent = android.graphics.Color.TRANSPARENT
+            val style = if (dark) SystemBarStyle.dark(transparent) else SystemBarStyle.light(transparent, transparent)
+            activity.enableEdgeToEdge(statusBarStyle = style, navigationBarStyle = style)
+            onDispose { }
+        }
+        CompositionLocalProvider(
+            LocalContentColor provides MaterialTheme.colorScheme.onBackground,
+            LocalItemLook provides itemLookFrom(prefs)
+        ) {
+            Box(Modifier.fillMaxSize()) {
+                Wallpapers.Background(prefs)
+                when {
+                    vm.locked -> LockScreen(vm)
+                    !prefs.onboarded -> AuthScreen(vm, firstRun = true)
+                    else -> Shell(vm)
+                }
+                if (!prefs.onboarded && !vm.locked && prefs.custom("theme.welcome", "") == "") {
+                    fun choose(interval: String) {
+                        prefs.saveCustom("theme.auto.every", interval)
+                        prefs.saveCustom("theme.auto.scope", "all")
+                        prefs.saveCustom("theme.auto.last", System.currentTimeMillis().toString())
+                        prefs.saveCustom("theme.welcome", "done")
+                    }
+                    com.blacklabs.linkbin.ui.common.AlertDialog(
+                        onDismissRequest = { choose("0") },
+                        title = { Text("Change themes automatically?") },
+                        text = { Text("Try a new style and colour each day. You can change the schedule later in Customizations.") },
+                        confirmButton = { TextButton({ choose("1440") }) { Text("Change daily") } },
+                        dismissButton = { TextButton({ choose("0") }) { Text("Keep my theme") } }
+                    )
+                }
+                CrashReport()
+                RestoreDone(vm)
+            }
+        }
+    }
+}
+
+/** After a full restore: what came back, and an offer to reinstall the apps from their APK backups. */
+@Composable
+private fun RestoreDone(vm: VaultViewModel) {
+    val prefs = vm.prefs
+    val done = prefs.custom("restore.done", "")
+    val error = prefs.custom("restore.error", "")
+    val files by vm.files.collectAsStateWithLifecycle()
+    val links by vm.allLinks.collectAsStateWithLifecycle()
+    if (error.isNotBlank()) {
+        AlertDialog(
+            onDismissRequest = { prefs.saveCustom("restore.error", "") },
+            title = { Text("Restore did not finish") },
+            text = { Text("LinkBin could not put the backup in place: $error\n\nYour data was not changed. Try the restore again.") },
+            confirmButton = { TextButton(onClick = { prefs.saveCustom("restore.error", "") }) { Text("OK") } }
+        )
+        return
+    }
+    if (done.isBlank()) return
+    val apks = files.filter { it.kind == "apk" }
+    val stamp = done.toLongOrNull()?.let { java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.MEDIUM, java.text.DateFormat.SHORT).format(java.util.Date(it)) } ?: ""
+    AlertDialog(
+        onDismissRequest = { prefs.saveCustom("restore.done", "") },
+        title = { Text("Everything is back") },
+        text = {
+            Text(
+                "Restored the backup from $stamp:\n${links.size} links · ${files.size} files · ${apks.size} APK backups\n" +
+                    "Themes, bottom bar, app icon, tab looks and all settings are back too." +
+                    (if (apks.isNotEmpty()) "\n\nWant to reinstall your apps from the APK backups now?" else "")
+            )
+        },
+        confirmButton = {
+            if (apks.isNotEmpty()) TextButton(onClick = {
+                prefs.saveCustom("restore.done", "")
+                com.blacklabs.linkbin.apps.InstallQueue.addFiles(apks.map { java.io.File(it.path) to it.name })
+            }) { Text("Reinstall ${apks.size} apps") }
+            else TextButton(onClick = { prefs.saveCustom("restore.done", "") }) { Text("Great") }
+        },
+        dismissButton = { if (apks.isNotEmpty()) TextButton(onClick = { prefs.saveCustom("restore.done", "") }) { Text("Not now") } }
+    )
+}
+
+/** Shows the error from the last time LinkBin closed by itself, so it can be copied and sent. */
+@Composable
+private fun CrashReport() {
+    val ctx = LocalContext.current
+    val file = remember { java.io.File(ctx.filesDir, CRASH_FILE) }
+    var report by remember { mutableStateOf(try { if (file.exists()) file.readText() else "" } catch (_: Throwable) { "" }) }
+    if (report.isBlank()) return
+    fun close() { try { file.delete() } catch (_: Throwable) { }; report = "" }
+    AlertDialog(
+        onDismissRequest = { close() },
+        title = { Text("LinkBin closed unexpectedly") },
+        text = {
+            androidx.compose.foundation.layout.Column {
+                Text("Copy this report and send it so the problem can be fixed.", style = MaterialTheme.typography.bodyMedium)
+                androidx.compose.foundation.layout.Box(
+                    Modifier.padding(top = 10.dp).heightIn(max = 300.dp)
+                        .verticalScroll(androidx.compose.foundation.rememberScrollState())
+                ) {
+                    Text(report, fontSize = 11.sp, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace, lineHeight = 14.sp)
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = {
+                val cm = ctx.getSystemService(android.content.ClipboardManager::class.java)
+                cm?.setPrimaryClip(android.content.ClipData.newPlainText("LinkBin crash report", report))
+                android.widget.Toast.makeText(ctx, "Report copied", android.widget.Toast.LENGTH_SHORT).show()
+                close()
+            }) { Text("Copy report") }
+        },
+        dismissButton = {
+            TextButton(onClick = {
+                val send = android.content.Intent(android.content.Intent.ACTION_SEND).setType("text/plain")
+                    .putExtra(android.content.Intent.EXTRA_TEXT, report)
+                try { ctx.startActivity(android.content.Intent.createChooser(send, "Send crash report")) } catch (_: Throwable) { }
+                close()
+            }) { Text("Share") }
+        }
+    )
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun Shell(vm: VaultViewModel) {
+    val ctx = LocalContext.current
+    val prefs = vm.prefs
+    val snackbar = remember { SnackbarHostState() }
+    val files by vm.files.collectAsStateWithLifecycle()
+    var naming by remember { mutableStateOf<Long?>(null) }
+    var namingOpen by remember { mutableStateOf(false) }
+
+    fun currentFolder(): Long? = when (vm.tab) {
+        Tab.FILES -> vm.filesFolder
+        Tab.VAULT -> vm.currentFolderOrNull()
+        Tab.COLLECTIONS -> vm.browseFolder
+        else -> null
+    }
+
+    val pick = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris -> vm.importFiles(uris, currentFolder()) }
+    val apkPick = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris -> if (uris.isNotEmpty()) InstallQueue.addUris(ctx, uris) }
+    var pdfFiles by rememberSaveable { mutableStateOf(arrayListOf<Uri>()) }
+    var merging by rememberSaveable { mutableStateOf(false) }
+    fun queuePdf(uris: List<Uri>, merge: Boolean) {
+        if (uris.isEmpty()) return
+        pdfFiles = ArrayList(((if (merging == merge) pdfFiles else emptyList()) + uris).distinct())
+        merging = merge
+    }
+    val imagesPdf = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { queuePdf(it, false) }
+    val photoPick = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> if (uri != null) vm.importAndEdit(listOf(uri), video = false) }
+    val videoPick = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris -> vm.importAndEdit(uris, video = true) }
+    val docsPick = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris -> vm.importAndOpen(uris, currentFolder()) }
+    val mergePick = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { queuePdf(it, true) }
+    val mediaPick = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris -> vm.importFiles(uris, currentFolder()) }
+
+    val actions = remember {
+        HomeActions(
+            upload = { pick.launch(arrayOf("*/*")) },
+            installApk = { apkPick.launch(arrayOf("application/vnd.android.package-archive", "application/octet-stream", "application/zip", "*/*")) },
+            chromeImport = { vm.page = Page.CHROME },
+            imagesToPdf = { imagesPdf.launch(arrayOf("image/*")) },
+            editPhoto = { photoPick.launch(arrayOf("image/*")) },
+            editVideo = { videoPick.launch(arrayOf("video/*")) },
+            openDocs = {
+                docsPick.launch(arrayOf(
+                    "application/pdf", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                    "application/vnd.openxmlformats-officedocument.wordprocessingml.document", "text/csv", "text/plain", "text/*", "application/msword", "application/vnd.ms-excel"
+                ))
+            },
+            mergePdfs = { mergePick.launch(arrayOf("application/pdf")) },
+            importMedia = { mediaPick.launch(arrayOf("image/*", "video/*", "audio/*")) },
+            newFolder = { namingOpen = true }
+        )
+    }
+
+    if (pdfFiles.isNotEmpty()) com.blacklabs.linkbin.ui.office.PdfAssembly(pdfFiles, merging,
+        change = { pdfFiles = ArrayList(it) },
+        add = { if (merging) actions.mergePdfs() else actions.imagesToPdf() },
+        create = {
+            if (merging) vm.mergePdfUris(pdfFiles) else vm.imagesUrisToPdf(pdfFiles, currentFolder())
+            pdfFiles = arrayListOf()
+        })
+
+    // Tools actions asked for by a home-screen shortcut
+    LaunchedEffect(vm.pendingAction) {
+        when (vm.pendingAction) {
+            "transfer", "security" -> { vm.settingsTool = vm.pendingAction; vm.page = null; vm.tab = Tab.SETTINGS }
+            "upload" -> actions.upload(); "installApk" -> actions.installApk(); "imagesToPdf" -> actions.imagesToPdf()
+            "editPhoto" -> actions.editPhoto(); "editVideo" -> actions.editVideo(); "openDocs" -> actions.openDocs()
+            "mergePdfs" -> actions.mergePdfs(); "importMedia" -> actions.importMedia(); "chromeImport" -> actions.chromeImport()
+            "newSheet" -> vm.newOffice("sheet"); "newDoc" -> vm.newOffice("doc")
+        }
+        vm.pendingAction = null
+    }
+
+    // automatic theme change while LinkBin is open
+    LaunchedEffect(Unit) {
+        com.blacklabs.linkbin.ui.theme.ThemeAuto.onOpen(prefs)
+        com.blacklabs.linkbin.ui.settings.rotateStyles(prefs, opening = true)
+        while (true) {
+            kotlinx.coroutines.delay(30_000)
+            com.blacklabs.linkbin.ui.theme.ThemeAuto.tick(prefs)
+            com.blacklabs.linkbin.ui.settings.rotateStyles(prefs, opening = false)
+        }
+    }
+
+    LaunchedEffect(vm.snack?.id) {
+        val e = vm.snack
+        if (e != null) {
+            val r = snackbar.showSnackbar(e.message, actionLabel = if (e.undo != null) "Undo" else null, duration = SnackbarDuration.Short)
+            if (r == SnackbarResult.ActionPerformed && e.undo != null) vm.undoDelete(e.undo)
+        }
+    }
+
+    BackHandler(
+        enabled = vm.page != null || vm.overlay != null || vm.selected.isNotEmpty() ||
+            (vm.tab == Tab.COLLECTIONS && vm.browseFolder != null) ||
+            (vm.tab == Tab.FILES && (vm.filesFolder != null || vm.filesKinds.isNotEmpty())) || vm.tab != Tab.HOME
+    ) {
+        when {
+            vm.page != null -> vm.page = null
+            vm.overlay != null -> vm.closeOverlay()
+            vm.selected.isNotEmpty() -> vm.clearSelection()
+            vm.tab == Tab.COLLECTIONS && vm.browseFolder != null ->
+                vm.browseFolder = vm.folders.value.firstOrNull { it.id == vm.browseFolder }?.parentId
+            vm.tab == Tab.FILES && vm.filesKinds.isNotEmpty() -> vm.filesKinds = emptySet()
+            vm.tab == Tab.FILES && vm.filesFolder != null ->
+                vm.filesFolder = vm.folders.value.firstOrNull { it.id == vm.filesFolder }?.parentId
+            else -> vm.tab = Tab.HOME
+        }
+    }
+
+    val density = LocalDensity.current
+    val topInset = with(density) { WindowInsets.statusBars.getTop(this).toDp() }
+    val bottomInset = with(density) { WindowInsets.navigationBars.getBottom(this).toDp() }
+    val barCfg = prefs.barConfig()
+    val contentPadding = PaddingValues(top = topInset, bottom = barSpace(barCfg) + bottomInset + 12.dp)
+    val anim = prefs.animations
+
+    Box(Modifier.fillMaxSize()) {
+        Box(
+            Modifier.fillMaxSize().pointerInput(vm.tab) {
+                detectTapGestures(onLongPress = {
+                    if (vm.tab == Tab.HOME || vm.tab == Tab.VAULT || vm.tab == Tab.COLLECTIONS) vm.wallpaperSheet = true
+                })
+            }
+        ) {
+            AnimatedContent(
+                targetState = vm.tab,
+                transitionSpec = {
+                    if (!anim) EnterTransition.None togetherWith ExitTransition.None
+                    else (fadeIn(tween(240, delayMillis = 60)) + slideInVertically(tween(300, easing = FastOutSlowInEasing)) { it / 28 }) togetherWith fadeOut(tween(120))
+                },
+                label = "tabs"
+            ) { tab ->
+                TabFrame(prefs, tabKey(tab)) {
+                when (tab) {
+                    Tab.HOME -> HomeScreen(vm, contentPadding, actions)
+                    Tab.FILES -> FilesScreen(vm, contentPadding, actions.upload)
+                    Tab.VAULT -> VaultScreen(vm, contentPadding)
+                    Tab.COLLECTIONS -> CollectionsScreen(vm, contentPadding)
+                    Tab.TAGS -> TagsScreen(vm, contentPadding)
+                    Tab.SETTINGS -> SettingsScreen(vm, contentPadding)
+                    Tab.APPS -> AppsScreen(vm, contentPadding, actions.installApk)
+                    Tab.TOOLS -> ToolsScreen(vm, contentPadding, actions)
+                    Tab.OFFICE -> OfficeScreen(vm, contentPadding, actions)
+                    Tab.MEDIA -> MediaScreen(vm, contentPadding, actions)
+                }
+                }
+            }
+        }
+
+        if (vm.overlay == null && vm.page == null && vm.selected.isEmpty()) {
+            LinkBinBottomBar(
+                cfg = barCfg,
+                tabs = barTabsFrom(prefs.navTabs),
+                selected = vm.barKey(),
+                bottomInset = bottomInset,
+                onSelect = { vm.selectBar(it) },
+                onAdd = { vm.addMenu = true },
+                modifier = Modifier.align(Alignment.BottomCenter)
+            )
+        }
+        SnackbarHost(
+            snackbar,
+            modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = (if (vm.overlay == null && vm.page == null) barSpace(barCfg) + 10.dp else 8.dp) + bottomInset)
+        )
+
+        AnimatedContent(
+            targetState = vm.overlay,
+            transitionSpec = {
+                if (!anim) EnterTransition.None togetherWith ExitTransition.None
+                else (slideInVertically(tween(320, easing = FastOutSlowInEasing)) { it / 10 } + fadeIn(tween(260))) togetherWith
+                    (slideOutVertically(tween(240)) { it / 12 } + fadeOut(tween(200)))
+            },
+            label = "overlay"
+        ) { o ->
+            val screen = when (o) {
+                is Overlay.Editor -> "Editor"
+                is Overlay.Reader -> "Reader"
+                is Overlay.Viewer -> "Viewer"
+                is Overlay.ImageEdit -> "ImageEdit"
+                is Overlay.VideoEdit -> "VideoEdit"
+                null -> null
+            }
+            ToolTheme(prefs, screen) {
+            when (o) {
+                is Overlay.Editor -> EditorScreen(vm, o.id, o.prefillUrl)
+                is Overlay.Reader -> ReaderScreen(vm, o.id)
+                is Overlay.Viewer -> FileViewer(vm, o.fileId) { vm.closeOverlay() }
+                is Overlay.ImageEdit -> {
+                    val f = files.firstOrNull { it.id == o.fileId }
+                    if (f != null) ImageEditor(vm, f) { vm.closeOverlay() } else Spacer(Modifier.size(0.dp))
+                }
+                is Overlay.VideoEdit -> {
+                    val list = o.fileIds.mapNotNull { id -> files.firstOrNull { it.id == id } }
+                    if (list.isNotEmpty()) VideoEditor(vm, list) { vm.closeOverlay() } else Spacer(Modifier.size(0.dp))
+                }
+                null -> Spacer(Modifier.size(0.dp))
+            }
+            }
+        }
+        AnimatedContent(
+            targetState = vm.page,
+            transitionSpec = {
+                if (!anim) EnterTransition.None togetherWith ExitTransition.None
+                else (slideInHorizontally(tween(320, easing = FastOutSlowInEasing)) { it / 6 } + fadeIn(tween(260))) togetherWith
+                    (slideOutHorizontally(tween(240)) { it / 8 } + fadeOut(tween(200)))
+            },
+            label = "pages"
+        ) { pg ->
+            ToolTheme(prefs, pg?.name) {
+            when (pg) {
+                Page.AUTH -> AuthScreen(vm, firstRun = false)
+                Page.ACCOUNT -> AccountScreen(vm)
+                Page.RESTORE -> BackupScreen(vm, welcome = true)
+                Page.BACKUP -> BackupScreen(vm)
+                Page.THEME -> ThemeGalleryScreen(vm)
+                Page.ABOUT -> AboutScreen(vm)
+                Page.NAVBAR -> com.blacklabs.linkbin.ui.settings.BarStudioScreen(vm)
+                Page.CUSTOMS -> com.blacklabs.linkbin.ui.settings.CustomizationsScreen(vm)
+                Page.ICONS -> com.blacklabs.linkbin.ui.settings.AppIconScreen(vm)
+                Page.TABS -> com.blacklabs.linkbin.ui.settings.TabsCustomScreen(vm)
+                Page.HOMEPAGE -> com.blacklabs.linkbin.ui.settings.HomePageScreen(vm)
+                Page.LOOKS -> LooksScreen(vm)
+                Page.CUSTOMIZE -> CustomizeScreen(vm)
+                Page.CHROME -> ChromeImportScreen(vm)
+                Page.FONTS -> com.blacklabs.linkbin.ui.settings.FontsScreen(vm)
+                Page.POPUPS -> com.blacklabs.linkbin.ui.settings.PopupsScreen(vm)
+                Page.SERVICES -> com.blacklabs.linkbin.ui.web.ServicesScreen(vm)
+                Page.CLEANER -> com.blacklabs.linkbin.ui.hub.CleanerScreen(vm)
+                Page.CHATS -> com.blacklabs.linkbin.ui.chat.ChatsScreen(vm)
+                Page.INBOX -> com.blacklabs.linkbin.ui.home.InboxScreen(vm)
+                Page.FILEMANAGER -> com.blacklabs.linkbin.ui.explorer.ExplorerScreen(vm)
+                Page.PASSWORDS -> com.blacklabs.linkbin.ui.vaultpass.PasswordsScreen(vm)
+                Page.HOMEEDIT -> com.blacklabs.linkbin.ui.settings.HomePageScreen(vm)
+                Page.NETWORK -> com.blacklabs.linkbin.ui.hub.NetworkScreen(vm)
+                null -> Spacer(Modifier.size(0.dp))
+            }
+            }
+        }
+        vm.web?.let { req -> ToolTheme(prefs, "Web") { com.blacklabs.linkbin.ui.web.WebScreen(vm, req) { vm.web = null } } }
+        vm.zipBusy?.let { msg ->
+            androidx.compose.material3.Surface(
+                Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(12.dp),
+                shape = androidx.compose.foundation.shape.RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.inverseSurface, shadowElevation = 6.dp
+            ) {
+                Row(Modifier.padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    androidx.compose.material3.CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.inverseOnSurface)
+                    Text("  $msg", color = MaterialTheme.colorScheme.inverseOnSurface, fontSize = 13.sp)
+                }
+            }
+        }
+    }
+
+    if (vm.wallpaperSheet) WallpaperSheet(vm) { vm.wallpaperSheet = false }
+    vm.dropAsk?.let { d ->
+        AlertDialog(
+            onDismissRequest = { vm.dropAsk = null },
+            title = { Text("Drop into \"${d.targetName}\"") },
+            text = { Text("${d.items.count} item(s): ${d.items.label}") },
+            confirmButton = { TextButton(onClick = { vm.dropAsk = null; vm.transfer(d.items, d.target, copy = false) }) { Text("Move here") } },
+            dismissButton = {
+                Row {
+                    TextButton(onClick = { vm.dropAsk = null }) { Text("Cancel") }
+                    TextButton(onClick = { vm.dropAsk = null; vm.transfer(d.items, d.target, copy = true) }) { Text("Copy here") }
+                }
+            }
+        )
+    }
+    vm.pinAsk?.let { p ->
+        AlertDialog(
+            onDismissRequest = { vm.pinAsk = null },
+            title = { Text("Add to home screen?") },
+            text = { Text("Put \"${p.label}\" on your phone's home screen. Tapping it opens it straight away in LinkBin.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    val ok = com.blacklabs.linkbin.services.HomeShortcuts.pin(ctx, p.target, p.label, p.color)
+                    vm.pinAsk = null
+                    vm.say(if (ok) "Shortcut sent to your home screen" else "Your launcher does not allow shortcuts")
+                }) { Text("Add") }
+            },
+            dismissButton = { TextButton(onClick = { vm.pinAsk = null }) { Text("Cancel") } }
+        )
+    }
+    if (vm.addMenu) AddSheet(vm, actions) { folder -> naming = folder; namingOpen = true }
+    if (namingOpen) {
+        val target = naming ?: currentFolder()
+        com.blacklabs.linkbin.ui.common.SingleInputDialog(
+            if (target != null) "New bin in ${vm.folderPath(target)}" else "New bin", "Name", "", "Create",
+            { namingOpen = false; naming = null }
+        ) { vm.addFolder(it, target) }
+    }
+    vm.viewDialog?.let { which -> ViewOptionsDialog(vm.prefs, forFolders = which == "folders") { vm.viewDialog = null } }
+    InstallQueueSheet()
+
+    vm.importSummary?.let { summary ->
+        AlertDialog(
+            onDismissRequest = { vm.importSummary = null },
+            title = { Text("Done") },
+            text = { Text(summary) },
+            confirmButton = { TextButton(onClick = { vm.importSummary = null }) { Text("OK") } }
+        )
+    }
+}
+
+private class AddItem(val label: String, val icon: ImageVector, val color: Color, val onClick: () -> Unit)
+
+/** The basket "+": everything you can add, placed in the bin you are looking at. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun AddSheet(vm: VaultViewModel, actions: HomeActions, onNewFolder: (Long?) -> Unit) {
+    val target = when (vm.tab) {
+        Tab.FILES -> vm.filesFolder
+        Tab.VAULT -> vm.currentFolderOrNull()
+        Tab.COLLECTIONS -> vm.browseFolder
+        else -> null
+    }
+    val where = target?.let { "Adding into " + vm.folderPath(it) } ?: "Add to LinkBin"
+    val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val look = LocalLook.current
+    fun close() { vm.addMenu = false }
+    val items = listOf(
+        AddItem("New link", Icons.Rounded.Link, look.cat(com.blacklabs.linkbin.ui.theme.Cat.LINKS)) { close(); vm.newLinkFolder = target; vm.openEditor(null) },
+        AddItem("Upload files", Icons.Rounded.UploadFile, look.cat(com.blacklabs.linkbin.ui.theme.Cat.MEDIA)) { close(); actions.upload() },
+        AddItem("New bin", Icons.Rounded.CreateNewFolder, look.accent) { close(); onNewFolder(target) },
+        AddItem("New Excel", Icons.Rounded.TableChart, look.cat(com.blacklabs.linkbin.ui.theme.Cat.SHEETS)) { close(); vm.newOffice("sheet", target) },
+        AddItem("New Word", Icons.Rounded.Description, Color(0xFF2F6BD6)) { close(); vm.newOffice("doc", target) },
+        AddItem("Images → PDF", Icons.Rounded.PictureAsPdf, look.cat(com.blacklabs.linkbin.ui.theme.Cat.DOCS)) { close(); actions.imagesToPdf() },
+        AddItem("Install APKs", Icons.Rounded.Android, look.cat(com.blacklabs.linkbin.ui.theme.Cat.APPS)) { close(); actions.installApk() },
+        AddItem("Chrome bookmarks", Icons.Rounded.Bookmarks, look.cat(com.blacklabs.linkbin.ui.theme.Cat.BACKUP)) { close(); actions.chromeImport() },
+        AddItem("Edit a photo", Icons.Rounded.AutoFixHigh, Color(0xFFF2A60D)) { close(); actions.editPhoto() },
+        AddItem("Edit videos", Icons.Rounded.Movie, Color(0xFFD6336C)) { close(); actions.editVideo() }
+    )
+    ModalBottomSheet(onDismissRequest = { close() }, sheetState = sheet) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 28.dp)) {
+            Text(where, fontWeight = FontWeight.Bold, fontSize = 18.sp, modifier = Modifier.padding(start = 4.dp, bottom = 12.dp))
+            LazyVerticalGrid(GridCells.Fixed(4), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                items(items) { a ->
+                    Column(
+                        Modifier.clip(RoundedCornerShape(18.dp)).clickable(onClick = a.onClick).padding(vertical = 6.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Box(
+                            Modifier.size(54.dp).clip(RoundedCornerShape(17.dp)).background(Brush.linearGradient(listOf(mix(a.color, Color.White, 0.2f), a.color))),
+                            contentAlignment = Alignment.Center
+                        ) { Icon(a.icon, null, tint = Color.White, modifier = Modifier.size(27.dp)) }
+                        Text(a.label, fontSize = 11.5.sp, textAlign = TextAlign.Center, maxLines = 2, modifier = Modifier.padding(top = 6.dp))
+                    }
+                }
+            }
+        }
+    }
+}
