@@ -19,7 +19,6 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.foundation.Image
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.res.imageResource
 import androidx.compose.runtime.withFrameNanos
@@ -218,7 +217,7 @@ private fun Root(vm: VaultViewModel, activity: ComponentActivity) {
     // Display the artwork before the first expensive composition of Home or sign-in.
     var ready by remember { mutableStateOf(!showSplash) }
     if (!ready && poster != null) {
-        Image(poster, null, Modifier.fillMaxSize().background(Color(0xFF12213D)))
+        com.blacklabs.datashelf.ui.splash.OpeningStill(poster)
         LaunchedEffect(Unit) { withFrameNanos { ready = true } }
         return
     }

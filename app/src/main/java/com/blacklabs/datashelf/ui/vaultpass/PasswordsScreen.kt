@@ -130,11 +130,12 @@ fun PasswordsScreen(vm: VaultViewModel) {
     if (!unlocked) {
         Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
             Column(Modifier.fillMaxSize().statusBarsPadding().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-                Box(Modifier.size(96.dp).clip(CircleShape).background(Brush.linearGradient(listOf(look.accent, look.accent2))), contentAlignment = Alignment.Center) {
-                    Icon(Icons.Rounded.Lock, null, tint = Color.White, modifier = Modifier.size(48.dp))
+                com.blacklabs.datashelf.ui.common.FeatureBanner(Icons.Rounded.Lock, "Your vault is locked",
+                    "Verify your identity to view passwords and 2FA codes")
+                Button(onClick = { unlock() }, modifier = Modifier.fillMaxWidth().padding(top = 16.dp)) {
+                    Icon(Icons.Rounded.LockOpen, null)
+                    Text("  Unlock vault")
                 }
-                Text("Passwords are locked", fontWeight = FontWeight.Bold, fontSize = 20.sp, modifier = Modifier.padding(top = 16.dp))
-                Button(onClick = { unlock() }, modifier = Modifier.padding(top = 16.dp)) { Text("Unlock") }
                 TextButton(onClick = { vm.page = null }) { Text("Back") }
             }
         }
@@ -176,7 +177,7 @@ fun PasswordsScreen(vm: VaultViewModel) {
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         Box(Modifier.fillMaxSize()) {
             Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
-                PageHeader("Passwords", "${logins.size} passwords · ${codes.size} 2FA codes · encrypted on this phone", onBack = { vm.page = null }) {
+                PageHeader("My vault", "Encrypted on this phone", onBack = { vm.page = null }) {
                     Box {
                         IconButton(onClick = { menu = true }) { Icon(Icons.Rounded.MoreVert, "More") }
                         DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
@@ -193,6 +194,13 @@ fun PasswordsScreen(vm: VaultViewModel) {
                             DropdownMenuItem(text = { Text("Lock now") }, leadingIcon = { Icon(Icons.Rounded.Lock, null) }, onClick = { menu = false; unlocked = false; items = emptyList() })
                         }
                     }
+                }
+                Box(Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) {
+                    com.blacklabs.datashelf.ui.common.FeatureBanner(
+                        if (tab == 1) Icons.Rounded.QrCodeScanner else Icons.Rounded.Lock,
+                        when (tab) { 1 -> "Authenticator"; 2 -> "Security check"; else -> "Password vault" },
+                        "${logins.size} logins   ·   ${codes.size} codes   ·   ${logins.count { it.favorite }} favourites",
+                        when (tab) { 1 -> Color(0xFF5840AA); 2 -> Color(0xFF18559B); else -> Color(0xFF066C71) })
                 }
                 TabRow(selectedTabIndex = tab) {
                     Tab(selected = tab == 0, onClick = { tab = 0 }, text = { Text("Passwords") })
@@ -214,7 +222,7 @@ fun PasswordsScreen(vm: VaultViewModel) {
                             Modifier.fillMaxWidth().padding(32.dp), textAlign = TextAlign.Center, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 6.dp, bottom = 100.dp)) {
                             items(shown, key = { it.id }) { p ->
-                                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).clickable { showing = p }.padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Row(Modifier.fillMaxWidth().padding(vertical = 5.dp).clip(RoundedCornerShape(20.dp)).background(MaterialTheme.colorScheme.surfaceContainer).clickable { showing = p }.padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
                                     Box(Modifier.size(42.dp).clip(RoundedCornerShape(12.dp)).background(Color.White), contentAlignment = Alignment.Center) {
                                         Text(p.title.take(1).uppercase(), fontWeight = FontWeight.Bold, color = look.accent)
                                         if (p.host.isNotBlank()) AsyncImage("https://www.google.com/s2/favicons?sz=64&domain=" + p.host, null, Modifier.size(26.dp))
@@ -399,8 +407,9 @@ private fun CodesTab(vm: VaultViewModel, codes: List<PassItem>, onScan: () -> Un
         items(codes, key = { it.id }) { p ->
             Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth().clickable { onOpen(p) }) {
                 Column(Modifier.padding(14.dp)) {
-                    Text(p.title, fontWeight = FontWeight.SemiBold)
+                    Text(p.title, fontWeight = FontWeight.Bold, fontSize = 18.sp)
                     if (p.username.isNotBlank()) Text(p.username, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("Tap the code to copy", fontSize = 12.sp, color = MaterialTheme.colorScheme.primary)
                     Box(Modifier.padding(top = 6.dp)) { LiveCode(p) { copySecret(ctx, "code", PassVault.code(p)); vm.say("Code copied") } }
                 }
             }

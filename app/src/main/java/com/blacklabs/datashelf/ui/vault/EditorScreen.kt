@@ -1,5 +1,12 @@
 package com.blacklabs.datashelf.ui.vault
 
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.rounded.AddLink
+import androidx.compose.material.icons.rounded.Folder
+import androidx.compose.material.icons.rounded.Label
+import androidx.compose.material.icons.rounded.Notes
+import androidx.compose.material.icons.rounded.Title
+import androidx.compose.material3.Button
 import android.content.ClipboardManager
 import android.content.Context
 import androidx.compose.foundation.layout.Arrangement
@@ -88,48 +95,61 @@ private fun EditorForm(vm: VaultViewModel, id: Long?, link: LinkEntity?, prefill
         Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = { vm.closeOverlay() }) { Icon(Icons.Rounded.Close, "Close") }
             Text(if (id == null) "Add link" else "Edit link", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
-            TextButton(onClick = { vm.saveEditor(id, url, title, notes, tags, folderId, pinned, favorite, offline) }) { Text("Save") }
+            Button(enabled = url.isNotBlank(), onClick = { vm.saveEditor(id, url, title, notes, tags, folderId, pinned, favorite, offline) }) { Text("Save") }
         }
         Column(
             Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            OutlinedTextField(
-                value = url, onValueChange = { url = it },
-                label = { Text("URL") }, singleLine = true, modifier = Modifier.fillMaxWidth(),
-                trailingIcon = {
-                    IconButton(onClick = {
-                        val cm = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                        val clip = cm.primaryClip
-                        val text = if (clip != null && clip.itemCount > 0) clip.getItemAt(0).coerceToText(ctx)?.toString() else null
-                        UrlUtils.extractUrl(text)?.let { url = it }
-                    }) { Icon(Icons.Rounded.ContentPaste, "Paste") }
-                }
-            )
-            OutlinedTextField(
-                value = title, onValueChange = { title = it },
-                label = { Text("Title (optional, fetched automatically)") }, modifier = Modifier.fillMaxWidth()
-            )
-            OutlinedTextField(
-                value = notes, onValueChange = { notes = it },
-                label = { Text("Notes") }, minLines = 2, maxLines = 6, modifier = Modifier.fillMaxWidth()
-            )
-            OutlinedTextField(
-                value = tags, onValueChange = { tags = it },
-                label = { Text("Tags, separated by commas") }, modifier = Modifier.fillMaxWidth()
-            )
-            if (tagCounts.isNotEmpty()) {
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items(tagCounts.take(15)) { (t, _) ->
-                        AssistChip(onClick = {
-                            val current = com.blacklabs.datashelf.data.parseTagInput(tags)
-                            if (t !in current) tags = (current + t).joinToString(", ")
-                        }, label = { Text("#$t") })
+            val host = android.net.Uri.parse(if ("://" in url) url else "https://$url").host
+            com.blacklabs.datashelf.ui.common.FeatureBanner(Icons.Rounded.AddLink,
+                host?.takeIf { it.isNotBlank() }?.take(36) ?: "Save a web page",
+                if (url.isBlank()) "Paste a link to get started" else "Folder · " + vm.folderPath(folderId))
+            Surface(shape = RoundedCornerShape(22.dp), color = MaterialTheme.colorScheme.surfaceContainer) {
+                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    OutlinedTextField(
+                        shape = RoundedCornerShape(16.dp), leadingIcon = { Icon(Icons.Rounded.AddLink, null) },
+                        value = url, onValueChange = { url = it },
+                        label = { Text("URL") }, singleLine = true, modifier = Modifier.fillMaxWidth(),
+                        trailingIcon = {
+                            IconButton(onClick = {
+                                val cm = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                                val clip = cm.primaryClip
+                                val text = if (clip != null && clip.itemCount > 0) clip.getItemAt(0).coerceToText(ctx)?.toString() else null
+                                UrlUtils.extractUrl(text)?.let { url = it }
+                            }) { Icon(Icons.Rounded.ContentPaste, "Paste") }
+                        }
+                    )
+                    OutlinedTextField(
+                        shape = RoundedCornerShape(16.dp), leadingIcon = { Icon(Icons.Rounded.Title, null) },
+                        value = title, onValueChange = { title = it },
+                        label = { Text("Title (optional)") }, modifier = Modifier.fillMaxWidth()
+                    )
+                    OutlinedTextField(
+                        shape = RoundedCornerShape(16.dp), leadingIcon = { Icon(Icons.Rounded.Notes, null) },
+                        value = notes, onValueChange = { notes = it },
+                        label = { Text("Notes") }, minLines = 2, maxLines = 6, modifier = Modifier.fillMaxWidth()
+                    )
+                    OutlinedTextField(
+                        shape = RoundedCornerShape(16.dp), leadingIcon = { Icon(Icons.Rounded.Label, null) },
+                        value = tags, onValueChange = { tags = it },
+                        label = { Text("Tags · comma separated") }, modifier = Modifier.fillMaxWidth()
+                    )
+                    if (tagCounts.isNotEmpty()) {
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            items(tagCounts.take(15)) { (t, _) ->
+                                AssistChip(onClick = {
+                                    val current = com.blacklabs.datashelf.data.parseTagInput(tags)
+                                    if (t !in current) tags = (current + t).joinToString(", ")
+                                }, label = { Text("#$t") })
+                            }
+                        }
                     }
                 }
             }
             OutlinedButton(onClick = { folderMenu = true }, modifier = Modifier.fillMaxWidth()) {
-                Text("Folder: " + vm.folderPath(folderId))
+                Icon(Icons.Rounded.Folder, null)
+                Text("  " + vm.folderPath(folderId))
             }
             if (folderMenu) {
                 com.blacklabs.datashelf.ui.common.FolderPickerDialog(
@@ -137,9 +157,13 @@ private fun EditorForm(vm: VaultViewModel, id: Long?, link: LinkEntity?, prefill
                     onDismiss = { folderMenu = false }, onPick = { folderId = it }
                 )
             }
-            SwitchRow("Pinned", pinned) { pinned = it }
-            SwitchRow("Favorite", favorite) { favorite = it }
-            SwitchRow("Keep offline reader copy", offline) { offline = it }
+            Surface(shape = RoundedCornerShape(22.dp), color = MaterialTheme.colorScheme.surfaceContainer) {
+                Column(Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) {
+                    SwitchRow("Pinned", pinned) { pinned = it }
+                    SwitchRow("Favorite", favorite) { favorite = it }
+                    SwitchRow("Keep offline reader copy", offline) { offline = it }
+                }
+            }
         }
     }
 }

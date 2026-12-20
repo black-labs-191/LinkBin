@@ -167,7 +167,8 @@ object BarKit {
         BarOption("splitleaf", "Wings", "Mirrored rounded panels")
     )
     val baskets = listOf(
-        BarOption("logo", "Basket + plus", "Plus on the rim"),
+        BarOption("logo", "Bare basket", "No background"),
+        BarOption("bubbleBasket", "Basket in bubble", "Raised panel behind the basket"),
         BarOption("label", "Raised basket"),
         BarOption("plain", "Compact"),
         BarOption("corner", "Right tilt"),
@@ -576,12 +577,11 @@ fun LinkBinBottomBar(
         else -> RoundedCornerShape(18.dp)
     }
     val basket: @Composable () -> Unit = {
-        // Keep scrolling content from showing through the basket in the gap between tabs.
-        if (cfg.shape in listOf("split", "splitleaf", "segmented", "porthole", "diamonds")) {
+        if (cfg.basket == "bubbleBasket") {
             Box(
                 Modifier.size(bw, h).barSurface(segment, paint, 6.dp),
                 contentAlignment = Alignment.Center
-            ) { BasketView(cfg.basket, bw, paint, onAdd) }
+            ) { BasketView("logo", bw, paint, onAdd) }
         } else BasketView(cfg.basket, bw, paint, onAdd)
     }
 

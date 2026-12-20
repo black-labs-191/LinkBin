@@ -149,19 +149,25 @@ fun PinnedSection(vm: VaultViewModel, onEdit: () -> Unit) {
                             .then(if (style == "card") Modifier.background(MaterialTheme.colorScheme.surfaceContainer).padding(vertical = 10.dp) else Modifier.padding(vertical = 4.dp)),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
-                        val art = Studio.parse(preferredStyle(prefs, "pin.style." + p.target))
-                        val shape = art?.shape ?: pinShape(style)
-                        Box(
-                            Modifier.size(if (cols >= 5) 48.dp else 56.dp).softShadow(shape, 5.dp, c, 0.25f).clip(shape)
-                                .background(if (colorful) Brush.linearGradient(listOf(mix(c, Color.White, 0.18f), c)) else Brush.linearGradient(listOf(look.accent, look.accent2)))
-                                .ornament(art, Color.White),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            if (p.target.startsWith("service:")) {
-                                val sv = com.blacklabs.datashelf.services.ServiceStore.byId(prefs, p.target.removePrefix("service:"))
-                                if (sv != null) Box(Modifier.size(34.dp).clip(CircleShape).background(Color.White), contentAlignment = Alignment.Center) { AsyncImage(sv.iconUrl, null, Modifier.size(24.dp)) }
-                                else PinIcon(p, 26.dp)
-                            } else PinIcon(p, 26.dp)
+                        if (p.target == "page:CHATS" && preferredStyle(prefs, "pin.style." + p.target) == "theme") {
+                            Box(Modifier.size(if (cols >= 5) 48.dp else 56.dp), contentAlignment = Alignment.Center) {
+                                LinkSoulsLogo(Modifier.size(56.dp))
+                            }
+                        } else {
+                            val art = Studio.parse(preferredStyle(prefs, "pin.style." + p.target))
+                            val shape = art?.shape ?: pinShape(style)
+                            Box(
+                                Modifier.size(if (cols >= 5) 48.dp else 56.dp).softShadow(shape, 5.dp, c, 0.25f).clip(shape)
+                                    .background(if (colorful) Brush.linearGradient(listOf(mix(c, Color.White, 0.18f), c)) else Brush.linearGradient(listOf(look.accent, look.accent2)))
+                                    .ornament(art, Color.White),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                if (p.target.startsWith("service:")) {
+                                    val sv = com.blacklabs.datashelf.services.ServiceStore.byId(prefs, p.target.removePrefix("service:"))
+                                    if (sv != null) Box(Modifier.size(34.dp).clip(CircleShape).background(Color.White), contentAlignment = Alignment.Center) { AsyncImage(sv.iconUrl, null, Modifier.size(24.dp)) }
+                                    else PinIcon(p, 26.dp)
+                                } else PinIcon(p, 26.dp)
+                            }
                         }
                         if (labels) Text(p.label, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 5.dp))
                     }

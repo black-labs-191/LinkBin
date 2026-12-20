@@ -139,6 +139,37 @@ private fun lerpColor(a: Color, b: Color, t: Float) = Color(
     a.red + (b.red - a.red) * t, a.green + (b.green - a.green) * t, a.blue + (b.blue - a.blue) * t, 1f
 )
 
+@Composable
+fun OpeningStill(poster: ImageBitmap) {
+    Canvas(Modifier.fillMaxSize().background(Color(0xFF12213D))) {
+        openingFrame { drawImage(poster) }
+    }
+}
+
+private fun DrawScope.openingFrame(content: DrawScope.() -> Unit) {
+    val s = minOf(size.width / IW, size.height / IH)
+    val ox = (size.width - IW * s) / 2f
+    val oy = (size.height - IH * s) / 2f
+    withTransform({
+        translate(ox, oy)
+        scale(s, s, Offset.Zero)
+    }) {
+        // Fade the sky and sea into the same solid canvas on tall phones.
+        val extra = oy / s
+        val fade = minOf(68f, extra * .75f)
+        fun edges() {
+            if (fade < 1f) return
+            val navy = Color(0xFF12213D)
+            drawRect(Brush.verticalGradient(listOf(navy, Color.Transparent), 0f, fade),
+                Offset(0f, -1f), Size(IW, fade + 1f))
+            drawRect(Brush.verticalGradient(listOf(Color.Transparent, navy), IH - fade, IH),
+                Offset(0f, IH - fade), Size(IW, fade + 1f))
+        }
+        content()
+        edges()
+    }
+}
+
 /**
  * @param seconds how long the opening animation runs (4 by default, set in Settings).
  * @param tapToSkip lets a tap jump straight into the app.
@@ -189,22 +220,10 @@ fun SplashScreen(
     ) {
         Canvas(Modifier.fillMaxSize()) {
             val t = total * (clockT / duration).coerceIn(0f,1f)
-            val s = minOf(size.width / IW, size.height / IH)
-            val ox = (size.width - IW * s) / 2f
-            val oy = (size.height - IH * s) / 2f
-            withTransform({
-                translate(ox, oy)
-                scale(s, s, Offset.Zero)
-            }) {
-                // Extend the edge pixels into unused portrait space, keeping the complete design visible.
-                val extra = maxOf(0, (oy / s).toInt() + 1)
-                drawImage(base, srcOffset=IntOffset.Zero, srcSize=IntSize(864,1),
-                    dstOffset=IntOffset(0,-extra), dstSize=IntSize(864,extra))
-                drawImage(base, srcOffset=IntOffset(0,1535), srcSize=IntSize(864,1),
-                    dstOffset=IntOffset(0,1536), dstSize=IntSize(864,extra))
+            openingFrame {
                 if (t <= .10f) {
                     drawImage(poster)
-                    return@withTransform
+                    return@openingFrame
                 }
                 drawImage(base)
                 drawWaves(band, mesh, meshPaint, t)
@@ -311,7 +330,7 @@ private fun DrawScope.drawSky(
     // rocket: gentle flight plus a flickering flame
     val flight = smooth(0f,5.5f,t)
     val rdx = 124f * flight
-    val rdy = -38f * flight - 7f*sin(t*1.4f)
+    val rdy = -16f * flight - 7f*sin(t*1.4f)
     val flame = Offset(ROCKET.x + 28f + rdx, ROCKET.y + ROCKET.h - 25f + rdy)
     val fl = 0.75f + 0.25f * sin(t * 23f) * sin(t * 7f)
     drawCircle(
@@ -401,7 +420,7 @@ private class Cord(val gold:Boolean) {
     }
     fun draw(canvas:android.graphics.Canvas,a:Tether,st:TileState) {
         val p=st.attach
-        val end=Offset(a.bend2.x,552f)
+        val end=Offset(a.bend2.x, 552f) + (a.seat - Offset(a.bend2.x, 552f)) * smooth(.05f,.79f,st.progress)
         val remain=1f-smooth(0f,.79f,st.progress)
         if(remain<.01f) return
         val b=p+(a.bend1-a.start)*remain
@@ -414,7 +433,7 @@ private class Cord(val gold:Boolean) {
         val radius=5.3f*st.scale
         val rows=96
         for (j in 0..rows) {
-            measure.getPosTan(minOf(len, j*radius*.86f),pos,tan)
+            measure.getPosTan(len * j / rows,pos,tan)
             val dx=tan[1]*radius
             val dy=-tan[0]*radius
             val m=j*4
@@ -463,10 +482,11 @@ private val insideRim = Path().apply {
 }
 private fun DrawScope.drawRopesAndFiles(t:Float, imgs:List<ImageBitmap>,base:ImageBitmap,cords:List<Cord>){
     val states=FLYERS.indices.map { tileState(it,t) }
-    drawIntoCanvas { canvas ->
+    clipPath(insideRim) { drawIntoCanvas { canvas ->
         tethers.forEachIndexed { i,a ->
             cords[if(a.gold) 1 else 0].draw(canvas.nativeCanvas,a,states[i])
         }
+    }
     }
     clipPath(linkMask) { drawImage(base) }
     clipPath(insideRim) {

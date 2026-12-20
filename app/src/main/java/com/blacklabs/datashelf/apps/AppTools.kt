@@ -249,9 +249,10 @@ object ApkBackup {
 enum class QState { WAITING, WRITING, CONFIRM, DONE, FAILED }
 
 /** One APK (or bundle) waiting to be installed. */
-class QItem(val id: Int, val name: String, val uri: Uri?, val file: File?) {
+class QItem(val id: Int, val name: String, val uri: Uri?, val file: File?, val parts: List<QItem> = emptyList()) {
     var state by mutableStateOf(QState.WAITING)
     var message by mutableStateOf("")
+    var confirmation by mutableStateOf<Intent?>(null)
     internal var result: CompletableDeferred<Boolean>? = null
 }
 
@@ -278,24 +279,43 @@ object InstallQueue {
     }
 
     fun addUris(ctx: Context, uris: List<Uri>) {
-        uris.forEach { u ->
+        val picked = uris.map { u ->
             var name = u.lastPathSegment ?: "app.apk"
             try {
                 ctx.contentResolver.query(u, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
                     if (c.moveToFirst()) c.getString(0)?.let { name = it }
                 }
             } catch (_: Exception) { }
-            items.add(QItem(nextId++, name, u, null))
+            QItem(nextId++, name, u, null)
         }
-        if (uris.isNotEmpty()) visible = true
+        enqueue(picked)
     }
 
     fun addFiles(files: List<Pair<File, String>>) {
-        files.forEach { (f, name) -> items.add(QItem(nextId++, name, null, f)) }
-        if (files.isNotEmpty()) visible = true
+        enqueue(files.map { (f, name) -> QItem(nextId++, name, null, f) })
     }
 
-    fun clearFinished() { items.removeAll { it.state == QState.DONE || it.state == QState.FAILED } }
+    private fun enqueue(picked: List<QItem>) {
+        val base = picked.singleOrNull { it.name.equals("base.apk", true) }
+        if (base != null && picked.size > 1 && picked.all {
+            it === base || (it.name.endsWith(".apk", true) && (it.name.startsWith("split") || it.name.startsWith("config.")))
+        }) items.add(group(picked)) else items.addAll(picked)
+        if (picked.isNotEmpty()) visible = true
+    }
+
+    private fun group(parts: List<QItem>) = QItem(nextId++, "Split app · ${parts.size} APKs", null, null, parts)
+
+    fun combine(parts: List<QItem>) {
+        if (running || parts.size < 2) return
+        items.removeAll(parts.toSet())
+        items.add(group(parts))
+    }
+
+    fun separate(item: QItem) {
+        if (!running && items.remove(item)) items.addAll(item.parts)
+    }
+
+    fun clearFinished() { items.removeAll { it.state == QState.DONE } }
 
     /** Installs every waiting item, one confirmation after the other. */
     suspend fun installAll(ctx: Context) {
@@ -303,12 +323,19 @@ object InstallQueue {
         running = true
         try {
             for (it in items.toList()) {
-                if (it.state == QState.WAITING || it.state == QState.FAILED) installOne(ctx, it)
+                if (it.state == QState.WAITING || it.state == QState.FAILED) performInstall(ctx, it)
             }
         } finally { running = false }
     }
 
     suspend fun installOne(ctx: Context, item: QItem): Boolean {
+        if (running) return false
+        running = true
+        return try { performInstall(ctx, item) } finally { running = false }
+    }
+
+    private suspend fun performInstall(ctx: Context, item: QItem): Boolean {
+        item.confirmation = null
         item.state = QState.WRITING
         item.message = "Preparing…"
         val done = CompletableDeferred<Boolean>()
@@ -324,6 +351,7 @@ object InstallQueue {
             }
         }
         if (!ok) return false
+        if (done.isCompleted) return done.await()
         item.state = QState.CONFIRM
         item.message = "Waiting for you to tap Install…"
         // generous wait: the person has to look at the system dialog
@@ -345,34 +373,38 @@ object InstallQueue {
         val sid = installer.createSession(params)
         val session = installer.openSession(sid)
         try {
-            var parts = 0
-            if (isBundle(item.name)) {
-                // copy the bundle locally so it can be read as a zip
-                val tmp = File(ctx.cacheDir, "bundle_${item.id}.zip")
-                open(ctx, item).use { i -> tmp.outputStream().use { o -> i.copyTo(o) } }
-                ZipFile(tmp).use { zip ->
-                    val entries = zip.entries().toList().filter { !it.isDirectory && it.name.endsWith(".apk", true) }
-                    if (entries.isEmpty()) throw IllegalStateException("No APK inside this bundle")
-                    entries.forEach { e ->
-                        val nm = File(e.name).name
-                        session.openWrite(nm, 0, e.size.coerceAtLeast(-1)).use { out ->
-                            zip.getInputStream(e).use { it.copyTo(out) }
-                            session.fsync(out)
-                        }
-                        parts++
+            val supported = Build.SUPPORTED_ABIS.toList()
+            val density = ctx.resources.displayMetrics.densityDpi
+            var index = 0
+            fun write(input: InputStream, size: Long = -1) {
+                input.use { source ->
+                    session.openWrite("part${index++}.apk", 0, size).use { output ->
+                        source.copyTo(output)
+                        session.fsync(output)
                     }
                 }
-                tmp.delete()
-            } else {
-                open(ctx, item).use { input ->
-                    session.openWrite("base.apk", 0, -1).use { out ->
-                        input.copyTo(out)
-                        session.fsync(out)
-                    }
-                }
-                parts = 1
             }
-            if (parts == 0) throw IllegalStateException("Nothing to install")
+            when {
+                item.parts.isNotEmpty() -> {
+                    val selected = selectParts(item.parts.map { it.name }, supported, density)
+                    selected.forEach { name -> write(open(ctx, item.parts.single { it.name == name })) }
+                }
+                isBundle(item.name) -> {
+                    val tmp = if (item.file == null) File.createTempFile("bundle", ".zip", ctx.cacheDir) else null
+                    try {
+                        if (tmp != null) open(ctx, item).use { input -> tmp.outputStream().use { input.copyTo(it) } }
+                        ZipFile(tmp ?: requireNotNull(item.file)).use { zip ->
+                            val names = zip.entries().asSequence().filterNot { it.isDirectory }.map { it.name }.toList()
+                            val selected = selectParts(names, supported, density)
+                            for (name in selected) {
+                                val entry = zip.getEntry(name)
+                                write(zip.getInputStream(entry), entry.size)
+                            }
+                        }
+                    } finally { tmp?.delete() }
+                }
+                else -> write(open(ctx, item))
+            }
             val intent = Intent(ctx, InstallReceiver::class.java).setAction(ACTION).putExtra("qid", item.id).setPackage(ctx.packageName)
             val flags = PendingIntent.FLAG_UPDATE_CURRENT or (if (Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_MUTABLE else 0)
             val pending = PendingIntent.getBroadcast(ctx, sid, intent, flags)
@@ -387,11 +419,17 @@ object InstallQueue {
 
     internal fun onStatus(ctx: Context, id: Int, status: Int, msg: String?, confirm: Intent?) {
         val item = items.firstOrNull { it.id == id } ?: return
+        item.confirmation = null
         when (status) {
             PackageInstaller.STATUS_PENDING_USER_ACTION -> {
                 item.state = QState.CONFIRM
                 item.message = "Tap Install in the system window"
-                if (confirm != null) {
+                item.confirmation = confirm
+                if (confirm == null) {
+                    item.state = QState.FAILED
+                    item.message = "Android did not provide a confirmation window"
+                    item.result?.complete(false)
+                } else {
                     try { ctx.startActivity(confirm.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (_: Exception) { }
                 }
             }
@@ -405,7 +443,7 @@ object InstallQueue {
                     PackageInstaller.STATUS_FAILURE_BLOCKED -> "Blocked by the phone"
                     PackageInstaller.STATUS_FAILURE_CONFLICT -> "Conflicts with an installed app (different signature?)"
                     PackageInstaller.STATUS_FAILURE_INCOMPATIBLE -> "Not compatible with this phone"
-                    PackageInstaller.STATUS_FAILURE_INVALID -> "Invalid or damaged APK"
+                    PackageInstaller.STATUS_FAILURE_INVALID -> msg?.take(180) ?: "Check that the base APK and all required splits match"
                     PackageInstaller.STATUS_FAILURE_STORAGE -> "Not enough storage"
                     else -> msg ?: "Install failed"
                 }
