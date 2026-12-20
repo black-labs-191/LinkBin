@@ -13,23 +13,3 @@ Get the newest APK from the [Releases page](../../releases/latest). Open it on y
 ## What's new
 
 See [CHANGELOG.md](CHANGELOG.md) and the notes for each version in [docs/releases/](docs/releases/).
-
-## How builds work
-
-- Every push and pull request is built by GitHub Actions (`.github/workflows/android.yml`).
-- **To publish a version:** Actions → *Build LinkBin* → *Run workflow* → type the version (for example `0.2.0`) → *Run workflow*. It builds the signed APK, creates the tag `v0.2.0` and publishes the GitHub Release with the notes from `docs/releases/v0.2.0.md`. Publishing a release from the Releases page does the same. The version sets versionName `0.2.0` and versionCode `200`.
-- The signing key and `google-services.json` are **not** in this repository. They live in the repository's Actions secrets:
-
-| Secret | What it holds |
-|---|---|
-| `GOOGLE_SERVICES_JSON` | the whole text of `google-services.json` from Firebase |
-| `KEYSTORE_BASE64` | the release keystore, base64-encoded |
-| `KEYSTORE_PASSWORD` | the keystore password |
-| `KEY_ALIAS` | the key alias |
-| `KEY_PASSWORD` | the key password |
-
-## Building on your own computer
-
-Android Studio (JDK 17). Put your `google-services.json` in `app/`. For a signed release build, put the keystore at `app/release.keystore` and set `KEYSTORE_PASSWORD`, `KEY_ALIAS` and `KEY_PASSWORD` as environment variables, then run `gradle assembleRelease`.
-
-Project notes for contributors (and for Claude) are in `LINKBIN_NOTES.md`. Firestore security rules for chat are in `firestore.rules`.
