@@ -30,7 +30,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 enum class Tab { HOME, VAULT, FILES, COLLECTIONS, TAGS, SETTINGS, APPS, TOOLS, OFFICE, MEDIA }
-enum class Page { AUTH, ACCOUNT, BACKUP, THEME, ABOUT, NAVBAR, LOOKS, CHROME, CUSTOMIZE, CUSTOMS, ICONS, TABS, HOMEPAGE, FONTS, POPUPS, SERVICES, CLEANER, CHATS, INBOX, FILEMANAGER, PASSWORDS, HOMEEDIT, NETWORK }
+enum class Page { RESTORE, AUTH, ACCOUNT, BACKUP, THEME, ABOUT, NAVBAR, LOOKS, CHROME, CUSTOMIZE, CUSTOMS, ICONS, TABS, HOMEPAGE, FONTS, POPUPS, SERVICES, CLEANER, CHATS, INBOX, FILEMANAGER, PASSWORDS, HOMEEDIT, NETWORK }
 /** Things being moved or copied: folders, links and library files (by id). */
 data class DragPayload(val folders: List<Long> = emptyList(), val links: List<Long> = emptyList(), val files: List<Long> = emptyList(), val label: String = "") {
     val count: Int get() = folders.size + links.size + files.size
@@ -924,8 +924,12 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun driveRefresh(token: String) {
+        val owner = auth.account?.uid ?: return
         viewModelScope.launch {
-            try { driveBackups = withContext(Dispatchers.IO) { BM.driveList(token) }; driveLoaded = true }
+            try {
+                val backups = withContext(Dispatchers.IO) { BM.driveList(token) }
+                if (owner == auth.account?.uid) { driveBackups = backups; driveLoaded = true }
+            }
             catch (e: Exception) { say(e.message ?: "Could not read Google Drive") }
         }
     }

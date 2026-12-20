@@ -238,8 +238,8 @@ private fun Root(vm: VaultViewModel, activity: MainActivity) {
     val ctx = LocalContext.current
     // Android 7–9 only: saving into Downloads, Ringtones and other shared folders needs storage permission once
     val storageLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { prefs.saveCustom("perm.storage.asked", "1") }
-    LaunchedEffect(prefs.onboarded, showSplash) {
-        if (!showSplash && prefs.onboarded && Build.VERSION.SDK_INT < 29 && prefs.custom("perm.storage.asked", "") != "1" &&
+    LaunchedEffect(prefs.onboarded, showSplash, vm.page) {
+        if (!showSplash && prefs.onboarded && vm.page != Page.RESTORE && Build.VERSION.SDK_INT < 29 && prefs.custom("perm.storage.asked", "") != "1" &&
             ContextCompat.checkSelfPermission(ctx, Manifest.permission.WRITE_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED
         ) storageLauncher.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE)
     }
@@ -248,8 +248,8 @@ private fun Root(vm: VaultViewModel, activity: MainActivity) {
         if (granted || Build.VERSION.SDK_INT < 33) { prefs.saveQuickNotification(true); QuickSaveNotification.show(ctx) }
     }
     // First open after install: ask for notification permission and switch the quick-save notification on.
-    LaunchedEffect(showSplash) {
-        if (!showSplash && !prefs.notifAsked) {
+    LaunchedEffect(showSplash, prefs.onboarded, vm.page) {
+        if (!showSplash && prefs.onboarded && vm.page != Page.RESTORE && !prefs.notifAsked) {
             val needs = Build.VERSION.SDK_INT >= 33 &&
                 ContextCompat.checkSelfPermission(ctx, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
             if (needs) notifLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
@@ -274,6 +274,21 @@ private fun Root(vm: VaultViewModel, activity: MainActivity) {
                     vm.locked -> LockScreen(vm)
                     !prefs.onboarded -> AuthScreen(vm, firstRun = true)
                     else -> Shell(vm)
+                }
+                if (!prefs.onboarded && !vm.locked && prefs.custom("theme.welcome", "") == "") {
+                    fun choose(interval: String) {
+                        prefs.saveCustom("theme.auto.every", interval)
+                        prefs.saveCustom("theme.auto.scope", "all")
+                        prefs.saveCustom("theme.auto.last", System.currentTimeMillis().toString())
+                        prefs.saveCustom("theme.welcome", "done")
+                    }
+                    com.blacklabs.linkbin.ui.common.AlertDialog(
+                        onDismissRequest = { choose("0") },
+                        title = { Text("Change themes automatically?") },
+                        text = { Text("Try a new style and colour each day. You can change the schedule later in Customizations.") },
+                        confirmButton = { TextButton({ choose("1440") }) { Text("Change daily") } },
+                        dismissButton = { TextButton({ choose("0") }) { Text("Keep my theme") } }
+                    )
                 }
                 CrashReport()
                 RestoreDone(vm)
@@ -577,6 +592,7 @@ private fun Shell(vm: VaultViewModel) {
             when (pg) {
                 Page.AUTH -> AuthScreen(vm, firstRun = false)
                 Page.ACCOUNT -> AccountScreen(vm)
+                Page.RESTORE -> BackupScreen(vm, welcome = true)
                 Page.BACKUP -> BackupScreen(vm)
                 Page.THEME -> ThemeGalleryScreen(vm)
                 Page.ABOUT -> AboutScreen(vm)

@@ -195,16 +195,7 @@ fun SplashScreen(
         Bitmap.createBitmap(b, 0, BAND_TOP, b.width, b.height - BAND_TOP)
     }
     val cords = remember { listOf(Cord(false),Cord(true)) }
-    // The original artwork includes an obsolete theme count. Keep the label in
-    // artwork coordinates so the same text follows both opening layers.
-    val themeLabel = remember {
-        Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = 0xff151924.toInt()
-            typeface = android.graphics.Typeface.DEFAULT_BOLD
-            textSize = 20f
-            textAlign = Paint.Align.CENTER
-        }
-    }
+    val lettering = remember { OpeningLettering() }
     val meshPaint = remember { Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG) }
     val mesh = remember { FloatArray((MESH_W + 1) * (MESH_H + 1) * 2) }
 
@@ -218,8 +209,7 @@ fun SplashScreen(
             val t = total * (clockT / duration).coerceIn(0f,1f)
             openingFrame { sky ->
                 fun label() {
-                    drawRect(Color(0xfff7f9fc), Offset(370f, 1081f), Size(146f, 35f))
-                    drawIntoCanvas { it.nativeCanvas.drawText("Theme studio", 443f, 1106f, themeLabel) }
+                    if (!sky) drawIntoCanvas { lettering.draw(it.nativeCanvas) }
                 }
                 if (t <= .10f) {
                     artwork(poster)
@@ -572,4 +562,42 @@ private fun DrawScope.drawFinale(t:Float,total:Float) {
     val alpha=sin(PI.toFloat()*u).coerceAtLeast(0f)
     glint(290f,612f,10f,alpha,Color(0xFFFFDE89))
     glint(574f,686f,8f,alpha)
+}
+
+// Draw at device resolution while retaining the artwork's icon and rope positions.
+private class OpeningLettering {
+    private val type = Paint(Paint.ANTI_ALIAS_FLAG or Paint.SUBPIXEL_TEXT_FLAG).apply {
+        typeface = android.graphics.Typeface.DEFAULT_BOLD
+        textAlign = Paint.Align.CENTER
+    }
+    private val paper = Paint()
+    private val labels = listOf(
+        listOf("LinkSouls", "Web & AI", "Office & PDFs"),
+        listOf("Media Editors", "Phone Care", "Passwords & 2FA"),
+        listOf("APKs & Apps", "Theme studio", "Backup & Vault")
+    )
+    private val bounds = arrayOf(intArrayOf(180, 293, 380, 490, 576, 733),
+        intArrayOf(130, 283, 372, 504, 591, 782), intArrayOf(130, 278, 367, 520, 609, 781))
+
+    fun draw(canvas: android.graphics.Canvas) {
+        paper.color = 0xfff1f4f9.toInt()
+        canvas.drawRect(220f, 780f, 644f, 903f, paper)
+        type.color = 0xff101e38.toInt()
+        type.textSize = 96f
+        canvas.drawText("LinkBin", 432f, 856f, type)
+        type.textSize = 22f
+        canvas.drawText("BLACK LABS TECH", 432f, 891f, type)
+        paper.color = 0xfff8fafd.toInt()
+        type.color = 0xff151924.toInt()
+        for (row in labels.indices) for (col in labels[row].indices) {
+            val left = bounds[row][col*2].toFloat()
+            val right = bounds[row][col*2+1].toFloat()
+            val y = 950f + row * 75f
+            val text = labels[row][col]
+            canvas.drawRect(left, y-18f, right, y+18f, paper)
+            type.textSize = 23f
+            type.textSize *= minOf(1f, (right-left-3f)/type.measureText(text))
+            canvas.drawText(text, (left+right)/2f, y+8f, type)
+        }
+    }
 }

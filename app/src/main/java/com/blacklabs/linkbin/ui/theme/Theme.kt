@@ -240,6 +240,7 @@ fun LinkBinTheme(prefs: com.blacklabs.linkbin.data.Prefs, content: @Composable (
     androidx.compose.runtime.CompositionLocalProvider(
         LocalFontKey provides prefs.custom("font.family", "serif") + "#" + prefs.custom("font.version", "0"),
         com.blacklabs.linkbin.ui.common.LocalPack provides (prefs.custom("glyph.pack", "19").toIntOrNull() ?: -1),
+        com.blacklabs.linkbin.ui.common.LocalPill provides prefs.custom("tool.pills", "theme"),
         LocalPopupStyle provides prefs.custom("popup.style", "classic")
     ) {
         ThemeProvider(currentSpec(prefs), prefs.corners, prefs.fontScale, content)

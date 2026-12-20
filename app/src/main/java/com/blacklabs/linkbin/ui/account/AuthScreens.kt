@@ -91,7 +91,7 @@ fun PageScaffold(title: String, onBack: () -> Unit, content: @Composable () -> U
 private data class SocialStyle(val bg: Color, val fg: Color, val glyph: String, val border: Boolean = false)
 
 private fun styleOf(p: SocialProvider) = when (p) {
-    SocialProvider.GOOGLE -> SocialStyle(Color.White, Color(0xFF4285F4), "G", true)
+    SocialProvider.GOOGLE -> SocialStyle(Color.White, Color(0xFF4285F4), "", true)
     SocialProvider.FACEBOOK -> SocialStyle(Color(0xFF1877F2), Color.White, "f")
     SocialProvider.MICROSOFT -> SocialStyle(Color(0xFF2F2F2F), Color(0xFFF25022), "\u25A6")
     SocialProvider.GITHUB -> SocialStyle(Color(0xFF24292F), Color.White, "GH")
@@ -108,8 +108,19 @@ private fun SocialButton(p: SocialProvider, modifier: Modifier, busy: Boolean, o
         border = if (st.border) BorderStroke(1.dp, Color(0xFFDADCE0)) else null, modifier = modifier.height(52.dp)
     ) {
         Row(Modifier.padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
+            if (p == SocialProvider.GOOGLE) {
+                val inks = listOf(0xFF2763D4, 0xFFCE3629, 0xFFB97500, 0xFF2763D4, 0xFF168445, 0xFFCE3629)
+                Text(androidx.compose.ui.text.buildAnnotatedString {
+                    "Google".forEachIndexed { i, c ->
+                        append(c)
+                        addStyle(androidx.compose.ui.text.SpanStyle(color = Color(inks[i])), i, i+1)
+                    }
+                }, fontFamily = androidx.compose.ui.text.font.FontFamily.SansSerif,
+                    fontWeight = FontWeight.Bold, fontSize = 22.sp, letterSpacing = (-.7).sp)
+            } else {
             Text(st.glyph, color = st.fg, fontWeight = FontWeight.ExtraBold, fontSize = 18.sp)
             Text(p.label, color = if (st.bg == Color.White) Color(0xFF1F1F1F) else Color.White, modifier = Modifier.padding(start = 10.dp), fontWeight = FontWeight.Medium, maxLines = 1)
+            }
         }
     }
 }
@@ -126,7 +137,10 @@ fun AuthScreen(vm: VaultViewModel, firstRun: Boolean) {
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
 
-    fun finish() { vm.prefs.saveOnboarded(true); vm.page = null; vm.snack = SnackEvent("Welcome to LinkBin") }
+    fun finish() { vm.driveBackups = emptyList()
+        vm.driveLoaded = false
+        vm.page = com.blacklabs.linkbin.Page.RESTORE
+        vm.prefs.saveOnboarded(true) }
     fun run(block: suspend () -> Result<Unit>) {
         if (!auth.configured) { error = "Online sign-in is not set up in this build yet. Add google-services.json (see setup notes), or continue without an account."; return }
         busy = true; error = null
@@ -155,7 +169,7 @@ fun AuthScreen(vm: VaultViewModel, firstRun: Boolean) {
         ) {
             // the LinkBin artwork from the opening screen
             val display = androidx.compose.ui.platform.LocalConfiguration.current
-            val heroWidth = (display.screenHeightDp * .56f / display.screenWidthDp.coerceAtLeast(1)).coerceAtMost(1f)
+            val heroWidth = (display.screenHeightDp * .50f / display.screenWidthDp.coerceAtLeast(1)).coerceAtMost(1f)
             Box(Modifier.fillMaxWidth(heroWidth)) {
                 LinkBinHero(Modifier.fillMaxWidth().clip(RoundedCornerShape(bottomStart = 36.dp, bottomEnd = 36.dp)))
                 Box(
@@ -173,24 +187,33 @@ fun AuthScreen(vm: VaultViewModel, firstRun: Boolean) {
                 "Backup & Vault" to Icons.Rounded.CloudSync
             )
             androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 10.dp)) {
-                val columns = if (maxWidth.value / androidx.compose.ui.platform.LocalDensity.current.fontScale >= 320f) 3 else 2
+                val columns = when {
+                    maxWidth.value / androidx.compose.ui.platform.LocalDensity.current.fontScale >= 445f -> 3
+                    maxWidth.value / androidx.compose.ui.platform.LocalDensity.current.fontScale >= 270f -> 2
+                    else -> 1
+                }
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     features.indices.chunked(columns).forEach { indices ->
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterHorizontally)) {
                             indices.forEach { index ->
                                 val (label, symbol) = features[index]
                                 val tint = look.cat(com.blacklabs.linkbin.ui.theme.Cat.values()[index % 6])
-                                val shape = RoundedCornerShape(20.dp)
+                                val span = if (indices.size == 1 && columns == 2) .55f else 1f
+                                val shape = RoundedCornerShape(18.dp, 18.dp, 18.dp, 7.dp)
                                 Row(
-                                    Modifier.weight(1f).clip(shape)
-                                        .background(if (look.dark) Color.White.copy(alpha = 0.08f) else Color.White.copy(alpha = 0.9f))
-                                        .border(1.dp, tint.copy(alpha = 0.35f), shape).padding(horizontal = 3.dp, vertical = 7.dp),
-                                    horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically
+                                    (if (span < 1f) Modifier.fillMaxWidth(span) else Modifier.weight(1f))
+                                        .clip(shape).background(Brush.linearGradient(listOf(
+                                            androidx.compose.ui.graphics.lerp(cs.surface, tint, .16f), cs.surface)))
+                                        .border(1.dp, tint.copy(alpha = .23f), shape).padding(7.dp),
+                                    verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    if (index == 0) com.blacklabs.linkbin.ui.common.LinkSoulsLogo(Modifier.size(17.dp))
-                                    else Icon(symbol, null, Modifier.size(15.dp), tint = tint)
-                                    Text(label, style = MaterialTheme.typography.labelSmall, fontSize = 11.sp, lineHeight = 16.sp,
-                                        letterSpacing = 0.sp, color = cs.onSurface, modifier = Modifier.padding(start = 3.dp))
+                                    Box(Modifier.size(30.dp).clip(RoundedCornerShape(11.dp))
+                                        .background(if (index == 0) Color.White else tint), contentAlignment = Alignment.Center) {
+                                        if (index == 0) com.blacklabs.linkbin.ui.common.LinkSoulsLogo(Modifier.size(29.dp))
+                                        else Icon(symbol, null, Modifier.size(18.dp), tint = Color.White)
+                                    }
+                                    Text(label, style = MaterialTheme.typography.labelLarge, fontSize = 13.sp, lineHeight = 16.sp,
+                                        letterSpacing = 0.sp, color = cs.onSurface, modifier = Modifier.padding(start = 7.dp))
                                 }
                             }
                         }

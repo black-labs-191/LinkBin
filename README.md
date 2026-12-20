@@ -1,6 +1,6 @@
 # LinkBin
 
-<p align="center"><img src="docs/images/linkbin-promo.png" width="420" alt="LinkBin: your whole phone, one basket"></p>
+<p align="center"><img src="docs/images/linkbin-home.png" width="30%" alt="Home and shortcuts"> <img src="docs/images/linkbin-style.png" width="30%" alt="Bottom bar studio"> <img src="docs/images/linkbin-files.png" width="30%" alt="File explorer"></p>
 
 **All your links, files and apps. One basket.** An Android app by **Black Labs Tech**, made by Mr Malic Muneeb.
 
@@ -11,5 +11,7 @@ Save web links in bins, open PDFs, edit Word and Excel, edit photos and videos, 
 Get the newest APK from the [Releases page](../../releases/latest). Open it on your phone, allow "Install unknown apps" if asked, and tap Install.
 
 ## What's new
+
+**[LinkBin 0.1.1](docs/releases/v0.1.1.md)** adds a five-backup restore picker, more bottom bars and live Settings previews. [See the app in pictures](docs/promotions.md).
 
 See [CHANGELOG.md](CHANGELOG.md) and the notes for each version in [docs/releases/](docs/releases/).

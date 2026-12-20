@@ -1,5 +1,6 @@
 package com.blacklabs.linkbin.ui.settings
 
+import com.blacklabs.linkbin.ui.common.ToolPill
 import androidx.compose.foundation.horizontalScroll
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.material.icons.rounded.Add
@@ -58,7 +59,6 @@ import androidx.compose.material.icons.rounded.Widgets
 import com.blacklabs.linkbin.ui.common.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
-import androidx.compose.material3.FilterChip
 import com.blacklabs.linkbin.ui.common.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -105,6 +105,7 @@ import com.blacklabs.linkbin.ui.theme.Cat
 import com.blacklabs.linkbin.ui.theme.LocalLook
 import com.blacklabs.linkbin.ui.theme.Palettes
 import com.blacklabs.linkbin.ui.theme.ThemeBackground
+import com.blacklabs.linkbin.ui.theme.ornament
 import com.blacklabs.linkbin.ui.theme.ThemeEngine
 
 // ---------------------------------------------------------------------------------------------
@@ -121,39 +122,28 @@ fun CustomizationsScreen(vm: VaultViewModel) {
     var showStyles by remember { mutableStateOf(false) }
     if (showStyles) com.blacklabs.linkbin.ui.home.StylePicker(prefs) { showStyles = false }
     if (iconPacks) com.blacklabs.linkbin.ui.common.PackPicker(prefs) { iconPacks = false }
-    var settingsAsk by remember { mutableStateOf(false) }
+    var settingsAsk by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
     if (settingsAsk) {
-        var st by remember { mutableStateOf(prefs.custom("settings.style", "cards")) }
-        var ic by remember { mutableStateOf(prefs.custom("settings.icons", "squares")) }
-        AlertDialog(
-            onDismissRequest = { settingsAsk = false },
-            title = { Column { Text("Settings page style")
-                    Text("Preview", fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 6.dp))
-                    androidx.compose.runtime.CompositionLocalProvider(LocalSettingsStyle provides (st to ic)) {
-                        if (st == "tiles") Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            SettingRow(Icons.Rounded.Palette, Color(0xFFE91E63), "Themes", "Pick a look") {}
-                            SettingRow(Icons.Rounded.Widgets, Color(0xFF475569), "Bottom bar", "${com.blacklabs.linkbin.ui.nav.BarKit.presets.size} bars") {}
-                        } else Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            SettingRow(Icons.Rounded.Palette, Color(0xFFE91E63), "Themes", "Pick a look") {}
-                            SettingRow(Icons.Rounded.Widgets, Color(0xFF475569), "Bottom bar", "${com.blacklabs.linkbin.ui.nav.BarKit.presets.size} bars") {}
-                        }
-                    }
- } },
-            text = {
-                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("Rows", fontWeight = FontWeight.SemiBold)
-                    androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        SettingsLook.styles.forEach { (k, l) -> FilterChip(selected = st == k, onClick = { st = k; prefs.saveCustom("settings.style", k) }, label = { Text(l) }) }
-                    }
-                    Text("Icons", fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 6.dp))
-                    androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        SettingsLook.icons.forEach { (k, l) -> FilterChip(selected = ic == k, onClick = { ic = k; prefs.saveCustom("settings.icons", k) }, label = { Text(l) }) }
-                    }
-
+        val st = prefs.custom("settings.style", "cards")
+        val ic = prefs.custom("settings.icons", "squares")
+        SettingsPage("Settings page style", "Changes save immediately", onBack = { settingsAsk = false }, preview = {
+            androidx.compose.runtime.CompositionLocalProvider(LocalSettingsStyle provides (st to ic)) {
+                SettingsCard {
+                    SettingRow(Icons.Rounded.Palette, Color(0xFFE91E63), "Themes", "Pick a look") {}
+                    if (st == "tiles") SettingRow(Icons.Rounded.Widgets, Color(0xFF475569), "Bottom bar", "Design your own") {}
                 }
-            },
-            confirmButton = { TextButton(onClick = { settingsAsk = false }) { Text("Done") } }
-        )
+            }
+        }) {
+            Group("Icons") { Choices(SettingsLook.icons, ic) { prefs.saveCustom("settings.icons", it) } }
+            Group("Rows") { Choices(SettingsLook.styles, st) { prefs.saveCustom("settings.style", it) } }
+            Group("Tool pills throughout LinkBin") {
+                Choices(listOf("theme" to "Theme") + com.blacklabs.linkbin.ui.theme.Studio.silhouettes.mapIndexed { i, label ->
+                    "art$i-${i % 10}" to label
+                }, prefs.custom("tool.pills", "theme")) { prefs.saveCustom("tool.pills", it) }
+            }
+            Button({ settingsAsk = false }, Modifier.fillMaxWidth()) { Text("Done") }
+        }
+        return
     }
     SettingsPage("Customizations", "Make every part of LinkBin your own", onBack = { vm.page = null }, preview = {         Box(Modifier.fillMaxWidth().height(118.dp).clip(RoundedCornerShape(22.dp))) {
             ThemeBackground(LocalLook.current)
@@ -201,7 +191,7 @@ fun CustomizationsScreen(vm: VaultViewModel) {
             title = { Text("Reset customizations?") },
             text = { Text("Restore the original bars, tabs, fonts, icons, tiles, bubbles and popups? Your theme, shortcuts, links and files will stay in place.") },
             confirmButton = { TextButton(onClick = {
-                listOf("bar.", "tab.", "font.", "popup.", "tile.", "pin.style", "bubble.", "glyph.").forEach(prefs::clearCustom)
+                listOf("bar.", "tab.", "font.", "popup.", "tile.", "pin.style", "bubble.", "glyph.", "settings.", "tool.pills").forEach(prefs::clearCustom)
                 prefs.saveHomeTileStyle("theme")
                 resetAsk = false
                 vm.say("Customizations reset")
@@ -273,7 +263,7 @@ fun BarStudioScreen(vm: VaultViewModel) {
             }
             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf("Ready bars", "Build your own", "Tabs").forEachIndexed { i, l ->
-                    FilterChip(selected = section == i, onClick = { section = i }, label = { Text(l) })
+                    ToolPill(selected = section == i, onClick = { section = i }, label = { Text(l) })
                 }
             }
             when (section) {
@@ -393,7 +383,11 @@ private fun PresetCard(name: String, cfg: BarConfig, active: Boolean, tabs: List
 @Composable
 private fun OptionChips(options: List<BarOption>, value: String, onPick: (String) -> Unit) {
     androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        options.forEach { o -> FilterChip(selected = value == o.key, onClick = { onPick(o.key) }, label = { Text(o.label) }) }
+        options.forEach { o ->
+            val art = com.blacklabs.linkbin.ui.theme.Studio.parse(o.key)
+            ToolPill(selected = value == o.key, onClick = { onPick(o.key) }, label = { Text(o.label) },
+                shape = art?.shape, modifier = Modifier.ornament(art, MaterialTheme.colorScheme.primary))
+        }
     }
 }
 
@@ -438,7 +432,7 @@ fun TabsCustomScreen(vm: VaultViewModel) {
         androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             TabLooks.tabs.forEach { (k, l) ->
                 val changed = isCustomised(prefs, k)
-                FilterChip(selected = tab == k, onClick = { vm.customTab = k }, label = { Text(if (changed) "$l •" else l) })
+                ToolPill(selected = tab == k, onClick = { vm.customTab = k }, label = { Text(if (changed) "$l •" else l) })
             }
         }
         Group("Title") {
@@ -698,7 +692,7 @@ private fun PinPickerDialog(vm: VaultViewModel, onClose: () -> Unit) {
         text = {
             Column {
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    listOf("Features", "Services", "Bins", "Links").forEachIndexed { i, l -> FilterChip(selected = tab == i, onClick = { tab = i }, label = { Text(l) }) }
+                    listOf("Features", "Services", "Bins", "Links").forEachIndexed { i, l -> ToolPill(selected = tab == i, onClick = { tab = i }, label = { Text(l) }) }
                 }
                 LazyColumn(Modifier.height(360.dp)) {
                     val rows: List<com.blacklabs.linkbin.ui.home.HomePin> = when (tab) {
@@ -782,7 +776,7 @@ fun FontsScreen(vm: VaultViewModel) {
 private fun OptionChipsRaw(options: List<Pair<String, String>>, value: String, onPick: (String) -> Unit) {
     options.chunked(3).forEach { row ->
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            row.forEach { (k, l) -> FilterChip(selected = value == k, onClick = { onPick(k) }, label = { Text(l) }, modifier = Modifier.weight(1f)) }
+            row.forEach { (k, l) -> ToolPill(selected = value == k, onClick = { onPick(k) }, label = { Text(l) }, modifier = Modifier.weight(1f)) }
             repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
         }
     }

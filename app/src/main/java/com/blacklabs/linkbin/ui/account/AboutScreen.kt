@@ -42,6 +42,8 @@ fun AboutScreen(vm: VaultViewModel) {
         }
         Spacer(Modifier.height(18.dp))
         Block("What’s new in $version") {
+            Feature(Icons.Rounded.Backup, "Welcome and restore", "Choose daily themes on first launch. After login, review the five newest available phone and Drive backups before restoring.")
+            Feature(Icons.Rounded.Widgets, "Navigation and controls", "Shape the bottom bar, basket, selected tab and icons independently. Preview Settings rows and tool pills as you change them.")
             Feature(Icons.Rounded.Speed, "Network lab", "Use Data saver for a 5 MB download target without an upload. See the estimated time for 1 GB and compare your best download in History.")
             Feature(Icons.Rounded.Folder, "File explorer", "Resume the last folder, check storage use and find folders, files from the last seven days, archives or files of at least 100 MiB.")
             Feature(Icons.Rounded.Description, "Office workspace", "Reorder, reverse or add files before merging PDFs or converting photos. Search documents and media by filename. Focus on writing and check reading time. Fit spreadsheet columns, inspect a selection and mark a PDF page to return to later.")

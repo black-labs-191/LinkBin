@@ -1,5 +1,6 @@
 package com.blacklabs.linkbin.ui.vaultpass
 
+import com.blacklabs.linkbin.ui.common.ToolPill
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -43,7 +44,6 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExtendedFloatingActionButton
-import androidx.compose.material3.FilterChip
 import com.blacklabs.linkbin.ui.common.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -212,9 +212,9 @@ fun PasswordsScreen(vm: VaultViewModel) {
                         OutlinedTextField(query, { query = it }, singleLine = true, placeholder = { Text("Search passwords") }, leadingIcon = { Icon(Icons.Rounded.Search, null) },
                             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), shape = RoundedCornerShape(24.dp))
                         LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            item { FilterChip(selected = folder.isEmpty(), onClick = { folder = "" }, label = { Text("All") }) }
-                            item { FilterChip(selected = folder == "★", onClick = { folder = "★" }, label = { Text("★ Favourites") }) }
-                            items(folders) { f -> FilterChip(selected = folder == f, onClick = { folder = f }, label = { Text(f) }, leadingIcon = { Icon(Icons.Rounded.Folder, null, Modifier.size(16.dp)) }) }
+                            item { ToolPill(selected = folder.isEmpty(), onClick = { folder = "" }, label = { Text("All") }) }
+                            item { ToolPill(selected = folder == "★", onClick = { folder = "★" }, label = { Text("★ Favourites") }) }
+                            items(folders) { f -> ToolPill(selected = folder == f, onClick = { folder = f }, label = { Text(f) }, leadingIcon = { Icon(Icons.Rounded.Folder, null, Modifier.size(16.dp)) }) }
                         }
                         val shown = logins.filter { (folder.isEmpty() || (folder == "★" && it.favorite) || it.folder == folder) && (query.isBlank() || it.title.contains(query, true) || it.username.contains(query, true) || it.url.contains(query, true)) }
                             .sortedWith(compareByDescending<PassItem> { it.favorite }.thenBy { it.title.lowercase() })
@@ -485,7 +485,7 @@ private fun EditDialog(start: PassItem, folders: List<String>, onClose: () -> Un
                     Button(onClick = { p = p.copy(password = PassVault.generate(len.toInt(), true, true, sym)); show = true }) { Text("Make one") }
                 }
                 OutlinedTextField(p.folder, { p = p.copy(folder = it) }, singleLine = true, label = { Text("Folder") })
-                if (folders.isNotEmpty()) LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) { items(folders) { f -> FilterChip(selected = p.folder == f, onClick = { p = p.copy(folder = f) }, label = { Text(f) }) } }
+                if (folders.isNotEmpty()) LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) { items(folders) { f -> ToolPill(selected = p.folder == f, onClick = { p = p.copy(folder = f) }, label = { Text(f) }) } }
                 OutlinedTextField(p.app, { p = p.copy(app = it) }, singleLine = true, label = { Text("Android app (optional, e.g. com.instagram.android)") })
                 OutlinedTextField(p.totp, { p = p.copy(totp = it) }, singleLine = true, label = { Text("2FA setup key (optional)") })
                 OutlinedTextField(p.notes, { p = p.copy(notes = it) }, label = { Text("Notes") }, minLines = 2, maxLines = 6)

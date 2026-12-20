@@ -25,8 +25,8 @@ val tagVersion: String? = System.getenv("LINKBIN_VERSION")?.removePrefix("v")?.t
 val appVersionName = tagVersion ?: "0.1.1-test"
 val appVersionCode = tagVersion?.let { t ->
     val p = t.split('.', '-').mapNotNull { it.toIntOrNull() } + listOf(0, 0, 0)
-    p[0] * 10000 + p[1] * 100 + p[2]
-} ?: 101
+    if (t == "0.1.1") 102 else (p[0] * 10000 + p[1] * 100 + p[2]).let { if (it >= 102) it + 1 else it }
+} ?: 102
 
 android {
     namespace = "com.blacklabs.linkbin"

@@ -212,7 +212,7 @@ fun PackPicker(prefs:Prefs,close:()->Unit) {
                 }
                 val scope=rememberCoroutineScope()
                 LazyRow(horizontalArrangement=Arrangement.spacedBy(6.dp)) {
-                    itemsIndexed(families) { i,name -> FilterChip(current / pens.size == i && current>=0,{scope.launch {scroll.scrollToItem(i * pens.size)}},label={Text(name)}) }
+                    itemsIndexed(families) { i,name -> ToolPill(current / pens.size == i && current>=0,{scope.launch {scroll.scrollToItem(i * pens.size)}},label={Text(name)}) }
                 }
                 LazyColumn(Modifier.weight(1f),state=scroll,verticalArrangement=Arrangement.spacedBy(7.dp)) {
                     items(packNames.size) { i ->

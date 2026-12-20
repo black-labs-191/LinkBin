@@ -1,5 +1,6 @@
 package com.blacklabs.linkbin.ui.hub
 
+import com.blacklabs.linkbin.ui.common.ToolPill
 import android.Manifest
 import android.content.ComponentName
 import android.content.Context
@@ -46,7 +47,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.Button
-import androidx.compose.material3.FilterChip
 import com.blacklabs.linkbin.ui.common.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -267,7 +267,7 @@ private fun SpeedTab(vm: VaultViewModel) {
         item {
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf("default" to "Full test", "quick" to "Data saver", "custom" to "Custom", "compare" to "Compare servers").forEach { (k, l) ->
-                    FilterChip(selected = mode == k, onClick = { if (!running) { mode = k; prefs.saveCustom("net.mode", k) } }, label = { Text(l) })
+                    ToolPill(selected = mode == k, onClick = { if (!running) { mode = k; prefs.saveCustom("net.mode", k) } }, label = { Text(l) })
                 }
             }
         }
@@ -380,8 +380,8 @@ private fun SpeedTab(vm: VaultViewModel) {
             Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(MaterialTheme.colorScheme.surfaceContainer).padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(if (mode == "custom") "Server" else "Servers to compare", fontWeight = FontWeight.Bold)
                 if (mode == "custom") Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    FilterChip(selected = serverId == "auto", onClick = { serverId = "auto" }, label = { Text("Best (auto)") })
-                    FilterChip(selected = serverId == "url", onClick = { serverId = "url" }, label = { Text("My own URL") })
+                    ToolPill(selected = serverId == "auto", onClick = { serverId = "auto" }, label = { Text("Best (auto)") })
+                    ToolPill(selected = serverId == "url", onClick = { serverId = "url" }, label = { Text("My own URL") })
                 }
                 SpeedTest.servers.forEach { s ->
                     val on = if (mode == "custom") serverId == s.id else s.id in compareIds
@@ -394,11 +394,11 @@ private fun SpeedTab(vm: VaultViewModel) {
                 if (mode == "custom") {
                     if (serverId == "url") OutlinedTextField(customUrl, { customUrl = it }, singleLine = true, label = { Text("Link to a big file (https://…)") }, modifier = Modifier.fillMaxWidth())
                     Text("Download size: $downMb MB", fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 8.dp))
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) { listOf(5, 10, 25, 50, 100, 250, 500, 1000).forEach { v -> FilterChip(selected = downMb == v, onClick = { downMb = v }, label = { Text(if (v >= 1000) "1 GB" else "$v MB") }) } }
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) { listOf(5, 10, 25, 50, 100, 250, 500, 1000).forEach { v -> ToolPill(selected = downMb == v, onClick = { downMb = v }, label = { Text(if (v >= 1000) "1 GB" else "$v MB") }) } }
                     Row(verticalAlignment = Alignment.CenterVertically) { Text("Test upload too", Modifier.weight(1f), fontWeight = FontWeight.SemiBold); Switch(doUp, { doUp = it }) }
                     if (doUp) {
                         Text("Upload size: $upMb MB (sent to Cloudflare)", fontSize = 13.sp)
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) { listOf(1, 5, 10, 25, 50, 100).forEach { v -> FilterChip(selected = upMb == v, onClick = { upMb = v }, label = { Text("$v MB") }) } }
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) { listOf(1, 5, 10, 25, 50, 100).forEach { v -> ToolPill(selected = upMb == v, onClick = { upMb = v }, label = { Text("$v MB") }) } }
                     }
                     Text("Connections at once: ${streams.toInt()}", fontSize = 13.sp); Slider(streams, { streams = it }, valueRange = 1f..8f, steps = 6)
                     Text("Stop each part after: ${secs.toInt()} s", fontSize = 13.sp); Slider(secs, { secs = it }, valueRange = 5f..60f)
@@ -406,12 +406,12 @@ private fun SpeedTab(vm: VaultViewModel) {
                     Text("How often the number updates", fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 8.dp))
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         listOf(300L to "Fast · 0.3 s", 700L to "Smooth · 0.7 s", 1000L to "Calm · 1 s", 2000L to "Slow · 2 s").forEach { (v, l) ->
-                            FilterChip(selected = tickMs == v, onClick = { tickMs = v; prefs.saveCustom("net.tick", "$v") }, label = { Text(l) })
+                            ToolPill(selected = tickMs == v, onClick = { tickMs = v; prefs.saveCustom("net.tick", "$v") }, label = { Text(l) })
                         }
                     }
                 }
                 Text("Show speed in", fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 8.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) { listOf("Mbps", "MB/s", "Kbps").forEach { u -> FilterChip(selected = unit == u, onClick = { prefs.saveCustom("net.unit", u) }, label = { Text(u) }) } }
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) { listOf("Mbps", "MB/s", "Kbps").forEach { u -> ToolPill(selected = unit == u, onClick = { prefs.saveCustom("net.unit", u) }, label = { Text(u) }) } }
                 Text("A test uses real data. On mobile data, 1 GB tests cost 1 GB of your package.", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
@@ -710,7 +710,7 @@ private fun ToolsTab(vm: VaultViewModel) {
             Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(MaterialTheme.colorScheme.surfaceContainer).padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("Ping & DNS", fontWeight = FontWeight.Bold)
                 OutlinedTextField(host, { host = it.trim() }, singleLine = true, label = { Text("Website or IP") }, modifier = Modifier.fillMaxWidth())
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) { listOf("google.com", "1.1.1.1", "8.8.8.8", "youtube.com", "facebook.com").forEach { h -> FilterChip(selected = host == h, onClick = { host = h }, label = { Text(h) }) } }
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) { listOf("google.com", "1.1.1.1", "8.8.8.8", "youtube.com", "facebook.com").forEach { h -> ToolPill(selected = host == h, onClick = { host = h }, label = { Text(h) }) } }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Button(enabled = !running, onClick = {
                         out.clear(); running = true

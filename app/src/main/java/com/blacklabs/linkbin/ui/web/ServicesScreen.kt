@@ -1,5 +1,6 @@
 package com.blacklabs.linkbin.ui.web
 
+import com.blacklabs.linkbin.ui.common.ToolPill
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -39,7 +40,6 @@ import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExtendedFloatingActionButton
-import androidx.compose.material3.FilterChip
 import com.blacklabs.linkbin.ui.common.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -111,7 +111,7 @@ fun ServicesScreen(vm: VaultViewModel) {
                     placeholder = { Text("Find a service, folder or site") }, shape = RoundedCornerShape(20.dp), singleLine = true,
                     trailingIcon = { TextButton({ order = if (order == "My order") "A–Z" else "My order"; prefs.saveCustom("services.order", order) }) { Text(order) } })
                 LazyRow(contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    item { FilterChip(selected = folder == "*", onClick = { folder = "*" }, label = { Text("All") }) }
+                    item { ToolPill(selected = folder == "*", onClick = { folder = "*" }, label = { Text("All") }) }
                     items(folders, key = { it }) { f ->
                         val sel = folder == f
                         Row(
@@ -126,7 +126,7 @@ fun ServicesScreen(vm: VaultViewModel) {
                             Text(" $f", fontSize = 14.sp)
                         }
                     }
-                    item { FilterChip(selected = false, onClick = { newFolder = true }, label = { Text("New folder") }, leadingIcon = { Icon(Icons.Rounded.CreateNewFolder, null, Modifier.size(16.dp)) }) }
+                    item { ToolPill(selected = false, onClick = { newFolder = true }, label = { Text("New folder") }, leadingIcon = { Icon(Icons.Rounded.CreateNewFolder, null, Modifier.size(16.dp)) }) }
                 }
                 if (shown.isEmpty()) {
                     Column(Modifier.fillMaxWidth().padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally) {

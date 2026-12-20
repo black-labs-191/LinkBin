@@ -17,7 +17,7 @@ import java.util.zip.ZipOutputStream
 /**
  * A full LinkBin backup: one zip holding EVERYTHING in the app.
  *
- *  - db/datashelf.db        all links, folders, tags, notes, rules, offline pages and the file list
+ *  - db/linkbin.db        all links, folders, tags, notes, rules, offline pages and the file list
  *  - files/files/...         every stored file (PDF, Excel, Word, photos, videos, music, APK backups)
  *  - files/wallpaper.jpg     your background photo
  *  - prefs.json              every setting: theme, bottom bar, app icon, tab looks, lock, where you were
@@ -28,8 +28,15 @@ import java.util.zip.ZipOutputStream
  * database is opened.
  */
 object FullBackup {
-    const val DB_NAME = "datashelf.db"
-    const val PREFS_NAME = "datashelf_prefs"
+    private const val DB_NAME = "linkbin.db"
+    private const val OLD_DB = "datashelf.db"
+
+    // Keep installed databases and their SQLite sidecars together. New installs
+    // and every newly written archive use the current product name.
+    fun databaseName(ctx: Context) = if (ctx.getDatabasePath(OLD_DB).exists()) OLD_DB else DB_NAME
+    fun preferencesName(ctx: Context) =
+        if (ctx.getSharedPreferences("datashelf_prefs", Context.MODE_PRIVATE).all.isNotEmpty())
+            "datashelf_prefs" else "linkbin_prefs"
     private const val MANIFEST = "linkbin-backup.json"
     private const val STAGING = "restore_staging"
     private const val READY = "READY"
@@ -43,7 +50,7 @@ object FullBackup {
 
     /** Bytes the next backup will hold (before compression). */
     fun estimateBytes(ctx: Context): Long {
-        var total = ctx.getDatabasePath(DB_NAME).length()
+        var total = ctx.getDatabasePath(databaseName(ctx)).length()
         KEEP.forEach { total += sizeOf(File(ctx.filesDir, it)) }
         return total
     }
@@ -83,7 +90,7 @@ object FullBackup {
             putText(zip, "prefs.json", prefsToJson(ctx).toString())
 
             progress("Saving links and folders…")
-            val db = ctx.getDatabasePath(DB_NAME)
+            val db = ctx.getDatabasePath(databaseName(ctx))
             if (db.exists()) putFile(zip, "db/$DB_NAME", db)
             val wal = File(db.path + "-wal")
             if (wal.exists() && wal.length() > 0) putFile(zip, "db/$DB_NAME-wal", wal)
@@ -120,7 +127,7 @@ object FullBackup {
     /** Every setting with its type, so it comes back exactly. */
     private fun prefsToJson(ctx: Context): JSONObject {
         val o = JSONObject()
-        ctx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).all.forEach { (k, v) ->
+        ctx.getSharedPreferences(preferencesName(ctx), Context.MODE_PRIVATE).all.forEach { (k, v) ->
             val e = JSONObject()
             when (v) {
                 is String -> e.put("t", "s").put("v", v)
@@ -155,7 +162,12 @@ object FullBackup {
             ZipInputStream(BufferedInputStream(input, 1 shl 16)).use { zip ->
                 var e = zip.nextEntry
                 while (e != null) {
-                    val target = File(dir, e.name)
+                    val path = when (e.name) {
+                        "db/$OLD_DB" -> "db/$DB_NAME"
+                        "db/$OLD_DB-wal" -> "db/$DB_NAME-wal"
+                        else -> e.name
+                    }
+                    val target = File(dir, path)
                     // never write outside the staging folder
                     if (!target.canonicalPath.startsWith(root)) throw SecurityException("Bad entry in backup")
                     if (e.isDirectory) target.mkdirs() else {
@@ -197,7 +209,7 @@ object FullBackup {
         val ready = File(dir, READY)
         if (!ready.exists()) return false
         val old = File(ctx.filesDir, "restore_old")
-        val db = ctx.getDatabasePath(DB_NAME)
+        val db = ctx.getDatabasePath(databaseName(ctx))
         val parts = listOf("", "-wal", "-shm", "-journal")
         return try {
             val manifest = JSONObject(ready.readText())
@@ -215,7 +227,7 @@ object FullBackup {
                 if (wal.exists()) moveOrCopy(wal, File(db.path + "-wal"))
                 File(dir, "files").listFiles()?.forEach { moveOrCopy(it, File(ctx.filesDir, it.name)) }
                 // 3. the backup's settings, all at once
-                val e = ctx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit().clear()
+                val e = ctx.getSharedPreferences(preferencesName(ctx), Context.MODE_PRIVATE).edit().clear()
                 val pf = File(dir, "prefs.json")
                 if (pf.exists()) {
                     val o = JSONObject(pf.readText())
@@ -249,7 +261,7 @@ object FullBackup {
             old.deleteRecursively()
             true
         } catch (t: Throwable) {
-            ctx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit()
+            ctx.getSharedPreferences(preferencesName(ctx), Context.MODE_PRIVATE).edit()
                 .putString("c.restore.error", t.message ?: t.javaClass.simpleName).commit()
             false
         } finally {

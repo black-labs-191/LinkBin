@@ -27,7 +27,7 @@ import java.util.concurrent.TimeUnit
 class ChatWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, params) {
     override suspend fun doWork(): Result {
         val me = ChatRepo.uid() ?: return Result.success()
-        val sp = applicationContext.getSharedPreferences("datashelf_prefs", Context.MODE_PRIVATE)
+        val sp = applicationContext.getSharedPreferences(com.blacklabs.linkbin.backup.FullBackup.preferencesName(applicationContext), Context.MODE_PRIVATE)
         if (sp.getString("c.chat.notify", "1") != "1") return Result.success()
         val last = sp.getLong("chat_notified_at", 0L)
         return try {

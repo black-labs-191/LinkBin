@@ -1,5 +1,6 @@
 package com.blacklabs.linkbin.ui.account
 
+import com.blacklabs.linkbin.ui.common.ToolPill
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -32,7 +33,6 @@ import com.blacklabs.linkbin.ui.common.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
 import com.blacklabs.linkbin.ui.common.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -137,7 +137,7 @@ fun ThemeScreen(vm: VaultViewModel) {
         SectionCard("Corners") {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf("sharp" to "Sharp", "round" to "Rounded", "soft" to "Extra soft").forEach { (k, l) ->
-                    FilterChip(selected = prefs.corners == k, onClick = { prefs.saveCorners(k) }, label = { Text(l) })
+                    ToolPill(selected = prefs.corners == k, onClick = { prefs.saveCorners(k) }, label = { Text(l) })
                 }
             }
         }

@@ -1,5 +1,6 @@
 package com.blacklabs.linkbin.ui.tags
 
+import com.blacklabs.linkbin.ui.common.ToolPill
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.PaddingValues
@@ -12,7 +13,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.OpenInNew
-import androidx.compose.material3.FilterChip
 import com.blacklabs.linkbin.ui.common.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
@@ -42,8 +42,8 @@ fun TagsScreen(vm: VaultViewModel, padding: PaddingValues) {
 
     Column(Modifier.fillMaxSize().padding(top = padding.calculateTopPadding())) {
         Row(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
-            FilterChip(selected = !showDomains, onClick = { showDomains = false }, label = { Text("Tags (${tags.size})") })
-            FilterChip(selected = showDomains, onClick = { showDomains = true }, label = { Text("Domains (${domains.size})") }, modifier = Modifier.padding(start = 8.dp))
+            ToolPill(selected = !showDomains, onClick = { showDomains = false }, label = { Text("Tags (${tags.size})") })
+            ToolPill(selected = showDomains, onClick = { showDomains = true }, label = { Text("Domains (${domains.size})") }, modifier = Modifier.padding(start = 8.dp))
         }
         androidx.compose.material3.OutlinedTextField(term, { term = it }, Modifier.fillMaxWidth().padding(horizontal = 16.dp),
             placeholder = { Text(if (showDomains) "Find a domain" else "Find a tag") }, singleLine = true,

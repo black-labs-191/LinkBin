@@ -61,6 +61,7 @@ private val rotations by lazy {
         Rotation("wall", "Wallpaper", Wallpapers.presets.map { it.key }, { wallpaper }, { saveWallpaperPreset(it) }),
         Rotation("links", "Link cards", TabLooks.cards.map { it.first }, { linkCardStyle }, { saveLinkCardStyle(it) }),
         Rotation("folders", "Folder icons", listOf("colorful", "mono", "outline"), { folderStyle }, { saveFolderStyle(it) }),
+        Rotation("tool.pills", "Tool pills", art),
         Rotation("settings.style", "Settings layout", SettingsLook.styles.map { it.first }),
         Rotation("settings.icons", "Settings icons", SettingsLook.icons.map { it.first }),
         Rotation("tools.layout", "Tools layout", listOf("Grid", "List"), { custom("tools.layout", "Grid") })
@@ -95,7 +96,7 @@ internal fun RotationDialog(prefs: Prefs, close: () -> Unit) {
                 }
                 var active by remember { mutableStateOf(rotations.first()) }
                 val selected = active.current(prefs)
-                val spec = if (active.id.startsWith("tool.") && selected.isNotEmpty()) ThemeEngine.byId(selected) else currentSpec(prefs)
+                val spec = if (active.id.startsWith("tool.") && active.id != "tool.pills" && selected.isNotEmpty()) ThemeEngine.byId(selected) else currentSpec(prefs)
                 if (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp > 540) {
                     ThemeProvider(spec, prefs.corners) {
                         Box(Modifier.fillMaxWidth().height(104.dp), contentAlignment = Alignment.Center) {
@@ -128,7 +129,7 @@ internal fun RotationDialog(prefs: Prefs, close: () -> Unit) {
                         Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                             Column(Modifier.weight(1f)) {
                                 Text(item.title, style = MaterialTheme.typography.titleSmall)
-                                if (item.id.startsWith("tool.")) {
+                                if (item.id.startsWith("tool.") && item.id != "tool.pills") {
                                     val key = item.current(prefs)
                                     Text(if (key.isEmpty()) "Follows app" else ThemeEngine.byId(key).name, style = MaterialTheme.typography.bodySmall)
                                     Row {

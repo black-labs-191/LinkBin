@@ -9,7 +9,7 @@ import java.security.MessageDigest
 class Prefs(context: Context) {
     companion object { const val HOME_DEFAULT = "pinned,chips,tiles,quick,services,tools,recent" }
 
-    private val sp = context.getSharedPreferences("datashelf_prefs", Context.MODE_PRIVATE)
+    private val sp = context.getSharedPreferences(com.blacklabs.linkbin.backup.FullBackup.preferencesName(context), Context.MODE_PRIVATE)
 
     var themeMode by mutableStateOf(sp.getString("theme", "system") ?: "system")
         private set

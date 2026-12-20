@@ -1,5 +1,6 @@
 package com.blacklabs.linkbin.ui.settings
 
+import com.blacklabs.linkbin.ui.common.ToolPill
 import androidx.compose.material.icons.rounded.Bookmarks
 
 import com.blacklabs.linkbin.ui.common.AlertDialog
@@ -54,7 +55,6 @@ import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
-import androidx.compose.material3.FilterChip
 import com.blacklabs.linkbin.ui.common.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -206,7 +206,7 @@ fun ThemeGalleryScreen(vm: VaultViewModel) {
                     androidx.compose.material3.OutlinedTextField(query, { query = it }, Modifier.weight(1f),
                         placeholder = { Text("Find style") }, singleLine = true, shape = RoundedCornerShape(20.dp))
                     listOf("light" to "Light", "dark" to "Dark").forEach { (id, label) ->
-                        FilterChip(tone == id, { tone = id }, label = { Text(label) })
+                        ToolPill(tone == id, { tone = id }, label = { Text(label) })
                     }
                 }
             }
@@ -347,7 +347,7 @@ internal fun Group(title: String, content: @Composable ColumnScope.() -> Unit) {
 @Composable
 internal fun Choices(options: List<Pair<String, String>>, value: String, onPick: (String) -> Unit) {
     androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        options.forEach { (k, l) -> FilterChip(selected = value == k, onClick = { onPick(k) }, label = { Text(l) }) }
+        options.forEach { (k, l) -> ToolPill(selected = value == k, onClick = { onPick(k) }, label = { Text(l) }) }
     }
 }
 

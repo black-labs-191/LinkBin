@@ -1,5 +1,6 @@
 package com.blacklabs.linkbin.ui.explorer
 
+import com.blacklabs.linkbin.ui.common.ToolPill
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -36,7 +37,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.FilterChip
 import com.blacklabs.linkbin.ui.common.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -302,7 +302,7 @@ fun ExplorerScreen(vm: VaultViewModel) {
             LazyRow(Modifier.fillMaxWidth(), contentPadding = PaddingValues(horizontal = 12.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf("All", "Folders", "This week", "Large", "Archives").forEach { label ->
-                    item { FilterChip(filter == label, { filter = label; selected = emptySet() },
+                    item { ToolPill(filter == label, { filter = label; selected = emptySet() },
                         label = { Text(if (label == "Large") "100 MiB+" else label) }) }
                 }
             }
@@ -343,7 +343,7 @@ fun ExplorerScreen(vm: VaultViewModel) {
                     Column {
                         OutlinedTextField(name, { name = it }, singleLine = true, label = { Text("Name") })
                         if (ask == "zip") Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(top = 8.dp)) {
-                            listOf("zip", "7z", "tar.gz").forEach { f -> FilterChip(selected = fmt == f, onClick = { fmt = f }, label = { Text(f.uppercase()) }) }
+                            listOf("zip", "7z", "tar.gz").forEach { f -> ToolPill(selected = fmt == f, onClick = { fmt = f }, label = { Text(f.uppercase()) }) }
                         }
                     }
                 },

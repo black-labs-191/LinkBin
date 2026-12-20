@@ -64,7 +64,7 @@ class LinkBinApp : Application(), coil.ImageLoaderFactory {
                 db.execSQL("CREATE TABLE IF NOT EXISTS files (id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, name TEXT NOT NULL, path TEXT NOT NULL, mime TEXT NOT NULL, size INTEGER NOT NULL, kind TEXT NOT NULL, folderId INTEGER, createdAt INTEGER NOT NULL)")
             }
         }
-        db = Room.databaseBuilder(this, AppDb::class.java, "datashelf.db")
+        db = Room.databaseBuilder(this, AppDb::class.java, com.blacklabs.linkbin.backup.FullBackup.databaseName(this))
             .addMigrations(migration1to2, migration2to3)
             .build()
         repo = Repository(db, prefs, appScope)

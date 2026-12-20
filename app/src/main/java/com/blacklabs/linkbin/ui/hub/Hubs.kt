@@ -1,9 +1,9 @@
 package com.blacklabs.linkbin.ui.hub
 
+import com.blacklabs.linkbin.ui.common.ToolPill
 import com.blacklabs.linkbin.ui.common.AlertDialog
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.TextButton
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
@@ -225,7 +225,7 @@ fun ToolsScreen(vm: VaultViewModel, padding: PaddingValues, actions: HomeActions
                     })
                 Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     (listOf("All", "Favorites") + sections.map { it.first }).forEach { name ->
-                        FilterChip(category == name, { category = name }, label = { Text(name) })
+                        ToolPill(category == name, { category = name }, label = { Text(name) })
                     }
                 }
                 if (count == 0) {
@@ -250,7 +250,7 @@ fun ToolsScreen(vm: VaultViewModel, padding: PaddingValues, actions: HomeActions
 private fun LibraryOrder(value: String, change: (String) -> Unit) {
     Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         listOf("Newest", "Largest", "Name", "Oldest").forEach { option ->
-            FilterChip(value == option, { change(option) }, label = { Text(option) })
+            ToolPill(value == option, { change(option) }, label = { Text(option) })
         }
     }
 }

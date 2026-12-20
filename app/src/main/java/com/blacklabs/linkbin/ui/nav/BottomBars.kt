@@ -80,6 +80,9 @@ import com.blacklabs.linkbin.R
 import com.blacklabs.linkbin.data.Prefs
 import com.blacklabs.linkbin.ui.common.softShadow
 import com.blacklabs.linkbin.ui.theme.Cat
+import com.blacklabs.linkbin.ui.theme.Studio
+import com.blacklabs.linkbin.ui.theme.ornament
+import com.blacklabs.linkbin.ui.common.LocalPack
 import com.blacklabs.linkbin.ui.theme.LocalLook
 import com.blacklabs.linkbin.ui.theme.ThemeSpec
 import com.blacklabs.linkbin.ui.theme.mix
@@ -165,7 +168,7 @@ object BarKit {
         BarOption("porthole", "Portholes", "Each tab in its own capsule"),
         BarOption("diamonds", "Gems", "Each tab in its own cut frame"),
         BarOption("splitleaf", "Wings", "Mirrored rounded panels")
-    )
+    ) + Studio.silhouettes.mapIndexed { i, name -> BarOption("art$i-${(i+0) % Studio.finishes.size}", name + " · " + Studio.finishes[(i+0) % Studio.finishes.size]) }
     val baskets = listOf(
         BarOption("logo", "Bare basket", "No background"),
         BarOption("bubbleBasket", "Basket in bubble", "Raised panel behind the basket"),
@@ -194,7 +197,7 @@ object BarKit {
         BarOption("pillbtn", "Add pill"),
         BarOption("shadowbox", "White box"),
         BarOption("bottomplus", "Low basket")
-    )
+    ) + Studio.silhouettes.mapIndexed { i, name -> BarOption("art$i-${(i+2) % Studio.finishes.size}", name + " · " + Studio.finishes[(i+2) % Studio.finishes.size]) }
     val pills = listOf(
         BarOption("pill", "Pill"), BarOption("capsule", "Capsule"), BarOption("bubble", "Bubble"),
         BarOption("gradient", "Gradient pill"), BarOption("outline", "Outline pill"), BarOption("shadow", "Raised chip"),
@@ -204,16 +207,16 @@ object BarKit {
         BarOption("frame", "Frame"), BarOption("cornerdot", "Corner dot"), BarOption("glowline", "Glow line"),
         BarOption("chip", "Name chip"), BarOption("scale", "Grow"), BarOption("softsquare", "Soft square"),
         BarOption("double", "Dot + line")
-    )
+    ) + Studio.silhouettes.mapIndexed { i, name -> BarOption("art$i-${(i+4) % Studio.finishes.size}", name + " · " + Studio.finishes[(i+4) % Studio.finishes.size]) }
     val iconSets = listOf(
         BarOption("rounded", "Rounded"), BarOption("outlined", "Outlined"), BarOption("filled", "Filled"),
         BarOption("sharp", "Sharp"), BarOption("twotone", "Two-tone")
-    )
+    ) + com.blacklabs.linkbin.ui.common.packNames.mapIndexedNotNull { i, name -> if (i % 5 == 0) BarOption("pack$i", name) else null }
     val frames = listOf(
         BarOption("none", "Plain"), BarOption("colorful", "Colourful"), BarOption("circle", "Soft circles"),
         BarOption("squircle", "Soft squares"), BarOption("gradient", "Colour discs"),
         BarOption("ring", "Rings"), BarOption("chips", "White chips")
-    )
+    ) + Studio.silhouettes.mapIndexed { i, name -> BarOption("art$i-${(i+6) % Studio.finishes.size}", name + " · " + Studio.finishes[(i+6) % Studio.finishes.size]) }
     val labelModes = listOf(BarOption("all", "All names"), BarOption("selected", "Selected only"), BarOption("none", "No names"))
     val colors = listOf(
         BarOption("glass", "Glass"), BarOption("theme", "Theme"), BarOption("white", "White"), BarOption("tinted", "Tinted"),
@@ -334,7 +337,7 @@ object BarKit {
         val labelKeys = listOf("all", "none", "selected")
         val out = ArrayList<Pair<String, BarConfig>>()
         var i = 0
-        while (out.size < 180) {
+        while (out.size < 360) {
             val shape = shapeKeys[i % shapeKeys.size]
             val color = colorKeys[(i * 5 + i / shapeKeys.size) % colorKeys.size]
             val c = BarConfig(
@@ -668,6 +671,7 @@ fun LinkBinBottomBar(
             }
         }
         else -> {
+            val barArt = Studio.parse(cfg.shape)
             val (shape, side, maxW, bh) = when (cfg.shape) {
                 "bevel" -> BarFrame(CutCornerShape(14.dp), 12.dp, 560.dp, h)
                 "leaf" -> BarFrame(RoundedCornerShape(32.dp, 4.dp, 32.dp, 4.dp), 12.dp, 560.dp, h)
@@ -683,10 +687,10 @@ fun LinkBinBottomBar(
                 "compact" -> BarFrame(RoundedCornerShape(26.dp), 24.dp, 360.dp, h - 4.dp)
                 "sharp" -> BarFrame(RoundedCornerShape(8.dp), 14.dp, 560.dp, h)
                 "bubbleisland" -> BarFrame(RoundedCornerShape(50), 40.dp, 400.dp, h)
-                else -> BarFrame(RoundedCornerShape(32.dp), 16.dp, 560.dp, h)
+                else -> BarFrame(barArt?.shape ?: RoundedCornerShape(32.dp), 16.dp, 560.dp, h)
             }
             Box(modifier.fillMaxWidth().padding(bottom = bottomInset + 12.dp), contentAlignment = Alignment.BottomCenter) {
-                Box(Modifier.widthIn(max = maxW).fillMaxWidth().padding(horizontal = side).height(bh).barSurface(shape, paint)) {
+                Box(Modifier.widthIn(max = maxW).fillMaxWidth().padding(horizontal = side).height(bh).barSurface(shape, paint).ornament(barArt, paint.selected)) {
                     if (cfg.shape == "double") {
                         val rail = Modifier.fillMaxWidth().padding(horizontal = 10.dp).height(2.dp)
                             .background(Brush.horizontalGradient(listOf(look.accent, look.accent2)))
@@ -733,6 +737,14 @@ private fun BarRow(
 
 @Composable
 private fun TabItem(tab: BarTab, selected: Boolean, cfg: BarConfig, paint: BarPaint, modifier: Modifier, onClick: () -> Unit) {
+    val pack = cfg.icons.removePrefix("pack").toIntOrNull()
+    androidx.compose.runtime.CompositionLocalProvider(LocalPack provides (pack ?: if (cfg.icons == "rounded") LocalPack.current else -1)) {
+        TabContent(tab, selected, cfg, paint, modifier, onClick)
+    }
+}
+
+@Composable
+private fun TabContent(tab: BarTab, selected: Boolean, cfg: BarConfig, paint: BarPaint, modifier: Modifier, onClick: () -> Unit) {
     val look = LocalLook.current
     val own = if (cfg.frame == "colorful" || cfg.frame == "gradient") tabColor(tab.key, look) else null
     val selColor = own ?: paint.selected
@@ -827,15 +839,21 @@ private fun IconSlot(
     selColor: Color, own: Color?, tint: Color, scale: Float
 ) {
     val look = LocalLook.current
-    val framed = cfg.frame in setOf("circle", "squircle", "gradient", "ring", "chips")
-    val wide = !framed && cfg.pill in setOf("pill", "gradient", "outline", "shadow", "softsquare")
+    val frameArt = Studio.parse(cfg.frame)
+    val indicator = if (selected) Studio.parse(cfg.pill) else null
+    val framed = frameArt != null || cfg.frame in setOf("circle", "squircle", "gradient", "ring", "chips")
+    val wide = !framed && (indicator != null || cfg.pill in setOf("pill", "gradient", "outline", "shadow", "softsquare"))
     val shape: Shape = when {
+        indicator != null -> indicator.shape
+        frameArt != null -> frameArt.shape
         cfg.frame == "squircle" || cfg.frame == "chips" || cfg.pill == "square" -> RoundedCornerShape(11.dp)
         cfg.pill == "softsquare" -> RoundedCornerShape(12.dp)
         framed || cfg.pill in setOf("blob", "ring", "glow") -> CircleShape
         else -> RoundedCornerShape(16.dp)
     }
     val fill: Brush? = when {
+        indicator != null -> Brush.linearGradient(listOf(paint.indicator, selColor.copy(alpha = .22f)))
+        frameArt != null -> SolidColor((if (selected) selColor else paint.content).copy(alpha = .12f))
         selected && cfg.pill == "pill" -> SolidColor(paint.indicator)
         selected && cfg.pill == "gradient" -> Brush.horizontalGradient(listOf(look.accent, look.accent2))
         selected && (cfg.pill == "square" || cfg.pill == "blob") -> SolidColor(selColor)
@@ -860,6 +878,7 @@ private fun IconSlot(
             )
             .clip(shape)
             .then(if (fill != null) Modifier.background(fill) else Modifier)
+            .ornament(indicator ?: frameArt, if (selected) selColor else paint.content)
             .then(
                 when {
                     selected && cfg.pill == "outline" -> Modifier.border(1.5.dp, selColor, shape)
@@ -903,6 +922,12 @@ fun BasketView(kind: String, width: Dp, paint: BarPaint, onClick: () -> Unit, mo
         )
     }
 
+    val art = Studio.parse(kind)
+    if (art != null) {
+        Box(modifier.size(width, disc).then(tap).barSurface(art.shape, paint, 5.dp)
+            .ornament(art, paint.selected), contentAlignment = Alignment.Center) { basket(width * .86f) }
+        return
+    }
     when (kind) {
         "label", "plain", "corner", "tilted", "glow", "logo", "mono", "light", "line", "bottomplus" -> {
             val style = when (kind) {

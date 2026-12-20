@@ -6,6 +6,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import com.blacklabs.linkbin.ui.theme.ornament
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -719,9 +720,11 @@ fun ToolChip(
     color: Color? = null, onClick: () -> Unit
 ) {
     val cs = MaterialTheme.colorScheme
+    val art = com.blacklabs.linkbin.ui.theme.Studio.parse(com.blacklabs.linkbin.ui.common.LocalPill.current)
+    val frame = art?.shape ?: RoundedCornerShape(14.dp, 14.dp, 14.dp, 5.dp)
     Box(
-        Modifier.height(36.dp).clip(RoundedCornerShape(10.dp))
-            .background(if (active) cs.primaryContainer else cs.surface)
+        Modifier.height(42.dp).clip(frame).background(if (active) cs.primary else cs.surfaceContainerLowest)
+            .border(1.dp, cs.primary.copy(alpha = .22f), frame).ornament(art, if (active) cs.onPrimary else cs.primary)
             .clickable(onClick = onClick).padding(horizontal = 11.dp),
         contentAlignment = Alignment.Center
     ) {
@@ -731,7 +734,7 @@ fun ToolChip(
                 fontWeight = if (bold) FontWeight.ExtraBold else FontWeight.Medium,
                 fontStyle = if (italic) FontStyle.Italic else FontStyle.Normal,
                 textDecoration = when { underline -> TextDecoration.Underline; strike -> TextDecoration.LineThrough; else -> null },
-                color = if (active) cs.onPrimaryContainer else cs.onSurface
+                color = if (active) cs.onPrimary else cs.onSurface
             )
             if (color != null) Box(Modifier.width(18.dp).height(3.dp).background(color))
         }

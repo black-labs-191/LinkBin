@@ -1,5 +1,6 @@
 package com.blacklabs.linkbin.ui.account
 
+import com.blacklabs.linkbin.ui.common.ToolPill
 import androidx.compose.foundation.layout.Spacer
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -25,13 +26,13 @@ import androidx.compose.material.icons.rounded.DeleteForever
 import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Cloud
 import androidx.compose.material.icons.rounded.Restore
 import androidx.compose.material.icons.rounded.Save
 import com.blacklabs.linkbin.ui.common.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.FilterChip
 import com.blacklabs.linkbin.ui.common.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -93,7 +94,7 @@ private fun driveTime(iso: String): Long = try {
 @Composable
 private fun ScheduleChips(value: String, onPick: (String) -> Unit) {
     androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        BackupManager.Schedules.forEach { (k, l) -> FilterChip(selected = value == k, onClick = { onPick(k) }, label = { Text(l) }) }
+        BackupManager.Schedules.forEach { (k, l) -> ToolPill(selected = value == k, onClick = { onPick(k) }, label = { Text(l) }) }
     }
 }
 
@@ -101,13 +102,13 @@ private fun ScheduleChips(value: String, onPick: (String) -> Unit) {
 @Composable
 private fun KeepChips(value: String, onPick: (String) -> Unit) {
     androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        listOf("1", "2", "3", "5", "7", "10").forEach { k -> FilterChip(selected = value == k, onClick = { onPick(k) }, label = { Text(k) }) }
+        listOf("1", "2", "3", "5", "7", "10").forEach { k -> ToolPill(selected = value == k, onClick = { onPick(k) }, label = { Text(k) }) }
     }
 }
 
 /** Backup and restore of EVERYTHING: links, folders, files, apps, themes and all settings. */
 @Composable
-fun BackupScreen(vm: VaultViewModel) {
+fun BackupScreen(vm: VaultViewModel, welcome: Boolean = false) {
     val ctx = LocalContext.current
     val prefs = vm.prefs
     var askLocal by remember { mutableStateOf<LocalBackup?>(null) }
@@ -150,7 +151,37 @@ fun BackupScreen(vm: VaultViewModel) {
     }
     LaunchedEffect(vm.auth.account) { if (vm.auth.account != null && !vm.driveLoaded) withDriveToken(false) { vm.driveRefresh(it) } }
 
-    PageScaffold("Backup and restore", onBack = { vm.page = null }) {
+    if (welcome) PageScaffold("Restore a backup?", onBack = { vm.page = null }) {
+        val latest = recentBackups(vm.localBackups, vm.driveBackups)
+        com.blacklabs.linkbin.ui.common.FeatureBanner(Icons.Rounded.Restore, "Welcome to LinkBin",
+            "Choose from your five most recent backups. You can also restore later from Settings.")
+        Spacer(Modifier.height(12.dp))
+        if (vm.backupBusy) Text(vm.backupStatus.ifBlank { "Restoring…" })
+        else {
+            if (latest.isEmpty()) Text(if (vm.driveLoaded) "No backups found." else "No backups on this phone. Check Google Drive or choose a backup file.")
+            latest.forEach { item ->
+                Surface(onClick = { askLocal = item.local; askDrive = item.drive },
+                    shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.surfaceContainer,
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+                    Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Icon(if (item.drive != null) Icons.Rounded.Cloud else Icons.Rounded.Restore, null, tint = MaterialTheme.colorScheme.primary)
+                        Column(Modifier.weight(1f)) {
+                            Text(whenText(item.time), fontWeight = FontWeight.Bold)
+                            Text(listOf(if (item.local != null) "Phone" else "Drive",
+                                if (item.local?.full ?: item.drive!!.full) "Full backup" else "Links",
+                                sizeText(item.local?.size ?: item.drive!!.size)).joinToString(" · "), fontSize = 13.sp)
+                        }
+                    }
+                }
+            }
+            OutlinedButton({ withDriveToken(true) { vm.driveRefresh(it) } }, Modifier.fillMaxWidth()) {
+                Text(if (vm.driveLoaded) "Refresh Google Drive" else "Check Google Drive")
+            }
+            TextButton({ openLauncher.launch(arrayOf("application/zip", "application/json", "application/octet-stream")) }, Modifier.fillMaxWidth()) { Text("Choose a backup file") }
+            Button({ vm.page = null }, Modifier.fillMaxWidth()) { Text("Skip for now") }
+        }
+    } else PageScaffold("Backup and restore", onBack = { vm.page = null }) {
         var order by remember { mutableStateOf("Newest") }
         val latest = vm.localBackups.maxOfOrNull { it.time }
         com.blacklabs.linkbin.ui.common.FeatureBanner(Icons.Rounded.Backup, "${vm.localBackups.size} local backups",
@@ -369,3 +400,9 @@ private fun DriveRow(b: DriveBackup, onDelete: () -> Unit, onClick: () -> Unit) 
         }
     }
 }
+
+internal data class RecentBackup(val time: Long, val local: LocalBackup? = null, val drive: DriveBackup? = null)
+
+internal fun recentBackups(local: List<LocalBackup>, drive: List<DriveBackup>): List<RecentBackup> =
+    (local.map { RecentBackup(it.time, local = it) } +
+        drive.map { RecentBackup(driveTime(it.modified), drive = it) }).sortedByDescending { it.time }.take(5)

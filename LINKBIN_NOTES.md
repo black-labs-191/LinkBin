@@ -214,7 +214,7 @@ ExperimentalLayoutApi, ExperimentalComposeUiApi, ExperimentalAnimationApi.
 
 **Full backup & restore** (`backup/FullBackup.kt`, `backup/BackupManager.kt`, `backup/BackupWorker.kt`,
 `ui/account/BackupScreen.kt`, page `Page.BACKUP`):
-- One zip `LinkBin-backup-<date>.zip`: `db/datashelf.db` (Room DB after a WAL checkpoint), `files/files/**`
+- One zip `LinkBin-backup-<date>.zip`: `db/linkbin.db` (Room DB after a WAL checkpoint), `files/files/**`
   (every stored file incl. APK backups), `files/wallpaper.jpg`, `prefs.json` (every SharedPreferences
   entry with its type: theme, bar, icon, tab looks, lock, last tab `c.state.tab`), `linkbin-backup.json`
   (manifest: date, device, counts, old filesDir).

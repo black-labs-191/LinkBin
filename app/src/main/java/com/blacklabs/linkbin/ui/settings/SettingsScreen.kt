@@ -1,5 +1,6 @@
 package com.blacklabs.linkbin.ui.settings
 
+import com.blacklabs.linkbin.ui.common.ToolPill
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.heightIn
 import android.Manifest
@@ -11,6 +12,7 @@ import androidx.biometric.BiometricManager
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import com.blacklabs.linkbin.ui.theme.ornament
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -46,7 +48,6 @@ import com.blacklabs.linkbin.Page
 import com.blacklabs.linkbin.ui.common.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.FilterChip
 import com.blacklabs.linkbin.ui.common.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
@@ -134,7 +135,7 @@ fun SettingsScreen(vm: VaultViewModel, padding: PaddingValues) {
 
         item { SectionLabel("Account and data") }
         item {
-            Card {
+            SettingsCard {
                 SettingRow(Icons.Rounded.Person, Color(0xFF7C4DFF), "Account", if (acct == null) "Log in with Google, Facebook and more" else acct.email.ifBlank { acct.name }) { vm.page = if (acct == null) Page.AUTH else Page.ACCOUNT }
                 SettingRow(Icons.Rounded.CloudSync, Color(0xFF3D5AFE), "Backup and restore", "On this phone, files and Google Drive") { vm.page = Page.BACKUP }
                 SettingRow(Icons.Rounded.SwapVert, Color(0xFF00ACC1), "Export and import", "JSON, CSV or HTML bookmarks") { exportAll = true }
@@ -145,7 +146,7 @@ fun SettingsScreen(vm: VaultViewModel, padding: PaddingValues) {
 
         item { SectionLabel("Customizations") }
         item {
-            Card {
+            SettingsCard {
                 SettingRow(Icons.Rounded.AutoAwesome, Color(0xFFE8631C), "Customizations",
                     "Themes, bottom bar, app icon, home page, every tab, fonts, popups, this Settings page and more") { vm.page = Page.CUSTOMS }
             }
@@ -153,7 +154,7 @@ fun SettingsScreen(vm: VaultViewModel, padding: PaddingValues) {
 
         item { SectionLabel("Opening links") }
         item {
-            Card {
+            SettingsCard {
                 SettingRow(Icons.Rounded.OpenInBrowser, Color(0xFF1E88E5), "Default way to open", modeLabel(prefs.defaultOpen)) { openDialog = true }
                 SettingRow(Icons.Rounded.Rule, Color(0xFFFB8C00), "Domain rules", "Per-domain open mode, auto-tag and auto-folder") { rulesDialog = true }
                 SettingRow(Icons.Rounded.Layers, Color(0xFF8E24AA), "Batch open limit", "Open up to ${prefs.batchCap} links at once") { capDialog = true }
@@ -162,7 +163,7 @@ fun SettingsScreen(vm: VaultViewModel, padding: PaddingValues) {
 
         item { SectionLabel("Details and offline") }
         item {
-            Card {
+            SettingsCard {
                 SettingRow(Icons.Rounded.AutoAwesome, Color(0xFFFFB300), "Fetch title, description and icon", "Runs in the background after saving",
                     trailing = { Switch(checked = prefs.autoFetch, onCheckedChange = { prefs.saveAutoFetch(it) }) }) { prefs.saveAutoFetch(!prefs.autoFetch) }
                 SettingRow(Icons.Rounded.OfflinePin, Color(0xFF43A047), "Offline reader copy by default", "Read saved pages without internet",
@@ -173,7 +174,7 @@ fun SettingsScreen(vm: VaultViewModel, padding: PaddingValues) {
 
         item { SectionLabel("Quick save") }
         item {
-            Card {
+            SettingsCard {
                 SettingRow(Icons.Rounded.ContentPaste, Color(0xFFEF5350), "Offer to save a copied link", "Banner when a link is on your clipboard",
                     trailing = { Switch(checked = prefs.clipboardDetect, onCheckedChange = { prefs.saveClipboardDetect(it) }) }) { prefs.saveClipboardDetect(!prefs.clipboardDetect) }
                 SettingRow(Icons.Rounded.Notifications, Color(0xFFFF7043), "Quick-save notification", "A Save copied link button in your shade",
@@ -185,7 +186,7 @@ fun SettingsScreen(vm: VaultViewModel, padding: PaddingValues) {
 
         item { SectionLabel("Security") }
         item {
-            Card {
+            SettingsCard {
                 SettingRow(Icons.Rounded.Lock, Color(0xFF455A64), "Lock the vault", "PIN when the app opens or returns after 30 s",
                     trailing = { Switch(checked = prefs.lockEnabled, onCheckedChange = { vm.enableLock(it) }) }) { vm.enableLock(!prefs.lockEnabled) }
                 SettingRow(Icons.Rounded.Pin, Color(0xFF5C6BC0), if (prefs.pinHash.isEmpty()) "Set PIN" else "Change PIN", "4 to 8 digits") { pinDialog = true }
@@ -203,7 +204,7 @@ fun SettingsScreen(vm: VaultViewModel, padding: PaddingValues) {
 
         item { SectionLabel("About") }
         item {
-            Card {
+            SettingsCard {
                 SettingRow(Icons.Rounded.Info, Color(0xFF0B7A75), "About LinkBin", "What’s new · Feature guide · Black Labs Tech") { vm.page = Page.ABOUT }
             }
         }
@@ -340,14 +341,14 @@ object SettingsLook {
     val styles = listOf(
         "cards" to "Cards", "pills" to "Pills", "grouped" to "Grouped list", "tiles" to "Tiles (2 per row)",
         "compact" to "Compact", "glass" to "Glass", "outline" to "Outline", "plain" to "Plain list"
-    )
+    ) + com.blacklabs.linkbin.ui.theme.Studio.silhouettes.mapIndexed { i, name -> "art$i-${i % 10}" to name }
     val icons = listOf("squares" to "Colour squares", "circles" to "Colour circles", "soft" to "Soft tint", "plain" to "Plain icons")
 }
 
 val LocalSettingsStyle = androidx.compose.runtime.staticCompositionLocalOf { "cards" to "squares" }
 
 @Composable
-private fun Card(content: @Composable () -> Unit) {
+internal fun SettingsCard(content: @Composable () -> Unit) {
     when (LocalSettingsStyle.current.first) {
         "grouped", "plain" -> Surface(
             shape = RoundedCornerShape(24.dp),
@@ -418,7 +419,8 @@ fun SettingRow(
             androidx.compose.material3.HorizontalDivider(Modifier.padding(start = 66.dp), color = cs.outline.copy(alpha = 0.12f))
         }
         else -> {
-            val shape = when (style) { "pills" -> RoundedCornerShape(50); "compact" -> RoundedCornerShape(16.dp); else -> MaterialTheme.shapes.extraLarge }
+            val art = com.blacklabs.linkbin.ui.theme.Studio.parse(style)
+            val shape = art?.shape ?: when (style) { "pills" -> RoundedCornerShape(50); "compact" -> RoundedCornerShape(16.dp); else -> MaterialTheme.shapes.extraLarge }
             Surface(
                 onClick = onClick,
                 shape = shape,
@@ -435,7 +437,7 @@ fun SettingRow(
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Row(
-                    Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = if (style == "compact") 6.dp else 11.dp),
+                    Modifier.fillMaxWidth().ornament(art, color).padding(horizontal = 14.dp, vertical = if (style == "compact") 6.dp else 11.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     SettingIcon(icon, color, if (style == "compact") 32 else 44)
@@ -504,7 +506,7 @@ private fun RulesDialog(vm: VaultViewModel, onDismiss: () -> Unit) {
                 OutlinedTextField(value = domain, onValueChange = { domain = it }, label = { Text("Domain, e.g. youtube.com") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     listOf("default" to "Default", "external" to "Browser", "tab" to "Tab", "reader" to "Reader").forEach { (k, l) ->
-                        FilterChip(selected = mode == k, onClick = { mode = k }, label = { Text(l) })
+                        ToolPill(selected = mode == k, onClick = { mode = k }, label = { Text(l) })
                     }
                 }
                 OutlinedTextField(value = tag, onValueChange = { tag = it }, label = { Text("Auto-tag (optional)") }, singleLine = true, modifier = Modifier.fillMaxWidth())

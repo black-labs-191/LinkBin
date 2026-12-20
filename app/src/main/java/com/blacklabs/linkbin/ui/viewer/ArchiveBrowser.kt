@@ -1,5 +1,6 @@
 package com.blacklabs.linkbin.ui.viewer
 
+import com.blacklabs.linkbin.ui.common.ToolPill
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -49,7 +50,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.FilterChip
 import com.blacklabs.linkbin.ui.common.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -209,9 +209,9 @@ fun ArchiveView(vm: VaultViewModel, file: FileEntity, onClose: () -> Unit) {
             }
             // breadcrumb chips
             if (path.isNotEmpty() && search == null) LazyRow(contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                item { FilterChip(selected = false, onClick = { path = "" }, label = { Text("Root") }) }
+                item { ToolPill(selected = false, onClick = { path = "" }, label = { Text("Root") }) }
                 val parts = path.split('/')
-                items(parts.size) { i -> FilterChip(selected = i == parts.lastIndex, onClick = { path = parts.take(i + 1).joinToString("/") }, label = { Text(parts[i]) }) }
+                items(parts.size) { i -> ToolPill(selected = i == parts.lastIndex, onClick = { path = parts.take(i + 1).joinToString("/") }, label = { Text(parts[i]) }) }
             }
             when {
                 entries == null -> Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }

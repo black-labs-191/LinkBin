@@ -33,7 +33,7 @@ internal fun ToolControls(
             style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold) }
         items(options.size) { i ->
             val option = options[i]
-            FilterChip(selected = selected == option, onClick = { onPick(option) }, label = { Text(option) },
+            ToolPill(selected = selected == option, onClick = { onPick(option) }, label = { Text(option) },
                 shape = RoundedCornerShape(14.dp),
                 colors = FilterChipDefaults.filterChipColors(containerColor = cs.surface,
                     selectedContainerColor = cs.primary, selectedLabelColor = cs.onPrimary))

@@ -1,5 +1,6 @@
 package com.blacklabs.linkbin.ui.home
 
+import com.blacklabs.linkbin.ui.common.ToolPill
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
@@ -36,7 +37,6 @@ import androidx.compose.material.icons.rounded.NotificationsNone
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Restore
 import androidx.compose.material.icons.rounded.Shield
-import androidx.compose.material3.FilterChip
 import com.blacklabs.linkbin.ui.common.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -123,8 +123,8 @@ fun InboxScreen(vm: VaultViewModel) {
                 }
             }
             LazyRow(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                item { FilterChip(unreadOnly, { unreadOnly = !unreadOnly }, label = { Text("Unread only") }) }
-                items(types) { (k, l) -> FilterChip(selected = filter == k, onClick = { filter = k }, label = { Text(l) }) }
+                item { ToolPill(unreadOnly, { unreadOnly = !unreadOnly }, label = { Text("Unread only") }) }
+                items(types) { (k, l) -> ToolPill(selected = filter == k, onClick = { filter = k }, label = { Text(l) }) }
             }
             if (shown.isEmpty()) Column(Modifier.fillMaxWidth().padding(40.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 Box(Modifier.size(96.dp).clip(CircleShape).background(Brush.linearGradient(listOf(look.accent, look.accent2))), contentAlignment = Alignment.Center) {

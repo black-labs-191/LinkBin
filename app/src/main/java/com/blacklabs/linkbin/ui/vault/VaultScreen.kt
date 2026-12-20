@@ -1,5 +1,6 @@
 package com.blacklabs.linkbin.ui.vault
 
+import com.blacklabs.linkbin.ui.common.ToolPill
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -36,7 +37,6 @@ import com.blacklabs.linkbin.ui.common.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
 import com.blacklabs.linkbin.ui.common.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -161,7 +161,7 @@ fun VaultScreen(vm: VaultViewModel, padding: PaddingValues) {
                 StatusFilter.FAVORITES to "Favorites", StatusFilter.ARCHIVED to "Archived"
             )
             items(filters) { (f, label) ->
-                FilterChip(selected = query.status == f, onClick = { vm.setStatus(f) }, label = { Text(label) })
+                ToolPill(selected = query.status == f, onClick = { vm.setStatus(f) }, label = { Text(label) })
             }
         }
 
@@ -171,14 +171,14 @@ fun VaultScreen(vm: VaultViewModel, padding: PaddingValues) {
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 query.tag?.let { t ->
-                    item { FilterChip(selected = true, onClick = { vm.filterTag(null) }, label = { Text("#$t") }, trailingIcon = { Icon(Icons.Rounded.Close, null, Modifier.size(16.dp)) }) }
+                    item { ToolPill(selected = true, onClick = { vm.filterTag(null) }, label = { Text("#$t") }, trailingIcon = { Icon(Icons.Rounded.Close, null, Modifier.size(16.dp)) }) }
                 }
                 query.folderId?.let { f ->
                     val name = if (f == UNSORTED) "Unsorted" else folderNames[f] ?: "Folder"
-                    item { FilterChip(selected = true, onClick = { vm.filterFolder(null) }, label = { Text(name) }, trailingIcon = { Icon(Icons.Rounded.Close, null, Modifier.size(16.dp)) }) }
+                    item { ToolPill(selected = true, onClick = { vm.filterFolder(null) }, label = { Text(name) }, trailingIcon = { Icon(Icons.Rounded.Close, null, Modifier.size(16.dp)) }) }
                 }
                 query.domain?.let { d ->
-                    item { FilterChip(selected = true, onClick = { vm.filterDomain(null) }, label = { Text(d) }, trailingIcon = { Icon(Icons.Rounded.Close, null, Modifier.size(16.dp)) }) }
+                    item { ToolPill(selected = true, onClick = { vm.filterDomain(null) }, label = { Text(d) }, trailingIcon = { Icon(Icons.Rounded.Close, null, Modifier.size(16.dp)) }) }
                 }
             }
         }

@@ -1,5 +1,6 @@
 package com.blacklabs.linkbin.ui.chat
 
+import com.blacklabs.linkbin.ui.common.ToolPill
 import com.blacklabs.linkbin.ui.theme.Studio
 import com.blacklabs.linkbin.ui.theme.ornament
 
@@ -57,7 +58,6 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExtendedFloatingActionButton
-import androidx.compose.material3.FilterChip
 import com.blacklabs.linkbin.ui.common.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -315,13 +315,13 @@ fun ChatsScreen(vm: VaultViewModel) {
                     Text("Bubbles", fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 8.dp))
                     androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         listOf("round" to "Round", "tail" to "With tail", "square" to "Square", "pill" to "Pill").forEach { (k, l) ->
-                            FilterChip(selected = bubble == k, onClick = { bubble = k; prefs.saveCustom("chat.bubble", k) }, label = { Text(l) })
+                            ToolPill(selected = bubble == k, onClick = { bubble = k; prefs.saveCustom("chat.bubble", k) }, label = { Text(l) })
                         }
                     }
                     Text("Text size", fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 8.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         listOf("s" to "Small", "m" to "Normal", "l" to "Large").forEach { (k, l) ->
-                            FilterChip(selected = textSize == k, onClick = { textSize = k; prefs.saveCustom("chat.text", k) }, label = { Text(l) })
+                            ToolPill(selected = textSize == k, onClick = { textSize = k; prefs.saveCustom("chat.text", k) }, label = { Text(l) })
                         }
                     }
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -358,7 +358,7 @@ private fun Notice(title: String, text: String) {
 private fun ThemeChips(value: String, onPick: (String) -> Unit) {
     androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         ChatThemes.forEach { t ->
-            FilterChip(selected = value == t.key, onClick = { onPick(t.key) }, label = { Text(t.label) }, leadingIcon = {
+            ToolPill(selected = value == t.key, onClick = { onPick(t.key) }, label = { Text(t.label) }, leadingIcon = {
                 Box(Modifier.size(14.dp).clip(CircleShape).background(t.mine))
             })
         }
@@ -670,8 +670,8 @@ private fun LinkPicker(vm: VaultViewModel, onClose: () -> Unit, onSend: (List<Pa
             Column {
                 OutlinedTextField(query, { query = it }, singleLine = true, placeholder = { Text("Search links") }, modifier = Modifier.fillMaxWidth())
                 androidx.compose.foundation.lazy.LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(vertical = 6.dp)) {
-                    item { FilterChip(selected = folder == null, onClick = { folder = null }, label = { Text("All") }) }
-                    items(folders.size) { i -> val f = folders[i]; FilterChip(selected = folder == f.id, onClick = { folder = f.id; picked = links.filter { it.folderId == f.id }.map { it.id }.toSet() }, label = { Text(f.name) }) }
+                    item { ToolPill(selected = folder == null, onClick = { folder = null }, label = { Text("All") }) }
+                    items(folders.size) { i -> val f = folders[i]; ToolPill(selected = folder == f.id, onClick = { folder = f.id; picked = links.filter { it.folderId == f.id }.map { it.id }.toSet() }, label = { Text(f.name) }) }
                 }
                 LazyColumn(Modifier.heightIn(max = 340.dp)) {
                     items(shown, key = { it.id }) { l ->

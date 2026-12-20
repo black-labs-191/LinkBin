@@ -1,5 +1,6 @@
 package com.blacklabs.linkbin.ui.home
 
+import com.blacklabs.linkbin.ui.common.ToolPill
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -81,7 +82,7 @@ fun StylePicker(prefs: Prefs, initial: String = "tile.all", close: () -> Unit) {
                     val row = rememberLazyListState(targets[group].indexOfFirst { it.first == target }.coerceAtLeast(0))
                     LazyRow(state = row, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         items(targets[group]) { (id, label) ->
-                            FilterChip(target == id, { target = id }, label = { Text(label) })
+                            ToolPill(target == id, { target = id }, label = { Text(label) })
                         }
                     }
                 }
