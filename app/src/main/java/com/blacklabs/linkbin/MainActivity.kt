@@ -10,7 +10,6 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
-import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -19,9 +18,6 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.res.imageResource
-import androidx.compose.runtime.withFrameNanos
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -148,9 +144,24 @@ class MainActivity : FragmentActivity() {
 
     private val vm: VaultViewModel by viewModels()
 
+    private var opening = false
+
+    internal fun setOpening(active: Boolean) {
+        opening = active
+        val bars = androidx.core.view.WindowCompat.getInsetsController(window, window.decorView)
+        if (active) {
+            bars.systemBarsBehavior = androidx.core.view.WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            bars.hide(androidx.core.view.WindowInsetsCompat.Type.systemBars())
+        } else {
+            bars.systemBarsBehavior = androidx.core.view.WindowInsetsControllerCompat.BEHAVIOR_DEFAULT
+            bars.show(androidx.core.view.WindowInsetsCompat.Type.systemBars())
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        if (savedInstanceState == null && vm.prefs.splashSeconds > 0) setOpening(true)
         if (savedInstanceState == null) handle(intent)
         setContent { Root(vm, this) }
     }
@@ -206,36 +217,22 @@ class MainActivity : FragmentActivity() {
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
+        if (hasFocus && opening) setOpening(true)
         if (hasFocus) vm.checkClipboard(this)
     }
 }
 
 @Composable
-private fun Root(vm: VaultViewModel, activity: ComponentActivity) {
+private fun Root(vm: VaultViewModel, activity: MainActivity) {
     val prefs = vm.prefs
     var showSplash by rememberSaveable { mutableStateOf(prefs.splashSeconds > 0) }
     if (showSplash) {
         DisposableEffect(activity) {
-            val bars = androidx.core.view.WindowCompat.getInsetsController(activity.window, activity.window.decorView)
-            val previous = bars.systemBarsBehavior
-            bars.systemBarsBehavior = androidx.core.view.WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-            bars.hide(androidx.core.view.WindowInsetsCompat.Type.systemBars())
-            onDispose {
-                bars.show(androidx.core.view.WindowInsetsCompat.Type.systemBars())
-                bars.systemBarsBehavior = previous
-            }
+            activity.setOpening(true)
+            onDispose { activity.setOpening(false) }
         }
-    }
-    val poster = if (showSplash) ImageBitmap.imageResource(R.drawable.opening_poster) else null
-    // Display the artwork before the first expensive composition of Home or sign-in.
-    var ready by remember { mutableStateOf(!showSplash) }
-    if (!ready && poster != null) {
-        com.blacklabs.linkbin.ui.splash.OpeningStill(poster)
-        LaunchedEffect(Unit) {
-            // Let the first traversal present the poster before composing the library.
-            withFrameNanos { }
-            withFrameNanos { ready = true }
-        }
+        // Compose the library only after playback so its first layout cannot block the clock.
+        SplashScreen(prefs.splashSeconds.toFloat(), prefs.splashTapSkip) { showSplash = false }
         return
     }
     val ctx = LocalContext.current
@@ -260,7 +257,7 @@ private fun Root(vm: VaultViewModel, activity: ComponentActivity) {
         }
     }
     LinkBinTheme(prefs) {
-        val dark = showSplash || LocalLook.current.dark
+        val dark = LocalLook.current.dark
         DisposableEffect(dark) {
             val transparent = android.graphics.Color.TRANSPARENT
             val style = if (dark) SystemBarStyle.dark(transparent) else SystemBarStyle.light(transparent, transparent)
@@ -278,11 +275,8 @@ private fun Root(vm: VaultViewModel, activity: ComponentActivity) {
                     !prefs.onboarded -> AuthScreen(vm, firstRun = true)
                     else -> Shell(vm)
                 }
-                if (poster != null) {
-                    SplashScreen(prefs.splashSeconds.toFloat(), prefs.splashTapSkip, poster) { showSplash = false }
-                }
-                if (!showSplash) CrashReport()
-                if (!showSplash) RestoreDone(vm)
+                CrashReport()
+                RestoreDone(vm)
             }
         }
     }

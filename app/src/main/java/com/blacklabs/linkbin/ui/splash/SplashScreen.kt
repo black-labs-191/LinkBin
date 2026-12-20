@@ -139,13 +139,6 @@ private fun lerpColor(a: Color, b: Color, t: Float) = Color(
     a.red + (b.red - a.red) * t, a.green + (b.green - a.green) * t, a.blue + (b.blue - a.blue) * t, 1f
 )
 
-@Composable
-fun OpeningStill(poster: ImageBitmap) {
-    Canvas(Modifier.fillMaxSize().background(Color(0xFF12213D))) {
-        openingFrame { _ -> artwork(poster) }
-    }
-}
-
 private fun DrawScope.artwork(image: ImageBitmap, alpha: Float = 1f) {
     drawImage(image, dstSize = IntSize(IW.toInt(), IH.toInt()), alpha = alpha,
         filterQuality = androidx.compose.ui.graphics.FilterQuality.High)
