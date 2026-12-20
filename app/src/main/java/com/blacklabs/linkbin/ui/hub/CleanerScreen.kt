@@ -116,46 +116,57 @@ fun CleanerScreen(vm: VaultViewModel) {
                 Tab(selected = tab == 0, onClick = { tab = 0 }, text = { Text("Hibernate") })
                 Tab(selected = tab == 1, onClick = { tab = 1 }, text = { Text("Clean cache") })
             }
-            if (!enabled) Surface(shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.primaryContainer, modifier = Modifier.fillMaxWidth().padding(12.dp)) {
-                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("Turn on the LinkBin Cleaner helper", fontWeight = FontWeight.Bold)
-                    Text(
-                        "Android only lets an app stop other apps or clear their cache through Accessibility. LinkBin then opens each app's page and taps the buttons for you, behind a loading screen. " +
-                            "On Android 13+: if the switch is greyed out, open Settings → Apps → LinkBin → ⋮ → \"Allow restricted settings\" first.",
-                        fontSize = 13.sp
-                    )
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Button(onClick = { AutoService.openSettings(ctx) }) { Text("Open Accessibility") }
-                        OutlinedButton(onClick = {
-                            try { ctx.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.parse("package:" + ctx.packageName))) } catch (_: Exception) { }
-                        }) { Text("LinkBin app info") }
+            var explain by remember { mutableStateOf(false) }
+            LazyColumn(Modifier.weight(1f).fillMaxWidth(), contentPadding = PaddingValues(horizontal = 12.dp)) {
+                item {
+                    if (!enabled) Surface(shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.primaryContainer, modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
+                        Column(Modifier.padding(horizontal = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            TextButton({ explain = !explain }) {
+                                Text(if (explain) "Hide setup instructions" else "Cleaner helper is off · Show setup", fontWeight = FontWeight.Bold)
+                            }
+                            if (explain) {
+                                Text(
+                                    "Android only lets an app stop other apps or clear their cache through Accessibility. LinkBin then opens each app's page and taps the buttons for you, behind a loading screen. " +
+                                        "On Android 13+: if the switch is greyed out, open Settings → Apps → LinkBin → ⋮ → \"Allow restricted settings\" first.",
+                                    fontSize = 13.sp
+                                )
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Button(onClick = { AutoService.openSettings(ctx) }) { Text("Open Accessibility") }
+                                    OutlinedButton(onClick = {
+                                        try { ctx.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.parse("package:" + ctx.packageName))) } catch (_: Exception) { }
+                                    }) { Text("LinkBin app info") }
+                                }
+                            }
+                        }
                     }
+                    if (tab == 1 && !usage && Build.VERSION.SDK_INT >= 26) TextButton(onClick = {
+                        try { ctx.startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)) } catch (_: Exception) { }
+                    }, modifier = Modifier.padding(horizontal = 8.dp)) { Text("Allow Usage access to see each app's cache size") }
+                    val cache = apps.orEmpty().filter { it.first.pkg in picked }.sumOf { it.second.coerceAtLeast(0) }
+                    com.blacklabs.linkbin.ui.common.ToolControls("${picked.size} selected" + if (usage) " · " + sizeText(cache) else "",
+                        listOf("All", "Selected") + if (usage) listOf("10 MiB+") else emptyList(), scope) { scope = it }
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        TextButton(onClick = { picked = picked + list.orEmpty().map { it.first.pkg } }) { Text("All shown") }
+                        TextButton(onClick = { picked = emptySet() }) { Text("None") }
+                        TextButton(onClick = {
+                            val own = java.io.File(ctx.cacheDir.path)
+                            val before = own.walkBottomUp().filter { it.isFile }.sumOf { it.length() }
+                            own.listFiles()?.forEach { it.deleteRecursively() }
+                            vm.say("LinkBin's own cache cleared: " + sizeText(before))
+                        }) { Text("Clean LinkBin") }
+                    }
+                    androidx.compose.material3.OutlinedTextField(search, { search = it }, Modifier.fillMaxWidth(), singleLine = true,
+                        label = { Text("Find app or package") }, trailingIcon = { if (search.isNotEmpty()) TextButton({ search = "" }) { Text("Clear") } })
                 }
-            }
-            if (tab == 1 && !usage && Build.VERSION.SDK_INT >= 26) TextButton(onClick = {
-                try { ctx.startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)) } catch (_: Exception) { }
-            }, modifier = Modifier.padding(horizontal = 8.dp)) { Text("Allow Usage access to see each app's cache size") }
-            val cache = apps.orEmpty().filter { it.first.pkg in picked }.sumOf { it.second.coerceAtLeast(0) }
-            com.blacklabs.linkbin.ui.common.ToolControls("${picked.size} selected" + if (usage) " · " + sizeText(cache) else "",
-                listOf("All", "Selected") + if (usage) listOf("10 MiB+") else emptyList(), scope) { scope = it }
-            Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                TextButton(onClick = { picked = picked + list.orEmpty().map { it.first.pkg } }) { Text("All shown") }
-                TextButton(onClick = { picked = emptySet() }) { Text("None") }
-                TextButton(onClick = {
-                    val own = java.io.File(ctx.cacheDir.path)
-                    val before = own.walkBottomUp().filter { it.isFile }.sumOf { it.length() }
-                    own.listFiles()?.forEach { it.deleteRecursively() }
-                    vm.say("LinkBin's own cache cleared: " + sizeText(before))
-                }) { Text("Clean LinkBin") }
-            }
-            androidx.compose.material3.OutlinedTextField(search, { search = it }, Modifier.fillMaxWidth().padding(horizontal = 12.dp), singleLine = true,
-                label = { Text("Find app or package") }, trailingIcon = { if (search.isNotEmpty()) TextButton({ search = "" }) { Text("Clear") } })
-            if (list == null) Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
-            else LazyColumn(Modifier.weight(1f).fillMaxWidth(), contentPadding = PaddingValues(horizontal = 12.dp)) {
-                items(list, key = { it.first.pkg }) { (app, cache) ->
+                if (list == null) item {
+                    Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+                } else if (list.isEmpty()) item {
+                    Text("No matching apps", Modifier.padding(16.dp))
+                }
+                items(list.orEmpty(), key = { it.first.pkg }) { (app, cache) ->
                     val icon by produceState<ImageBitmap?>(AppIcons.cached(app.pkg), app.pkg) { if (value == null) value = AppIcons.load(ctx, app.pkg) }
                     Row(
-                        Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).clickable { picked = if (app.pkg in picked) picked - app.pkg else picked + app.pkg }.padding(vertical = 6.dp),
+                        Modifier.fillMaxWidth().padding(vertical = 3.dp).clip(RoundedCornerShape(14.dp)).background(if (app.pkg in picked) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface).clickable { picked = if (app.pkg in picked) picked - app.pkg else picked + app.pkg }.padding(vertical = 6.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Checkbox(checked = app.pkg in picked, onCheckedChange = { picked = if (it) picked + app.pkg else picked - app.pkg })
