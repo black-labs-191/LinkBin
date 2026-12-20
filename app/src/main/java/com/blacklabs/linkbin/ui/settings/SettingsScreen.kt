@@ -70,7 +70,6 @@ import com.blacklabs.linkbin.QuickSaveNotification
 import com.blacklabs.linkbin.VaultViewModel
 import com.blacklabs.linkbin.ui.common.ChoiceDialog
 import com.blacklabs.linkbin.ui.common.SectionHeader
-import com.blacklabs.linkbin.ui.common.SingleInputDialog
 import com.blacklabs.linkbin.ui.common.rememberExporter
 
 private fun modeLabel(m: String) = when (m) {
@@ -272,8 +271,31 @@ fun SettingsScreen(vm: VaultViewModel, padding: PaddingValues) {
     if (openDialog) {
         ChoiceDialog("Default way to open", listOf("external" to modeLabel("external"), "tab" to modeLabel("tab"), "reader" to modeLabel("reader")), { openDialog = false }) { prefs.saveDefaultOpen(it) }
     }
-    if (exportAll) {
-        ChoiceDialog("Export everything as", listOf("json" to "JSON (full backup)", "csv" to "CSV", "html" to "HTML bookmarks"), { exportAll = false }) { export(it, null) }
+    if (vm.settingsTool == "security") {
+        AlertDialog(onDismissRequest = { vm.settingsTool = null },
+            title = { Text("Lock LinkBin") },
+            text = {
+                Column {
+                    Text(if (prefs.lockEnabled) "Protected on return after 30 seconds" else "App lock is off")
+                    SettingRow(Icons.Rounded.Pin, Color(0xFF5C6BC0), if (prefs.pinHash.isEmpty()) "Set PIN" else "Change PIN", "4 to 8 digits") { pinDialog = true }
+                    if (prefs.pinHash.isNotEmpty()) {
+                        Toggle("App lock", "Require PIN on return", prefs.lockEnabled) { vm.enableLock(it) }
+                        if (biometricAvailable) Toggle("Fingerprint or face", "PIN remains available", prefs.biometric) { prefs.saveBiometric(it) }
+                        if (prefs.lockEnabled) TextButton({ vm.settingsTool = null; vm.lockNow() }) { Text("Lock now") }
+                    }
+                }
+            }, confirmButton = { TextButton({ vm.settingsTool = null }) { Text("Done") } })
+    }
+    if (exportAll || vm.settingsTool == "transfer") {
+        ChoiceDialog("Transfer links", listOf("import" to "Import a file · skip duplicates", "chrome" to "Import Chrome folders",
+            "json" to "Export JSON", "csv" to "Export CSV", "html" to "Export HTML bookmarks"),
+            { exportAll = false; vm.settingsTool = null }) {
+            when (it) {
+                "import" -> importer.launch(arrayOf("*/*"))
+                "chrome" -> vm.page = Page.CHROME
+                else -> export(it, null)
+            }
+        }
     }
     if (capDialog) {
         var v by remember { mutableStateOf(prefs.batchCap.toFloat()) }
@@ -286,7 +308,22 @@ fun SettingsScreen(vm: VaultViewModel, padding: PaddingValues) {
         )
     }
     if (pinDialog) {
-        SingleInputDialog("PIN", "4 to 8 digits", "", "Save", { pinDialog = false }) { vm.setPin(it) }
+        var pin by remember { mutableStateOf("") }
+        var confirm by remember { mutableStateOf("") }
+        AlertDialog(onDismissRequest = { pinDialog = false }, title = { Text("Choose a PIN") }, text = {
+            Column {
+                listOf("PIN · 4 to 8 digits", "Repeat PIN").forEachIndexed { index, label ->
+                    OutlinedTextField(if (index == 0) pin else confirm, { input ->
+                        val digits = input.filter { it in '0'..'9' }.take(8)
+                        if (index == 0) pin = digits else confirm = digits
+                    }, singleLine = true, label = { Text(label) },
+                    visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
+                    keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.NumberPassword))
+                }
+                if (confirm.isNotEmpty() && pin != confirm) Text("PINs do not match", color = MaterialTheme.colorScheme.error)
+            }
+        }, confirmButton = { TextButton({ vm.setPin(pin); pinDialog = false }, enabled = pin.length >= 4 && pin == confirm) { Text("Save") } },
+            dismissButton = { TextButton({ pinDialog = false }) { Text("Cancel") } })
     }
     if (rulesDialog) RulesDialog(vm) { rulesDialog = false }
     }

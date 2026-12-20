@@ -183,13 +183,13 @@ fun ToolsScreen(vm: VaultViewModel, padding: PaddingValues, actions: HomeActions
             Tool("Chrome bookmarks", "Bring all your bookmarks into LinkBin", Icons.Rounded.Bookmarks, Color(0xFFF76B15), "page:CHROME") { actions.chromeImport() },
             Tool("Backup & restore", "Phone backups and Google Drive", Icons.Rounded.CloudSync, Color(0xFF3D5AFE), "page:BACKUP") { vm.page = Page.BACKUP },
             Tool("Files & bins", "Folders for everything, upload anything, zip and unzip", Icons.Rounded.Folder, Color(0xFF0B7A75), "tab:FILES") { vm.tab = Tab.FILES },
-            Tool("Import / export", "JSON, CSV and HTML bookmarks", Icons.Rounded.SwapVert, Color(0xFF00ACC1), "tab:SETTINGS") { vm.tab = Tab.SETTINGS }
+            Tool("Import / export", "JSON, CSV and HTML bookmarks", Icons.Rounded.SwapVert, Color(0xFF00ACC1), "action:transfer") { vm.pendingAction = "transfer" }
         ),
         "Make it yours" to listOf(
             Tool("Themes", "Browse styles · 20 colours per style", Icons.Rounded.Palette, Color(0xFFE91E63), "page:THEME") { vm.page = Page.THEME },
             Tool("Bottom bar", "${com.blacklabs.linkbin.ui.nav.BarKit.presets.size} ready bars or build your own", Icons.Rounded.Widgets, Color(0xFF475569), "page:NAVBAR") { vm.page = Page.NAVBAR },
             Tool("Customizations", "Icon, fonts, popups, tabs and more", Icons.Rounded.Tune, Color(0xFF00897B), "page:CUSTOMS") { vm.page = Page.CUSTOMS },
-            Tool("Lock LinkBin", "PIN and fingerprint", Icons.Rounded.Lock, Color(0xFF455A64), "tab:SETTINGS") { vm.tab = Tab.SETTINGS }
+            Tool("Lock LinkBin", "PIN and fingerprint", Icons.Rounded.Lock, Color(0xFF455A64), "action:security") { vm.pendingAction = "security" }
         )
     )
     var query by rememberSaveable { mutableStateOf("") }

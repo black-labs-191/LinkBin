@@ -132,6 +132,7 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
     var web by mutableStateOf<com.blacklabs.linkbin.ui.web.WebRequest?>(null)
 
     /** A Tools action asked for by a home-screen shortcut (run by the main screen). */
+    var settingsTool by mutableStateOf<String?>(null)
     var pendingAction by mutableStateOf<String?>(null)
 
     /** The chat open in the Chat page (null = the list of chats). */
@@ -1199,7 +1200,7 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
             val out = java.io.File(app.cacheDir, stampName("Photos"))
             val ok = withContext(Dispatchers.IO) {
                 try {
-                    com.blacklabs.linkbin.office.OfficePdf.imagesToPdf(uris.asSequence().mapNotNull { com.blacklabs.linkbin.office.OfficePdf.loadUpright(app, it, 2000) }, out); true
+                    com.blacklabs.linkbin.office.OfficePdf.imagesToPdf(uris.asSequence().map { requireNotNull(com.blacklabs.linkbin.office.OfficePdf.loadUpright(app, it, 2000)) }, out); true
                 } catch (e: Throwable) { false }
             }
             if (ok) { val f = repo.addLocalFile(app, out, out.name, "application/pdf", folderId, move = true); overlay = Overlay.Viewer(f.id) } else say("Could not make the PDF")
@@ -1228,10 +1229,24 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
             say("Merging…")
             val out = java.io.File(app.cacheDir, stampName("Merged"))
             val ok = withContext(Dispatchers.IO) {
+                val parts = mutableListOf<java.io.File>()
                 try {
-                    val parts = uris.mapIndexed { i, u -> java.io.File(app.cacheDir, "m_$i.pdf").also { f -> app.contentResolver.openInputStream(u)?.use { inp -> f.outputStream().use { inp.copyTo(it) } } } }
-                    com.blacklabs.linkbin.office.OfficePdf.merge(parts, out); parts.forEach { it.delete() }; true
-                } catch (e: Throwable) { false }
+                    for (uri in uris) {
+                        val part = java.io.File.createTempFile("merge-", ".pdf", app.cacheDir)
+                        parts.add(part)
+                        requireNotNull(app.contentResolver.openInputStream(uri)).use { input ->
+                            part.outputStream().use { input.copyTo(it) }
+                        }
+                        require(com.blacklabs.linkbin.office.OfficePdf.pageCount(part) > 0)
+                    }
+                    com.blacklabs.linkbin.office.OfficePdf.merge(parts, out)
+                    true
+                } catch (e: Exception) {
+                    out.delete()
+                    false
+                } finally {
+                    parts.forEach { it.delete() }
+                }
             }
             if (ok) { val f = repo.addLocalFile(app, out, out.name, "application/pdf", null, move = true); overlay = Overlay.Viewer(f.id) } else say("Could not merge these PDFs")
         }

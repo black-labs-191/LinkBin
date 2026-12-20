@@ -143,22 +143,23 @@ object OfficePdf {
     /** One picture per A4 page, fitted with a margin. */
     fun imagesToPdf(bitmaps: Sequence<Bitmap>, out: File, margin: Int = 18) {
         val doc = PdfDocument()
-        var n = 1
-        for (b in bitmaps) {
-            val land = b.width > b.height
-            val pw = if (land) PH else PW
-            val ph = if (land) PW else PH
-            val page = doc.startPage(PdfDocument.PageInfo.Builder(pw, ph, n++).create())
-            val s = minOf((pw - 2f * margin) / b.width, (ph - 2f * margin) / b.height)
-            val w = b.width * s; val h = b.height * s
-            val dst = RectF((pw - w) / 2f, (ph - h) / 2f, (pw + w) / 2f, (ph + h) / 2f)
-            page.canvas.drawColor(Color.WHITE)
-            page.canvas.drawBitmap(b, null, dst, Paint(Paint.FILTER_BITMAP_FLAG))
-            doc.finishPage(page)
-            b.recycle()
-        }
-        out.outputStream().use { doc.writeTo(it) }
-        doc.close()
+        try {
+            var n = 1
+            for (b in bitmaps) {
+                val land = b.width > b.height
+                val pw = if (land) PH else PW
+                val ph = if (land) PW else PH
+                val page = doc.startPage(PdfDocument.PageInfo.Builder(pw, ph, n++).create())
+                val s = minOf((pw - 2f * margin) / b.width, (ph - 2f * margin) / b.height)
+                val w = b.width * s; val h = b.height * s
+                val dst = RectF((pw - w) / 2f, (ph - h) / 2f, (pw + w) / 2f, (ph + h) / 2f)
+                page.canvas.drawColor(Color.WHITE)
+                page.canvas.drawBitmap(b, null, dst, Paint(Paint.FILTER_BITMAP_FLAG))
+                doc.finishPage(page)
+                b.recycle()
+            }
+            out.outputStream().use { doc.writeTo(it) }
+        } finally { doc.close() }
     }
 
     /** Renders one page of a PDF to a bitmap of the given width. */

@@ -383,11 +383,18 @@ private fun Shell(vm: VaultViewModel) {
 
     val pick = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris -> vm.importFiles(uris, currentFolder()) }
     val apkPick = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris -> if (uris.isNotEmpty()) InstallQueue.addUris(ctx, uris) }
-    val imagesPdf = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris -> vm.imagesUrisToPdf(uris, currentFolder()) }
+    var pdfFiles by rememberSaveable { mutableStateOf(arrayListOf<Uri>()) }
+    var merging by rememberSaveable { mutableStateOf(false) }
+    fun queuePdf(uris: List<Uri>, merge: Boolean) {
+        if (uris.isEmpty()) return
+        pdfFiles = ArrayList(((if (merging == merge) pdfFiles else emptyList()) + uris).distinct())
+        merging = merge
+    }
+    val imagesPdf = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { queuePdf(it, false) }
     val photoPick = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> if (uri != null) vm.importAndEdit(listOf(uri), video = false) }
     val videoPick = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris -> vm.importAndEdit(uris, video = true) }
     val docsPick = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris -> vm.importAndOpen(uris, currentFolder()) }
-    val mergePick = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris -> vm.mergePdfUris(uris) }
+    val mergePick = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { queuePdf(it, true) }
     val mediaPick = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris -> vm.importFiles(uris, currentFolder()) }
 
     val actions = remember {
@@ -410,9 +417,18 @@ private fun Shell(vm: VaultViewModel) {
         )
     }
 
+    if (pdfFiles.isNotEmpty()) com.blacklabs.linkbin.ui.office.PdfAssembly(pdfFiles, merging,
+        change = { pdfFiles = ArrayList(it) },
+        add = { if (merging) actions.mergePdfs() else actions.imagesToPdf() },
+        create = {
+            if (merging) vm.mergePdfUris(pdfFiles) else vm.imagesUrisToPdf(pdfFiles, currentFolder())
+            pdfFiles = arrayListOf()
+        })
+
     // Tools actions asked for by a home-screen shortcut
     LaunchedEffect(vm.pendingAction) {
         when (vm.pendingAction) {
+            "transfer", "security" -> { vm.settingsTool = vm.pendingAction; vm.page = null; vm.tab = Tab.SETTINGS }
             "upload" -> actions.upload(); "installApk" -> actions.installApk(); "imagesToPdf" -> actions.imagesToPdf()
             "editPhoto" -> actions.editPhoto(); "editVideo" -> actions.editVideo(); "openDocs" -> actions.openDocs()
             "mergePdfs" -> actions.mergePdfs(); "importMedia" -> actions.importMedia(); "chromeImport" -> actions.chromeImport()
