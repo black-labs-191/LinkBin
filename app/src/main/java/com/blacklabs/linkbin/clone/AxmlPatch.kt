@@ -4,7 +4,9 @@ import java.io.ByteArrayOutputStream
 
 /**
  * Patches a binary AndroidManifest.xml (AXML) so the same APK can install
- * side by side under a different package name.
+ * side by side under a different package name. Used for the base APK and for
+ * every split APK of a split app: base and splits must all move to the clone
+ * package together, while each split keeps its own split name.
  *
  * How it works: the file is a header chunk followed by a string pool chunk,
  * an optional resource map, then namespace / element chunks. Attribute values
@@ -13,30 +15,93 @@ import java.io.ByteArrayOutputStream
  * longer replacement would not fit), new values are appended to the pool,
  * the pool is rebuilt from scratch (UTF-8 and UTF-16 pools both handled,
  * style spans preserved), and only the attributes that must change are
- * repointed at the new entries. Everything else is copied byte for byte.
+ * repointed at the new entries. Everything else is copied byte for byte, so
+ * a longer or shorter clone package name is equally safe.
  *
  * Attributes rewritten:
- *  - manifest/@package                     -> the clone package (required)
+ *  - manifest/@package                     -> the clone package (required,
+ *                                             in the base and in every split)
  *  - manifest/@sharedUserId (+ label)      -> removed; a clone has its own
  *                                             uid and a different signature,
  *                                             so keeping it would fail install
- *  - application/@label                    -> the clone name, but only when the
- *                                             label is a literal string. A
+ *  - application/@label, launcher          -> the clone name, but only when the
+ *    activity/@label                          label is a literal string and a
+ *                                             label was passed (base only). A
  *                                             resource reference (@string/...)
- *                                             is left alone and reported.
- *  - provider/@authorities                 -> each authority equal to, or
- *                                             under, the old package moves
- *                                             under the clone package
- *  - permission definitions and uses       -> names under the old package
- *    (permission, permission-tree/group,
- *     uses-permission[-sdk-23/-m]/@name,
- *     @permission/@readPermission/
- *     @writePermission on components)
+ *                                             is left alone and reported; the
+ *                                             launcher activity's label is the
+ *                                             one Android shows, so it decides
+ *                                             whether the rename applied.
+ *  - component class names                 -> relative names (".MainActivity"
+ *    (activity/service/receiver/provider/     or "MainActivity") are expanded
+ *     application/@name, @targetActivity,     against the ORIGINAL package.
+ *     @backupAgent, ...)                      Android resolves them against
+ *                                             manifest/@package, so leaving
+ *                                             them relative would point the
+ *                                             clone at classes that do not
+ *                                             exist under its new package.
+ *  - provider/@authorities                 -> every authority the app defines
+ *                                             moves: one equal to, or under,
+ *                                             the old package moves under the
+ *                                             clone package keeping its suffix;
+ *                                             any other authority (for example
+ *                                             com.facebook.app.FacebookContent-
+ *                                             Provider<id>) is prefixed with
+ *                                             the clone package. Android allows
+ *                                             an authority to be owned by one
+ *                                             app only, so keeping any of them
+ *                                             would fail with a conflicting-
+ *                                             provider error next to the original.
+ *  - permission definitions                -> every permission, permission-tree
+ *    (permission, permission-tree/group)     and permission-group the app
+ *                                             defines moves the same way;
+ *                                             defining the same permission as
+ *                                             the original under a different
+ *                                             signature fails the install.
+ *  - permission references                 -> uses-permission[-sdk-23/-m]/@name,
+ *    (@permission/@readPermission/           @permission/@readPermission/
+ *     @writePermission/@permissionGroup)     @writePermission/@permissionGroup
+ *                                             follow the definitions above when
+ *                                             they name a permission this app
+ *                                             defines, or one under the old
+ *                                             package. Permissions belonging to
+ *                                             Android or other apps are untouched.
+ *  - meta-data/@value, property/@value     -> an exact match with a renamed
+ *                                             authority/permission (passed in
+ *                                             via extraValueRenames, collected
+ *                                             across the whole split set), or
+ *                                             with the old package itself, moves.
  *  - @targetPackage, @taskAffinity,
  *    @process (absolute forms)            -> moved under the clone package
  *
- * Class names (activity/@name, application/@name, ...) are deliberately NOT
- * touched: the dex code still lives under the original class names.
+ * Elements removed:
+ *  - meta-data com.android.stamp.source / com.android.stamp.type /
+ *    com.android.vending.derived.apk.id   -> Play distribution stamps. The
+ *                                             stamp certificate file is stripped
+ *                                             and the clone is re-signed, so
+ *                                             keeping a stamp that no longer
+ *                                             matches would be a false claim.
+ *  - original-package, adopt-permissions  -> package-rename history of the
+ *                                             original; a clone must not adopt
+ *                                             the original's permissions or name.
+ *
+ * Deliberately preserved:
+ *  - manifest/@split, @splitTypes, @requiredSplitTypes and
+ *    application/@isSplitRequired         -> they describe which splits exist
+ *                                             and which are required. The clone
+ *                                             installs exactly the split set the
+ *                                             original uses on this phone, in one
+ *                                             session, so they stay accurate.
+ *  - meta-data com.android.vending.splits -> points at the split list resource;
+ *                                             split names are unchanged, so the
+ *                                             list is still correct and split
+ *                                             loading code may read it.
+ *  - class names (activity/@name, application/@name, meta-data/@name keys,
+ *    intent action/category names)        -> the dex code still lives under the
+ *                                             original names and looks these up
+ *                                             by the original strings.
+ *  - queries/package/@name                -> still names the original/companion
+ *                                             apps the clone may need to see.
  */
 object AxmlPatch {
 
@@ -49,13 +114,85 @@ object AxmlPatch {
         /** How many provider authorities were moved under the clone package. */
         val authoritiesPatched: Int,
         /** True when a sharedUserId attribute was dropped. */
-        val sharedUserIdRemoved: Boolean
+        val sharedUserIdRemoved: Boolean,
+        /** Split name from manifest/@split, or null for a base APK. */
+        val splitName: String? = null,
+        /** How many defined permissions / permission references were renamed. */
+        val permissionsPatched: Int = 0,
+        /** Meta-data elements removed (Play stamps), by name. */
+        val metaDataRemoved: List<String> = emptyList(),
+        /** How many meta-data/property values were moved to a renamed authority/permission. */
+        val metaValuesPatched: Int = 0,
+        /** application/@isSplitRequired when present. */
+        val isSplitRequired: Boolean? = null,
+        /** manifest/@requiredSplitTypes when present. */
+        val requiredSplitTypes: String? = null
+    )
+
+    /** What [inspect] reads out of a manifest without changing it. */
+    data class Info(
+        val packageName: String?,
+        /** Normalised split name: null for a base APK (no @split, blank, or "base"). */
+        val splitName: String?,
+        val splitTypes: String?,
+        val requiredSplitTypes: String?,
+        val isSplitRequired: Boolean?,
+        /** Every provider authority defined in this manifest. */
+        val authorities: Set<String>,
+        /** Every permission / permission-tree / permission-group defined here. */
+        val definedPermissions: Set<String>,
+        val metaDataNames: Set<String>,
+        val hasSharedUserId: Boolean
     )
 
     private const val CHUNK_STRING_POOL = 0x0001
     private const val CHUNK_START_ELEMENT = 0x0102
+    private const val CHUNK_END_ELEMENT = 0x0103
     private const val TYPE_STRING = 0x03
+    private const val TYPE_BOOLEAN = 0x12
     private const val POOL_UTF8_FLAG = 0x100
+
+    private val DEFINED_PERMISSION_ELEMENTS = setOf(
+        "permission", "permission-tree", "permission-group"
+    )
+    private val USES_PERMISSION_ELEMENTS = setOf(
+        "uses-permission", "uses-permission-sdk-23", "uses-permission-sdk-m"
+    )
+    private val PERMISSION_ATTRIBUTES = setOf(
+        "permission", "readPermission", "writePermission", "permissionGroup"
+    )
+    /** Play distribution stamp meta-data; see the class doc. */
+    private val DROP_META_DATA = setOf(
+        "com.android.stamp.source",
+        "com.android.stamp.type",
+        "com.android.vending.derived.apk.id"
+    )
+    /** Package-rename history elements; see the class doc. */
+    private val DROP_ELEMENTS = setOf("original-package", "adopt-permissions")
+    /** (element, attribute) pairs whose value is a component class name. */
+    private val CLASS_NAME_ATTRIBUTES = setOf(
+        "application" to "name",
+        "application" to "backupAgent",
+        "application" to "manageSpaceActivity",
+        "application" to "zygotePreloadName",
+        "activity" to "name",
+        "activity" to "parentActivityName",
+        "activity-alias" to "name",
+        "activity-alias" to "targetActivity",
+        "service" to "name",
+        "receiver" to "name",
+        "provider" to "name",
+        "instrumentation" to "name"
+    )
+    private const val ACTION_MAIN = "android.intent.action.MAIN"
+    private const val CATEGORY_LAUNCHER = "android.intent.category.LAUNCHER"
+
+    /** Expands a relative class name against [oldPackage]; null when already qualified. */
+    internal fun expandClassName(value: String, oldPackage: String): String? = when {
+        value.startsWith(".") -> oldPackage + value
+        value.isNotEmpty() && '.' !in value -> "$oldPackage.$value"
+        else -> null
+    }
 
     private class Chunk(val offset: Int, val type: Int, val headerSize: Int, val size: Int)
 
@@ -66,7 +203,424 @@ object AxmlPatch {
         val styleBytes: ByteArray
     )
 
-    fun patch(manifest: ByteArray, oldPackage: String, newPackage: String, newLabel: String?): Result {
+    private class Parsed(val chunks: List<Chunk>, val pool: Pool)
+
+    private class Attr(
+        val index: Int,
+        val name: String,
+        /** String value (raw, else typed string), or null for resource/typed values. */
+        val value: String?,
+        val dataType: Int,
+        val data: Int
+    )
+
+    /** Reads package, split name, authorities and defined permissions out of a manifest. */
+    fun inspect(manifest: ByteArray): Info {
+        val parsed = parse(manifest)
+        var packageName: String? = null
+        var rawSplit: String? = null
+        var splitTypes: String? = null
+        var requiredSplitTypes: String? = null
+        var isSplitRequired: Boolean? = null
+        var hasSharedUserId = false
+        val authorities = LinkedHashSet<String>()
+        val definedPermissions = LinkedHashSet<String>()
+        val metaDataNames = LinkedHashSet<String>()
+        for (chunk in parsed.chunks) {
+            if (chunk.type != CHUNK_START_ELEMENT) continue
+            val element = elementName(manifest, parsed.pool.strings, chunk) ?: continue
+            for (attr in attributes(manifest, parsed.pool.strings, chunk)) {
+                when {
+                    element == "manifest" && attr.name == "package" -> packageName = attr.value
+                    element == "manifest" && attr.name == "split" -> rawSplit = attr.value
+                    element == "manifest" && attr.name == "splitTypes" -> splitTypes = attr.value
+                    element == "manifest" && attr.name == "requiredSplitTypes" ->
+                        requiredSplitTypes = attr.value
+                    element == "manifest" && attr.name == "sharedUserId" -> hasSharedUserId = true
+                    element == "application" && attr.name == "isSplitRequired" ->
+                        isSplitRequired = booleanValue(attr)
+                    element == "provider" && attr.name == "authorities" ->
+                        attr.value?.split(';')?.map { it.trim() }
+                            ?.filter { it.isNotEmpty() }?.let { authorities.addAll(it) }
+                    element in DEFINED_PERMISSION_ELEMENTS && attr.name == "name" ->
+                        attr.value?.let { definedPermissions.add(it) }
+                    element == "meta-data" && attr.name == "name" ->
+                        attr.value?.let { metaDataNames.add(it) }
+                }
+            }
+        }
+        return Info(
+            packageName = packageName,
+            splitName = normaliseSplitName(rawSplit),
+            splitTypes = splitTypes,
+            requiredSplitTypes = requiredSplitTypes,
+            isSplitRequired = isSplitRequired,
+            authorities = authorities,
+            definedPermissions = definedPermissions,
+            metaDataNames = metaDataNames,
+            hasSharedUserId = hasSharedUserId
+        )
+    }
+
+    /**
+     * Renames [oldPackage] to [newPackage] in one manifest (base or split).
+     *
+     * [newLabel] is applied to a literal application label; pass null for
+     * splits so only the base carries the clone name.
+     * [extraValueRenames] maps exact authority/permission strings collected
+     * across the whole split set to their clone names, so references in a
+     * different split (meta-data values, uses-permission, ...) follow the
+     * definition even when the name is not under the old package.
+     * [expectedSplitName] when non-null is the split name this file must
+     * declare ("" for the base); a mismatch means the set changed under us
+     * and is refused instead of installing a mismatched set.
+     */
+    fun patch(
+        manifest: ByteArray,
+        oldPackage: String,
+        newPackage: String,
+        newLabel: String?,
+        extraValueRenames: Map<String, String> = emptyMap(),
+        expectedSplitName: String? = null
+    ): Result {
+        if (oldPackage == newPackage) {
+            throw PatchException("The clone package is the same as the original package")
+        }
+        val parsed = parse(manifest)
+        val chunks = parsed.chunks
+        val pool = parsed.pool
+        val strings = pool.strings
+
+        fun moved(value: String): String? = when {
+            value == oldPackage -> newPackage
+            value.startsWith("$oldPackage.") -> newPackage + value.substring(oldPackage.length)
+            else -> null
+        }
+        // A name the app itself defines must move even when it is not under
+        // the old package, or it would collide with the original's definition.
+        fun movedDefined(value: String): String =
+            extraValueRenames[value] ?: moved(value) ?: "$newPackage.$value"
+
+        // Elements removed wholesale (Play stamps, package-rename history):
+        // mark the start chunk through its matching end chunk.
+        val droppedChunks = HashSet<Int>()
+        val metaDataRemoved = ArrayList<String>()
+        for ((index, chunk) in chunks.withIndex()) {
+            if (chunk.type != CHUNK_START_ELEMENT || index in droppedChunks) continue
+            val element = elementName(manifest, strings, chunk) ?: continue
+            val dropName = when {
+                element in DROP_ELEMENTS -> element
+                element == "meta-data" -> attributes(manifest, strings, chunk)
+                    .firstOrNull { it.name == "name" }?.value
+                    ?.takeIf { it in DROP_META_DATA }
+                else -> null
+            } ?: continue
+            var depth = 0
+            var end = -1
+            for (j in index until chunks.size) {
+                when (chunks[j].type) {
+                    CHUNK_START_ELEMENT -> depth++
+                    CHUNK_END_ELEMENT -> {
+                        depth--
+                        if (depth == 0) {
+                            end = j
+                            break
+                        }
+                    }
+                }
+            }
+            if (end < 0) {
+                throw PatchException("AndroidManifest.xml has an unclosed <$element> element")
+            }
+            for (j in index..end) droppedChunks.add(j)
+            if (element == "meta-data") metaDataRemoved.add(dropName)
+        }
+
+        // Pre-pass: which activities are launcher entries, and whether the
+        // labels Android would show are literal strings (patchable) or
+        // resource references (not patchable here). The launcher activity's
+        // label wins over the application's, so it decides labelApplied.
+        class Frame(
+            val chunkIndex: Int,
+            val element: String,
+            val labelPresent: Boolean,
+            val labelLiteral: Boolean
+        ) {
+            var hasMainAction = false
+            var hasLauncherCategory = false
+            var isLauncher = false
+        }
+        val frames = ArrayList<Frame>()
+        val stack = ArrayList<Frame>()
+        for ((index, chunk) in chunks.withIndex()) {
+            if (index in droppedChunks) continue
+            when (chunk.type) {
+                CHUNK_START_ELEMENT -> {
+                    val element = elementName(manifest, strings, chunk) ?: continue
+                    val attrs = attributes(manifest, strings, chunk)
+                    val label = attrs.firstOrNull { it.name == "label" }
+                    val frame = Frame(
+                        index, element,
+                        labelPresent = label != null,
+                        labelLiteral = label?.value != null
+                    )
+                    val parent = stack.lastOrNull()
+                    if (parent?.element == "intent-filter") {
+                        val nameValue = attrs.firstOrNull { it.name == "name" }?.value
+                        if (element == "action" && nameValue == ACTION_MAIN) {
+                            parent.hasMainAction = true
+                        }
+                        if (element == "category" && nameValue == CATEGORY_LAUNCHER) {
+                            parent.hasLauncherCategory = true
+                        }
+                    }
+                    frames.add(frame)
+                    stack.add(frame)
+                }
+                CHUNK_END_ELEMENT -> {
+                    if (stack.isEmpty()) continue
+                    val frame = stack.removeAt(stack.size - 1)
+                    if (frame.element == "intent-filter" &&
+                        frame.hasMainAction && frame.hasLauncherCategory
+                    ) {
+                        stack.lastOrNull()
+                            ?.takeIf { it.element == "activity" || it.element == "activity-alias" }
+                            ?.isLauncher = true
+                    }
+                }
+            }
+        }
+        val launcherFrames = frames.filter { it.isLauncher }
+        val launcherChunks = launcherFrames.map { it.chunkIndex }.toSet()
+        val applicationFrame = frames.firstOrNull { it.element == "application" }
+
+        // chunk offset -> list of (attribute index, new value); null value = drop the attribute
+        val attrPatches = HashMap<Int, MutableList<Pair<Int, String?>>>()
+        var packageDone = false
+        var foundPackage: String? = null
+        var rawSplit: String? = null
+        var requiredSplitTypes: String? = null
+        var isSplitRequired: Boolean? = null
+        var authoritiesPatched = 0
+        var permissionsPatched = 0
+        var metaValuesPatched = 0
+        var sharedUserIdRemoved = false
+
+        for ((chunkIndex, chunk) in chunks.withIndex()) {
+            if (chunk.type != CHUNK_START_ELEMENT || chunkIndex in droppedChunks) continue
+            val element = elementName(manifest, strings, chunk) ?: continue
+            for (attr in attributes(manifest, strings, chunk)) {
+                val name = attr.name
+                // Typed values that carry split information, read before the
+                // string-only rewriting below skips them.
+                if (element == "application" && name == "isSplitRequired") {
+                    isSplitRequired = booleanValue(attr)
+                }
+                val value = attr.value ?: continue
+
+                var replacement: String? = null
+                var drop = false
+                when {
+                    element == "manifest" && name == "package" -> {
+                        foundPackage = value
+                        if (value == oldPackage) {
+                            replacement = newPackage
+                            packageDone = true
+                        }
+                    }
+                    element == "manifest" && name == "split" -> rawSplit = value
+                    element == "manifest" && name == "requiredSplitTypes" ->
+                        requiredSplitTypes = value
+                    element == "manifest" && name == "splitTypes" -> Unit // preserved as-is
+                    element == "manifest" &&
+                        (name == "sharedUserId" || name == "sharedUserLabel") -> {
+                        drop = true
+                        if (name == "sharedUserId") sharedUserIdRemoved = true
+                    }
+                    name == "label" && !newLabel.isNullOrBlank() &&
+                        (element == "application" || chunkIndex in launcherChunks) -> {
+                        replacement = newLabel
+                    }
+                    (element to name) in CLASS_NAME_ATTRIBUTES -> {
+                        replacement = expandClassName(value, oldPackage)
+                    }
+                    name == "authorities" -> {
+                        val parts = value.split(';')
+                        val out = parts.map { part ->
+                            val trimmed = part.trim()
+                            when {
+                                trimmed.isEmpty() -> part
+                                // A provider definition always moves; a query for
+                                // someone else's provider only moves when it names
+                                // one of this app's own (renamed) authorities.
+                                element == "provider" -> movedDefined(trimmed)
+                                else -> extraValueRenames[trimmed] ?: moved(trimmed) ?: part
+                            }
+                        }
+                        if (out != parts) {
+                            replacement = out.joinToString(";")
+                            authoritiesPatched += parts.indices.count { out[it] != parts[it] }
+                        }
+                    }
+                    name in PERMISSION_ATTRIBUTES -> {
+                        replacement = extraValueRenames[value] ?: moved(value)
+                        if (replacement != null && replacement != value) permissionsPatched++
+                    }
+                    name == "name" && element in DEFINED_PERMISSION_ELEMENTS -> {
+                        replacement = movedDefined(value)
+                        if (replacement != value) permissionsPatched++
+                    }
+                    name == "name" && element in USES_PERMISSION_ELEMENTS -> {
+                        replacement = extraValueRenames[value] ?: moved(value)
+                        if (replacement != null && replacement != value) permissionsPatched++
+                    }
+                    name == "targetPackage" && value == oldPackage -> replacement = newPackage
+                    name == "taskAffinity" -> replacement = moved(value)
+                    name == "process" -> replacement = when {
+                        value == oldPackage -> newPackage
+                        value.startsWith("$oldPackage:") ->
+                            newPackage + value.substring(oldPackage.length)
+                        value.startsWith("$oldPackage.") ->
+                            newPackage + value.substring(oldPackage.length)
+                        else -> null
+                    }
+                    (element == "meta-data" || element == "property") && name == "value" -> {
+                        replacement = extraValueRenames[value]
+                            ?: if (value == oldPackage) newPackage else null
+                        if (replacement != null && replacement != value) metaValuesPatched++
+                    }
+                }
+                if (drop) {
+                    attrPatches.getOrPut(chunk.offset) { ArrayList() }.add(attr.index to null)
+                } else if (replacement != null && replacement != value) {
+                    attrPatches.getOrPut(chunk.offset) { ArrayList() }.add(attr.index to replacement)
+                }
+            }
+        }
+        val labelApplied = when {
+            newLabel.isNullOrBlank() -> false
+            launcherFrames.isNotEmpty() -> launcherFrames.all { frame ->
+                frame.labelLiteral ||
+                    (!frame.labelPresent && applicationFrame?.labelLiteral == true)
+            }
+            else -> applicationFrame?.labelLiteral == true
+        }
+        if (!packageDone) {
+            throw PatchException(
+                if (foundPackage == null) {
+                    "Could not find the package name inside AndroidManifest.xml"
+                } else {
+                    "This APK belongs to $foundPackage, not $oldPackage, so it is not " +
+                        "part of the same app set"
+                }
+            )
+        }
+        val splitName = normaliseSplitName(rawSplit)
+        if (expectedSplitName != null) {
+            val expected = normaliseSplitName(expectedSplitName)
+            if (splitName != expected) {
+                throw PatchException(
+                    "Split mismatch: expected " +
+                        (expected?.let { "split \"$it\"" } ?: "the base APK") +
+                        " but this file declares " +
+                        (splitName?.let { "split \"$it\"" } ?: "no split name") +
+                        ". The app may have updated while cloning; try again."
+                )
+            }
+        }
+
+        // Append every new value to the pool first so attribute indices are known.
+        val newStrings = ArrayList(strings)
+        val indexByString = HashMap<String, Int>()
+        for ((i, s) in strings.withIndex()) indexByString.putIfAbsent(s, i)
+        fun intern(s: String): Int = indexByString.getOrPut(s) {
+            newStrings.add(s)
+            newStrings.size - 1
+        }
+        for ((_, list) in attrPatches) for ((_, v) in list) if (v != null) intern(v)
+
+        val out = ByteArrayOutputStream(manifest.size + 1024)
+        out.write(ByteArray(8)) // file header, filled in at the end
+        for ((chunkIndex, chunk) in chunks.withIndex()) {
+            if (chunkIndex in droppedChunks) continue
+            if (chunk.type == CHUNK_STRING_POOL) {
+                out.write(encodePool(newStrings, pool.utf8, pool.styleOffsets, pool.styleBytes))
+                continue
+            }
+            var bytes = manifest.copyOfRange(chunk.offset, chunk.offset + chunk.size)
+            val list = attrPatches[chunk.offset]
+            if (list != null) {
+                val attributeStart = u16(manifest, chunk.offset + 24)
+                val attributeSize = u16(manifest, chunk.offset + 26)
+                val attributeCount = u16(manifest, chunk.offset + 28)
+                val base = 16 + attributeStart
+                for ((index, v) in list) {
+                    if (v == null) continue
+                    val a = base + index * attributeSize
+                    val ni = intern(v)
+                    putI32(bytes, a + 8, ni)          // raw value
+                    bytes[a + 15] = TYPE_STRING.toByte() // typed value: string
+                    putI32(bytes, a + 16, ni)         // typed value: pool index
+                }
+                val drops = list.filter { it.second == null }.map { it.first }.toSet()
+                if (drops.isNotEmpty()) {
+                    val kept = ByteArrayOutputStream(bytes.size)
+                    kept.write(bytes, 0, base)
+                    for (i in 0 until attributeCount) {
+                        if (i in drops) continue
+                        kept.write(bytes, base + i * attributeSize, attributeSize)
+                    }
+                    val tailStart = base + attributeCount * attributeSize
+                    if (tailStart < bytes.size) kept.write(bytes, tailStart, bytes.size - tailStart)
+                    bytes = kept.toByteArray()
+                    putU16(bytes, 28, attributeCount - drops.size)
+                    // idIndex/classIndex/styleIndex (offsets 30/32/34) point
+                    // into the attribute list; dropping an attribute before
+                    // them shifts what they point at.
+                    for (indexOffset in intArrayOf(30, 32, 34)) {
+                        val idx = u16(bytes, indexOffset)
+                        if (idx == 0xFFFF) continue
+                        putU16(
+                            bytes, indexOffset,
+                            if (idx in drops) 0xFFFF
+                            else idx - drops.count { it < idx }
+                        )
+                    }
+                    putI32(bytes, 4, bytes.size)
+                }
+            }
+            out.write(bytes)
+        }
+        val result = out.toByteArray()
+        putU16(result, 0, 0x0003)
+        putU16(result, 2, 8)
+        putI32(result, 4, result.size)
+        return Result(
+            bytes = result,
+            labelApplied = labelApplied,
+            authoritiesPatched = authoritiesPatched,
+            sharedUserIdRemoved = sharedUserIdRemoved,
+            splitName = splitName,
+            permissionsPatched = permissionsPatched,
+            metaDataRemoved = metaDataRemoved,
+            metaValuesPatched = metaValuesPatched,
+            isSplitRequired = isSplitRequired,
+            requiredSplitTypes = requiredSplitTypes
+        )
+    }
+
+    private fun normaliseSplitName(raw: String?): String? =
+        raw?.trim()?.takeIf { it.isNotEmpty() && it != "base" }
+
+    private fun booleanValue(attr: Attr): Boolean? = when {
+        attr.dataType == TYPE_BOOLEAN -> attr.data != 0
+        attr.value != null -> attr.value.equals("true", ignoreCase = true)
+        else -> null
+    }
+
+    // ---------- chunk / attribute walking ----------
+
+    private fun parse(manifest: ByteArray): Parsed {
         if (manifest.size < 8 || u16(manifest, 0) != 0x0003) {
             throw PatchException("AndroidManifest.xml is not in binary XML format")
         }
@@ -84,154 +638,40 @@ object AxmlPatch {
         }
         val poolChunk = chunks.firstOrNull { it.type == CHUNK_STRING_POOL }
             ?: throw PatchException("AndroidManifest.xml has no string pool")
-        val pool = decodePool(manifest, poolChunk)
-        val strings = pool.strings
-
-        fun str(index: Int): String? = if (index in strings.indices) strings[index] else null
-
-        // chunk offset -> list of (attribute index, new value); null value = drop the attribute
-        val attrPatches = HashMap<Int, MutableList<Pair<Int, String?>>>()
-        var packageDone = false
-        var labelApplied = false
-        var authoritiesPatched = 0
-        var sharedUserIdRemoved = false
-
-        fun moved(value: String): String? = when {
-            value == oldPackage -> newPackage
-            value.startsWith("$oldPackage.") -> newPackage + value.substring(oldPackage.length)
-            else -> null
-        }
-
-        for (chunk in chunks) {
-            if (chunk.type != CHUNK_START_ELEMENT) continue
-            val element = str(i32(manifest, chunk.offset + 20)) ?: continue
-            val attributeStart = u16(manifest, chunk.offset + 24)
-            val attributeSize = u16(manifest, chunk.offset + 26)
-            val attributeCount = u16(manifest, chunk.offset + 28)
-            if (attributeSize < 20) continue
-            val base = chunk.offset + 16 + attributeStart
-            for (i in 0 until attributeCount) {
-                val a = base + i * attributeSize
-                if (a + 20 > chunk.offset + chunk.size) break
-                val name = str(i32(manifest, a + 4)) ?: continue
-                val raw = i32(manifest, a + 8)
-                val dataType = manifest[a + 15].toInt() and 0xFF
-                val data = u32(manifest, a + 16)
-                // String value: the raw value when present, else a typed string.
-                // Resource references and other typed values give null here.
-                val value = when {
-                    raw >= 0 -> str(raw)
-                    dataType == TYPE_STRING -> str(data)
-                    else -> null
-                } ?: continue
-
-                var replacement: String? = null
-                var drop = false
-                when {
-                    element == "manifest" && name == "package" && value == oldPackage -> {
-                        replacement = newPackage
-                        packageDone = true
-                    }
-                    element == "manifest" && (name == "sharedUserId" || name == "sharedUserLabel") -> {
-                        drop = true
-                        if (name == "sharedUserId") sharedUserIdRemoved = true
-                    }
-                    element == "application" && name == "label" && !newLabel.isNullOrBlank() -> {
-                        replacement = newLabel
-                        labelApplied = true
-                    }
-                    name == "authorities" -> {
-                        val parts = value.split(';')
-                        val out = parts.map { p -> moved(p) ?: p }
-                        if (out != parts) {
-                            replacement = out.joinToString(";")
-                            authoritiesPatched += parts.count { moved(it) != null }
-                        }
-                    }
-                    name == "permission" || name == "readPermission" || name == "writePermission" ->
-                        replacement = moved(value)?.takeIf { value != oldPackage }
-                    name == "name" && element in PERMISSION_ELEMENTS ->
-                        replacement = moved(value)?.takeIf { value != oldPackage }
-                    name == "targetPackage" && value == oldPackage -> replacement = newPackage
-                    name == "taskAffinity" -> replacement = moved(value)
-                    name == "process" -> replacement = when {
-                        value == oldPackage -> newPackage
-                        value.startsWith("$oldPackage:") -> newPackage + value.substring(oldPackage.length)
-                        value.startsWith("$oldPackage.") -> newPackage + value.substring(oldPackage.length)
-                        else -> null
-                    }
-                }
-                if (drop) {
-                    attrPatches.getOrPut(chunk.offset) { ArrayList() }.add(i to null)
-                } else if (replacement != null && replacement != value) {
-                    attrPatches.getOrPut(chunk.offset) { ArrayList() }.add(i to replacement)
-                }
-            }
-        }
-        if (!packageDone) {
-            throw PatchException("Could not find the package name inside AndroidManifest.xml")
-        }
-
-        // Append every new value to the pool first so attribute indices are known.
-        val newStrings = ArrayList(strings)
-        fun intern(s: String): Int {
-            val existing = newStrings.indexOf(s)
-            if (existing >= 0) return existing
-            newStrings.add(s)
-            return newStrings.size - 1
-        }
-        for ((_, list) in attrPatches) for ((_, v) in list) if (v != null) intern(v)
-
-        val out = ByteArrayOutputStream(manifest.size + 1024)
-        out.write(ByteArray(8)) // file header, filled in at the end
-        for (chunk in chunks) {
-            if (chunk.type == CHUNK_STRING_POOL) {
-                out.write(encodePool(newStrings, pool.utf8, pool.styleOffsets, pool.styleBytes))
-                continue
-            }
-            var bytes = manifest.copyOfRange(chunk.offset, chunk.offset + chunk.size)
-            val list = attrPatches[chunk.offset]
-            if (list != null) {
-                val attributeStart = u16(manifest, chunk.offset + 24)
-                val attributeSize = u16(manifest, chunk.offset + 26)
-                val attributeCount = u16(manifest, chunk.offset + 28)
-                val base = 16 + attributeStart
-                for ((index, v) in list) {
-                    if (v == null) continue
-                    val a = base + index * attributeSize
-                    val ni = newStrings.indexOf(v)
-                    putI32(bytes, a + 8, ni)          // raw value
-                    bytes[a + 15] = TYPE_STRING.toByte() // typed value: string
-                    putI32(bytes, a + 16, ni)         // typed value: pool index
-                }
-                val drops = list.filter { it.second == null }.map { it.first }.toSet()
-                if (drops.isNotEmpty()) {
-                    val kept = ByteArrayOutputStream(bytes.size)
-                    kept.write(bytes, 0, base)
-                    for (i in 0 until attributeCount) {
-                        if (i in drops) continue
-                        kept.write(bytes, base + i * attributeSize, attributeSize)
-                    }
-                    val tailStart = base + attributeCount * attributeSize
-                    if (tailStart < bytes.size) kept.write(bytes, tailStart, bytes.size - tailStart)
-                    bytes = kept.toByteArray()
-                    putU16(bytes, 28, attributeCount - drops.size)
-                    putI32(bytes, 4, bytes.size)
-                }
-            }
-            out.write(bytes)
-        }
-        val result = out.toByteArray()
-        putU16(result, 0, 0x0003)
-        putU16(result, 2, 8)
-        putI32(result, 4, result.size)
-        return Result(result, labelApplied, authoritiesPatched, sharedUserIdRemoved)
+        return Parsed(chunks, decodePool(manifest, poolChunk))
     }
 
-    private val PERMISSION_ELEMENTS = setOf(
-        "permission", "permission-tree", "permission-group",
-        "uses-permission", "uses-permission-sdk-23", "uses-permission-sdk-m"
-    )
+    private fun elementName(manifest: ByteArray, strings: List<String>, chunk: Chunk): String? {
+        val index = i32(manifest, chunk.offset + 20)
+        return if (index in strings.indices) strings[index] else null
+    }
+
+    private fun attributes(manifest: ByteArray, strings: List<String>, chunk: Chunk): List<Attr> {
+        fun str(index: Int): String? = if (index in strings.indices) strings[index] else null
+        val attributeStart = u16(manifest, chunk.offset + 24)
+        val attributeSize = u16(manifest, chunk.offset + 26)
+        val attributeCount = u16(manifest, chunk.offset + 28)
+        if (attributeSize < 20) return emptyList()
+        val base = chunk.offset + 16 + attributeStart
+        val out = ArrayList<Attr>(attributeCount)
+        for (i in 0 until attributeCount) {
+            val a = base + i * attributeSize
+            if (a + 20 > chunk.offset + chunk.size) break
+            val name = str(i32(manifest, a + 4)) ?: continue
+            val raw = i32(manifest, a + 8)
+            val dataType = manifest[a + 15].toInt() and 0xFF
+            val data = u32(manifest, a + 16)
+            // String value: the raw value when present, else a typed string.
+            // Resource references and other typed values give null here.
+            val value = when {
+                raw >= 0 -> str(raw)
+                dataType == TYPE_STRING -> str(data)
+                else -> null
+            }
+            out.add(Attr(i, name, value, dataType, data))
+        }
+        return out
+    }
 
     // ---------- string pool ----------
 
@@ -294,6 +734,11 @@ object AxmlPatch {
             offsets[index] = data.size()
             if (utf8) {
                 val bytes = s.toByteArray(Charsets.UTF_8)
+                if (s.length > 0x7FFF || bytes.size > 0x7FFF) {
+                    throw PatchException(
+                        "A name in AndroidManifest.xml is too long to rewrite safely"
+                    )
+                }
                 writeLen8(data, s.length)
                 writeLen8(data, bytes.size)
                 data.write(bytes)

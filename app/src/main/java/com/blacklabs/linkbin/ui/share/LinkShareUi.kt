@@ -10,7 +10,9 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -22,10 +24,15 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Android
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.InsertDriveFile
@@ -44,6 +51,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
@@ -73,6 +81,9 @@ object LinkShareColors {
     val Coral = Color(0xFFFF5C7A)
     val Amber = Color(0xFFFFC857)
     val HeroGradient = Brush.linearGradient(listOf(Teal, Color(0xFF0077B6), DeepBlue))
+    val Violet = Color(0xFF7B2FF7)
+    val SendGradient = Brush.linearGradient(listOf(Teal, Sky))
+    val ReceiveGradient = Brush.linearGradient(listOf(Coral, Color(0xFFFF8A3D)))
 }
 
 @Composable
@@ -80,7 +91,7 @@ fun LinkShareLogo(size: Int = 56, modifier: Modifier = Modifier) {
     Image(
         painter = painterResource(R.drawable.ic_linkshare),
         contentDescription = "LinkShare",
-        modifier = modifier.size(size.dp),
+        modifier = modifier.size(size.dp).shadow(10.dp, RoundedCornerShape((size * 0.28f).dp)),
     )
 }
 
@@ -95,40 +106,64 @@ fun LinkShareHero(title: String, subtitle: String) {
     Box(
         Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(28.dp))
+            .shadow(12.dp, RoundedCornerShape(32.dp))
+            .clip(RoundedCornerShape(32.dp))
             .background(LinkShareColors.HeroGradient)
-            .padding(20.dp),
+            .padding(22.dp),
     ) {
-        // Soft orbiting dots, echoing the logo constellation.
+        // Orbit rings + constellation dots, echoing the logo.
         Canvas(Modifier.matchParentSize()) {
+            drawCircle(Color.White.copy(alpha = 0.10f), radius = size.width * 0.30f,
+                center = Offset(size.width * 1.04f, -size.height * 0.25f))
+            drawCircle(Color.White.copy(alpha = 0.16f), radius = size.width * 0.30f,
+                center = Offset(size.width * 1.04f, -size.height * 0.25f), style = Stroke(2f))
+            drawCircle(Color.White.copy(alpha = 0.07f), radius = size.width * 0.20f,
+                center = Offset(size.width * 0.92f, size.height * 1.12f))
             val dots = listOf(
-                Offset(size.width * 0.86f, size.height * 0.22f) to LinkShareColors.Coral,
-                Offset(size.width * 0.93f, size.height * 0.62f) to LinkShareColors.Sky,
-                Offset(size.width * 0.76f, size.height * 0.84f) to LinkShareColors.Amber,
+                Offset(size.width * 0.86f, size.height * 0.18f) to LinkShareColors.Coral,
+                Offset(size.width * 0.94f, size.height * 0.55f) to LinkShareColors.Sky,
+                Offset(size.width * 0.78f, size.height * 0.82f) to LinkShareColors.Amber,
             )
+            drawLine(Color.White.copy(alpha = 0.35f), dots[0].first, dots[1].first, strokeWidth = 3f, cap = StrokeCap.Round)
+            drawLine(Color.White.copy(alpha = 0.35f), dots[1].first, dots[2].first, strokeWidth = 3f, cap = StrokeCap.Round)
             dots.forEach { (center, color) ->
-                drawCircle(color.copy(alpha = 0.35f * glow), radius = 26f, center = center)
-                drawCircle(color, radius = 7f, center = center)
+                drawCircle(color.copy(alpha = 0.35f * glow), radius = 28f, center = center)
+                drawCircle(color, radius = 7.5f, center = center)
+                drawCircle(Color.White, radius = 2.6f, center = center)
             }
-            drawLine(
-                Color.White.copy(alpha = 0.35f),
-                Offset(size.width * 0.86f, size.height * 0.22f),
-                Offset(size.width * 0.93f, size.height * 0.62f),
-                strokeWidth = 3f, cap = StrokeCap.Round,
-            )
-            drawLine(
-                Color.White.copy(alpha = 0.35f),
-                Offset(size.width * 0.93f, size.height * 0.62f),
-                Offset(size.width * 0.76f, size.height * 0.84f),
-                strokeWidth = 3f, cap = StrokeCap.Round,
-            )
         }
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            LinkShareLogo(64)
-            Spacer(Modifier.width(16.dp))
-            Column {
-                Text(title, color = Color.White, fontSize = 26.sp, fontWeight = FontWeight.ExtraBold)
-                Text(subtitle, color = Color.White.copy(alpha = 0.88f), fontSize = 13.sp)
+        Column {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    Modifier.size(88.dp).clip(RoundedCornerShape(26.dp))
+                        .background(Color.White.copy(alpha = 0.16f))
+                        .border(1.dp, Color.White.copy(alpha = 0.30f), RoundedCornerShape(26.dp)),
+                    contentAlignment = Alignment.Center,
+                ) { LinkShareLogo(72) }
+                Spacer(Modifier.width(16.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(title, color = Color.White, fontSize = 31.sp, fontWeight = FontWeight.ExtraBold)
+                    Text(subtitle, color = Color.White.copy(alpha = 0.90f), fontSize = 13.sp, lineHeight = 18.sp)
+                }
+            }
+            Spacer(Modifier.height(16.dp))
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf(
+                    Icons.Rounded.Speed to "Full Wi-Fi speed",
+                    Icons.Rounded.Lock to "No internet needed",
+                    Icons.Rounded.Check to "Private & direct",
+                ).forEach { (icon, label) ->
+                    Row(
+                        Modifier.clip(RoundedCornerShape(50))
+                            .background(Color.White.copy(alpha = 0.16f))
+                            .border(1.dp, Color.White.copy(alpha = 0.22f), RoundedCornerShape(50))
+                            .padding(horizontal = 10.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(14.dp))
+                        Text("  $label", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                    }
+                }
             }
         }
     }
@@ -150,7 +185,16 @@ fun RadarView(peerNames: List<String>, modifier: Modifier = Modifier, active: Bo
     )
     val ringColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)
     val sweepColor = MaterialTheme.colorScheme.primary
-    Box(modifier, contentAlignment = Alignment.Center) {
+    Box(
+        modifier.clip(CircleShape).background(
+            Brush.radialGradient(listOf(
+                LinkShareColors.Sky.copy(alpha = 0.20f),
+                LinkShareColors.Teal.copy(alpha = 0.08f),
+                Color.Transparent,
+            ))
+        ),
+        contentAlignment = Alignment.Center,
+    ) {
         Canvas(Modifier.fillMaxSize()) {
             val center = Offset(size.width / 2, size.height / 2)
             val maxRadius = minOf(size.width, size.height) / 2 - 6f
@@ -199,7 +243,12 @@ fun RadarView(peerNames: List<String>, modifier: Modifier = Modifier, active: Bo
                 drawCircle(Color.White, radius = 3f, center = dotCenter)
             }
         }
-        LinkShareLogo(52)
+        Box(
+            Modifier.size(68.dp).clip(CircleShape)
+                .background(MaterialTheme.colorScheme.surface)
+                .border(1.dp, LinkShareColors.Teal.copy(alpha = 0.35f), CircleShape),
+            contentAlignment = Alignment.Center,
+        ) { LinkShareLogo(52) }
     }
 }
 
@@ -221,13 +270,18 @@ fun SpeedRing(
     val trackColor = MaterialTheme.colorScheme.surfaceVariant
     Box(modifier, contentAlignment = Alignment.Center) {
         Canvas(Modifier.fillMaxSize()) {
-            val stroke = 16f
+            val stroke = 20f
             val inset = stroke / 2 + 4f
             val arcSize = Size(size.width - inset * 2, size.height - inset * 2)
             drawArc(
                 trackColor, -90f, 360f, false,
                 topLeft = Offset(inset, inset), size = arcSize,
                 style = Stroke(stroke, cap = StrokeCap.Round),
+            )
+            drawArc(
+                LinkShareColors.Sky.copy(alpha = 0.22f), -90f, 360f * animatedFraction, false,
+                topLeft = Offset(inset, inset), size = arcSize,
+                style = Stroke(stroke + 10f, cap = StrokeCap.Round),
             )
             drawArc(
                 brush = Brush.sweepGradient(
@@ -253,7 +307,7 @@ fun SpeedRing(
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Text(
                 if (paused) "Paused" else LinkShare.fmtSpeed(speedBps),
-                fontSize = 30.sp, fontWeight = FontWeight.ExtraBold,
+                fontSize = 32.sp, fontWeight = FontWeight.ExtraBold,
                 color = MaterialTheme.colorScheme.onSurface,
             )
             Text(
@@ -269,7 +323,8 @@ fun SpeedRing(
 fun QrCard(content: String, caption: String, size: Int = 196) {
     val bitmap = remember(content) { qrBitmap(content, 720) }
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        Surface(shape = RoundedCornerShape(20.dp), color = Color.White, shadowElevation = 2.dp) {
+        Surface(shape = RoundedCornerShape(24.dp), color = Color.White, shadowElevation = 6.dp,
+            modifier = Modifier.border(2.dp, Brush.linearGradient(listOf(LinkShareColors.Teal, LinkShareColors.Sky, LinkShareColors.Coral)), RoundedCornerShape(24.dp))) {
             if (bitmap != null) {
                 Image(
                     bitmap.asImageBitmap(), contentDescription = "QR code",
@@ -283,7 +338,7 @@ fun QrCard(content: String, caption: String, size: Int = 196) {
         }
         Spacer(Modifier.height(8.dp))
         Text(
-            caption, fontSize = 12.sp, textAlign = TextAlign.Center,
+            caption, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
@@ -314,53 +369,163 @@ fun tintForMime(mime: String, name: String): Color = when {
 fun FileTypeBadge(mime: String, name: String, size: Int = 44) {
     val tint = tintForMime(mime, name)
     Box(
-        Modifier.size(size.dp).clip(RoundedCornerShape(13.dp)).background(tint.copy(alpha = 0.16f)),
+        Modifier.size(size.dp).shadow(4.dp, RoundedCornerShape((size * 0.32f).dp))
+            .clip(RoundedCornerShape((size * 0.32f).dp))
+            .background(Brush.linearGradient(listOf(tint, tint.copy(alpha = 0.72f)))),
         contentAlignment = Alignment.Center,
     ) {
-        Icon(iconForMime(mime, name), contentDescription = null, tint = tint, modifier = Modifier.size((size * 0.55f).dp))
+        Box(Modifier.fillMaxSize().background(
+            Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.32f), Color.Transparent, Color.Black.copy(alpha = 0.14f)))
+        ))
+        Icon(iconForMime(mime, name), contentDescription = null, tint = Color.White, modifier = Modifier.size((size * 0.55f).dp))
     }
 }
 
 @Composable
 fun SectionTitle(text: String, modifier: Modifier = Modifier) {
-    Text(
-        text, modifier = modifier.padding(top = 18.dp, bottom = 8.dp),
-        fontSize = 15.sp, fontWeight = FontWeight.Bold,
-        color = MaterialTheme.colorScheme.onSurface,
-    )
+    Row(
+        modifier.padding(top = 20.dp, bottom = 9.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            Modifier.size(width = 4.dp, height = 20.dp).clip(RoundedCornerShape(50))
+                .background(Brush.verticalGradient(listOf(LinkShareColors.Teal, LinkShareColors.Sky)))
+        )
+        Text(
+            text, modifier = Modifier.padding(start = 9.dp),
+            fontSize = 16.5.sp, fontWeight = FontWeight.ExtraBold,
+            color = MaterialTheme.colorScheme.onSurface,
+        )
+    }
+}
+
+/** Numbered step header for the send/receive flow. */
+@Composable
+fun ShareStepHeader(step: Int, title: String, subtitle: String, modifier: Modifier = Modifier) {
+    Row(modifier.padding(top = 20.dp, bottom = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(
+            Modifier.size(34.dp).shadow(5.dp, CircleShape).clip(CircleShape)
+                .background(LinkShareColors.SendGradient),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text("$step", color = Color.White, fontWeight = FontWeight.ExtraBold, fontSize = 15.sp)
+        }
+        Column(Modifier.padding(start = 11.dp)) {
+            Text(title, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold,
+                color = MaterialTheme.colorScheme.onSurface)
+            Text(subtitle, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
+/** Header row used inside the connection-mode cards. */
+@Composable
+fun ShareCardHeader(icon: ImageVector, title: String, subtitle: String, tint: Color) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Box(
+            Modifier.size(46.dp).shadow(5.dp, RoundedCornerShape(15.dp))
+                .clip(RoundedCornerShape(15.dp))
+                .background(Brush.linearGradient(listOf(tint, tint.copy(alpha = 0.70f)))),
+            contentAlignment = Alignment.Center,
+        ) {
+            Box(Modifier.fillMaxSize().background(
+                Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.30f), Color.Transparent))
+            ))
+            Icon(icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(24.dp))
+        }
+        Column(Modifier.padding(start = 12.dp)) {
+            Text(title, fontWeight = FontWeight.ExtraBold, fontSize = 16.sp)
+            Text(subtitle, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, lineHeight = 16.sp)
+        }
+    }
+}
+
+/** Big selectable connection-mode card (2 x 2 grid on the share home). */
+@Composable
+fun ShareModeCard(
+    label: String,
+    subtitle: String,
+    icon: ImageVector,
+    tint: Color,
+    selected: Boolean,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+) {
+    Surface(
+        shape = RoundedCornerShape(22.dp),
+        color = if (selected) tint.copy(alpha = 0.13f) else MaterialTheme.colorScheme.surfaceContainerHigh,
+        shadowElevation = if (selected) 5.dp else 1.dp,
+        modifier = modifier
+            .border(
+                if (selected) 2.dp else 1.dp,
+                if (selected) tint else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f),
+                RoundedCornerShape(22.dp),
+            )
+            .clickable { onClick() },
+    ) {
+        Column(Modifier.padding(14.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    Modifier.size(44.dp).clip(RoundedCornerShape(14.dp))
+                        .background(Brush.linearGradient(listOf(tint, tint.copy(alpha = 0.68f)))),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(23.dp))
+                }
+                Spacer(Modifier.weight(1f))
+                if (selected) Box(
+                    Modifier.size(22.dp).clip(CircleShape).background(tint),
+                    contentAlignment = Alignment.Center,
+                ) { Icon(Icons.Rounded.Check, contentDescription = "Selected", tint = Color.White, modifier = Modifier.size(14.dp)) }
+            }
+            Spacer(Modifier.height(10.dp))
+            Text(label, fontWeight = FontWeight.ExtraBold, fontSize = 14.5.sp, maxLines = 1)
+            Text(subtitle, fontSize = 11.sp, lineHeight = 14.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2)
+        }
+    }
 }
 
 @Composable
 fun NoteCard(text: String, modifier: Modifier = Modifier) {
     Card(
         modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)),
+        shape = RoundedCornerShape(18.dp),
+        colors = CardDefaults.cardColors(containerColor = LinkShareColors.Teal.copy(alpha = 0.10f)),
     ) {
-        Text(
-            text, Modifier.padding(14.dp), fontSize = 12.5.sp,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
+        Row(Modifier.padding(14.dp), verticalAlignment = Alignment.Top) {
+            Icon(Icons.Rounded.Info, contentDescription = null, tint = LinkShareColors.Teal,
+                modifier = Modifier.size(18.dp).padding(top = 1.dp))
+            Text(
+                text, Modifier.padding(start = 9.dp), fontSize = 12.5.sp, lineHeight = 17.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
     }
 }
 
 @Composable
 fun ModeChip(label: String, icon: ImageVector, selected: Boolean, onClick: () -> Unit) {
-    val container = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f)
-    val content = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant
+    val container = if (selected) LinkShareColors.Teal else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f)
+    val content = if (selected) Color.White else MaterialTheme.colorScheme.onSurfaceVariant
     Surface(
         shape = RoundedCornerShape(50),
         color = container,
+        shadowElevation = if (selected) 5.dp else 0.dp,
         modifier = Modifier.clickable { onClick() },
     ) {
         Row(
-            Modifier.padding(horizontal = 14.dp, vertical = 9.dp),
+            Modifier.padding(horizontal = 15.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.Center,
         ) {
             Icon(icon, contentDescription = null, tint = content, modifier = Modifier.size(17.dp))
             Spacer(Modifier.width(6.dp))
-            Text(label, color = content, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+            Text(label, color = content, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+            if (selected) {
+                Spacer(Modifier.width(5.dp))
+                Icon(Icons.Rounded.Check, contentDescription = null, tint = content, modifier = Modifier.size(15.dp))
+            }
         }
     }
 }
@@ -372,35 +537,50 @@ fun PeerRow(
     actionLabel: String,
     onClick: () -> Unit,
 ) {
+    val avatarColors = listOf(
+        LinkShareColors.Teal to LinkShareColors.Sky,
+        LinkShareColors.Coral to Color(0xFFFF8A3D),
+        LinkShareColors.Violet to LinkShareColors.Coral,
+        Color(0xFF2E9E5B) to LinkShareColors.Teal,
+    )
+    val (c1, c2) = avatarColors[((name.hashCode() % avatarColors.size) + avatarColors.size) % avatarColors.size]
     Card(
-        Modifier.fillMaxWidth().clickable { onClick() },
-        shape = RoundedCornerShape(18.dp),
+        Modifier.fillMaxWidth()
+            .border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f), RoundedCornerShape(22.dp))
+            .clickable { onClick() },
+        shape = RoundedCornerShape(22.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
     ) {
         Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(
-                Modifier.size(46.dp).clip(CircleShape).background(LinkShareColors.HeroGradient),
+                Modifier.size(52.dp).shadow(5.dp, CircleShape).clip(CircleShape)
+                    .background(Brush.linearGradient(listOf(c1, c2))),
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
                     name.trim().firstOrNull()?.uppercase() ?: "?",
-                    color = Color.White, fontWeight = FontWeight.Bold, fontSize = 18.sp,
+                    color = Color.White, fontWeight = FontWeight.ExtraBold, fontSize = 20.sp,
+                )
+                Box(
+                    Modifier.align(Alignment.BottomEnd).size(13.dp).clip(CircleShape)
+                        .background(Color(0xFF2ECC71))
+                        .border(2.dp, MaterialTheme.colorScheme.surfaceContainerHigh, CircleShape)
                 )
             }
-            Spacer(Modifier.width(12.dp))
+            Spacer(Modifier.width(13.dp))
             Column(Modifier.weight(1f)) {
-                Text(name, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(name, fontWeight = FontWeight.Bold, fontSize = 15.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(
                     subtitle, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            Surface(shape = RoundedCornerShape(50), color = MaterialTheme.colorScheme.primaryContainer) {
+            Surface(shape = RoundedCornerShape(50), color = LinkShareColors.Teal, shadowElevation = 4.dp) {
                 Text(
                     actionLabel,
-                    Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                    fontSize = 12.5.sp, fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                    Modifier.padding(horizontal = 15.dp, vertical = 8.dp),
+                    fontSize = 12.5.sp, fontWeight = FontWeight.ExtraBold,
+                    color = Color.White,
                 )
             }
         }

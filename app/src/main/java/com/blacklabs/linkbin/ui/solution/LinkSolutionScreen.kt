@@ -72,6 +72,18 @@ enum class SolutionCategory(val label: String, val icon: ImageVector) {
     EXTRAS("Extras", Icons.Rounded.Extension)
 }
 
+private fun categoryColors(cat: SolutionCategory): List<Color> = when (cat) {
+    SolutionCategory.ALL -> listOf(Color(0xFF12857A), Color(0xFF0B4F4A))
+    SolutionCategory.NETWORK -> listOf(Color(0xFF2196F3), Color(0xFF0D47A1))
+    SolutionCategory.BASIC -> listOf(Color(0xFFFF8A3D), Color(0xFFD9561A))
+    SolutionCategory.CAMERA -> listOf(Color(0xFFEC407A), Color(0xFFAD1457))
+    SolutionCategory.HEALTH -> listOf(Color(0xFFE53935), Color(0xFF8E24AA))
+    SolutionCategory.MEASURE -> listOf(Color(0xFF00ACC1), Color(0xFF006064))
+    SolutionCategory.EDITORS -> listOf(Color(0xFF5C6BC0), Color(0xFF283593))
+    SolutionCategory.AUDIO -> listOf(Color(0xFF00BFA5), Color(0xFF00695C))
+    SolutionCategory.EXTRAS -> listOf(Color(0xFFAB47BC), Color(0xFF6A1B9A))
+}
+
 data class SolutionTool(
     val id: String,
     val name: String,
@@ -240,22 +252,46 @@ internal fun fmtTrim(v: Double): String {
 internal fun ToolScaffold(tool: SolutionTool, onBack: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
     BackHandler { onBack() }
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
-        Row(
-            Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically
+        Box(
+            Modifier.fillMaxWidth()
+                .background(Brush.linearGradient(tool.colors))
+                .padding(horizontal = 8.dp, vertical = 14.dp)
         ) {
-            IconButton(onClick = onBack) {
-                Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
+            Canvas(Modifier.matchParentSize()) {
+                drawCircle(Color.White.copy(alpha = 0.12f), radius = size.width * 0.26f,
+                    center = Offset(size.width * 1.02f, -size.height * 0.35f))
+                drawCircle(Color.White.copy(alpha = 0.08f), radius = size.width * 0.16f,
+                    center = Offset(size.width * 0.88f, size.height * 1.15f))
             }
-            ToolTileIcon(tool, 40.dp)
-            Spacer(Modifier.width(12.dp))
-            Column {
-                Text(tool.name, fontWeight = FontWeight.Bold, fontSize = 20.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(tool.desc, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = onBack) {
+                    Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back", tint = Color.White)
+                }
+                Box(
+                    Modifier.size(52.dp).clip(RoundedCornerShape(16.dp))
+                        .background(Color.White.copy(alpha = 0.20f))
+                        .border(1.dp, Color.White.copy(alpha = 0.35f), RoundedCornerShape(16.dp)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(tool.icon, contentDescription = tool.name, tint = Color.White, modifier = Modifier.size(28.dp))
+                }
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(tool.name, fontWeight = FontWeight.ExtraBold, fontSize = 21.sp, color = Color.White,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(tool.desc, color = Color.White.copy(alpha = 0.88f), fontSize = 13.sp,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                Surface(shape = RoundedCornerShape(50), color = Color.White.copy(alpha = 0.20f)) {
+                    Row(Modifier.padding(horizontal = 10.dp, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Icon(tool.category.icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(14.dp))
+                        Text("  ${tool.category.label}", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                    }
+                }
             }
         }
         Column(
-            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 18.dp, vertical = 8.dp),
+            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 18.dp, vertical = 14.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp), content = content
         )
     }
@@ -264,8 +300,10 @@ internal fun ToolScaffold(tool: SolutionTool, onBack: () -> Unit, content: @Comp
 @Composable
 internal fun ToolCard(content: @Composable ColumnScope.() -> Unit) {
     Surface(
-        shape = RoundedCornerShape(22.dp), color = MaterialTheme.colorScheme.surfaceContainer,
-        shadowElevation = 2.dp, modifier = Modifier.fillMaxWidth()
+        shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.surfaceContainer,
+        shadowElevation = 3.dp,
+        modifier = Modifier.fillMaxWidth()
+            .border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f), RoundedCornerShape(24.dp))
     ) {
         Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp), content = content)
     }
@@ -273,15 +311,23 @@ internal fun ToolCard(content: @Composable ColumnScope.() -> Unit) {
 
 @Composable
 internal fun ResultCard(label: String, value: String, sub: String? = null) {
-    Surface(
-        shape = RoundedCornerShape(22.dp), modifier = Modifier.fillMaxWidth(),
-        color = MaterialTheme.colorScheme.primaryContainer
+    Box(
+        Modifier.fillMaxWidth().shadow(8.dp, RoundedCornerShape(24.dp))
+            .clip(RoundedCornerShape(24.dp))
+            .background(Brush.linearGradient(listOf(
+                MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.secondary)))
     ) {
-        Column(Modifier.padding(18.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(label, fontSize = 13.sp, color = MaterialTheme.colorScheme.onPrimaryContainer)
-            Text(value, fontSize = 30.sp, fontWeight = FontWeight.ExtraBold,
-                color = MaterialTheme.colorScheme.onPrimaryContainer, textAlign = TextAlign.Center)
-            if (sub != null) Text(sub, fontSize = 13.sp, color = MaterialTheme.colorScheme.onPrimaryContainer, textAlign = TextAlign.Center)
+        Canvas(Modifier.matchParentSize()) {
+            drawCircle(Color.White.copy(alpha = 0.12f), radius = size.width * 0.24f,
+                center = Offset(size.width * 1.0f, -size.height * 0.2f))
+        }
+        Column(Modifier.fillMaxWidth().padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(label.uppercase(), fontSize = 11.sp, fontWeight = FontWeight.ExtraBold,
+                letterSpacing = 1.4.sp, color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.82f))
+            Text(value, fontSize = 32.sp, fontWeight = FontWeight.ExtraBold,
+                color = MaterialTheme.colorScheme.onPrimary, textAlign = TextAlign.Center)
+            if (sub != null) Text(sub, fontSize = 13.sp,
+                color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.88f), textAlign = TextAlign.Center)
         }
     }
 }
@@ -326,7 +372,7 @@ internal fun SliderRow(label: String, value: Float, range: ClosedFloatingPointRa
 
 @Composable
 internal fun BigButton(text: String, icon: ImageVector? = null, enabled: Boolean = true, onClick: () -> Unit) {
-    Button(onClick = onClick, enabled = enabled, modifier = Modifier.fillMaxWidth().height(54.dp), shape = RoundedCornerShape(18.dp)) {
+    Button(onClick = onClick, enabled = enabled, modifier = Modifier.fillMaxWidth().height(56.dp).shadow(6.dp, RoundedCornerShape(18.dp)), shape = RoundedCornerShape(18.dp)) {
         if (icon != null) { Icon(icon, contentDescription = null); Spacer(Modifier.width(8.dp)) }
         Text(text, fontSize = 16.sp, fontWeight = FontWeight.Bold)
     }
@@ -348,41 +394,70 @@ internal fun InfoRow(label: String, value: String) {
 /** 3D-look logo tile: gradient body, gloss highlight, soft shadow, white icon. No letters. */
 @Composable
 internal fun ToolTileIcon(tool: SolutionTool, size: androidx.compose.ui.unit.Dp = 62.dp) {
-    Box(
-        Modifier.size(size)
-            .shadow(8.dp, RoundedCornerShape(size * 0.30f), clip = false)
-            .clip(RoundedCornerShape(size * 0.30f))
-            .background(Brush.linearGradient(tool.colors))
-            .border(1.dp, Color.White.copy(alpha = 0.35f), RoundedCornerShape(size * 0.30f)),
-        contentAlignment = Alignment.Center
-    ) {
-        // gloss highlight across the top half
-        Canvas(Modifier.fillMaxSize()) {
-            drawOval(
-                brush = Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.45f), Color.Transparent)),
-                topLeft = Offset(-this.size.width * 0.15f, -this.size.height * 0.55f),
-                size = androidx.compose.ui.geometry.Size(this.size.width * 1.3f, this.size.height * 0.95f)
-            )
-            drawOval(
-                brush = Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.22f))),
-                topLeft = Offset(-this.size.width * 0.15f, this.size.height * 0.55f),
-                size = androidx.compose.ui.geometry.Size(this.size.width * 1.3f, this.size.height * 0.8f)
-            )
+    Box(Modifier.size(size)) {
+        // offset base layer gives the tile physical depth
+        Box(
+            Modifier.fillMaxSize().offset(y = size * 0.055f)
+                .clip(RoundedCornerShape(size * 0.30f))
+                .background(Brush.linearGradient(listOf(tool.colors.last(), Color.Black.copy(alpha = 0.55f))))
+        )
+        Box(
+            Modifier.fillMaxSize()
+                .shadow(8.dp, RoundedCornerShape(size * 0.30f), clip = false)
+                .clip(RoundedCornerShape(size * 0.30f))
+                .background(Brush.linearGradient(tool.colors))
+                .border(1.dp, Color.White.copy(alpha = 0.40f), RoundedCornerShape(size * 0.30f)),
+            contentAlignment = Alignment.Center
+        ) {
+            Canvas(Modifier.fillMaxSize()) {
+                drawOval(
+                    brush = Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.50f), Color.Transparent)),
+                    topLeft = Offset(-this.size.width * 0.15f, -this.size.height * 0.55f),
+                    size = androidx.compose.ui.geometry.Size(this.size.width * 1.3f, this.size.height * 0.95f)
+                )
+                drawOval(
+                    brush = Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.24f))),
+                    topLeft = Offset(-this.size.width * 0.15f, this.size.height * 0.55f),
+                    size = androidx.compose.ui.geometry.Size(this.size.width * 1.3f, this.size.height * 0.8f)
+                )
+                drawCircle(Color.White.copy(alpha = 0.55f), radius = this.size.width * 0.045f,
+                    center = Offset(this.size.width * 0.80f, this.size.height * 0.16f))
+            }
+            Icon(tool.icon, contentDescription = tool.name, tint = Color.White, modifier = Modifier.size(size * 0.52f))
         }
-        Icon(tool.icon, contentDescription = tool.name, tint = Color.White, modifier = Modifier.size(size * 0.52f))
     }
 }
 
 @Composable
 internal fun ToolGridCell(tool: SolutionTool, onClick: () -> Unit) {
     Column(
-        Modifier.clip(RoundedCornerShape(18.dp)).clickable { onClick() }.padding(vertical = 8.dp, horizontal = 2.dp),
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp))
+            .background(MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = 0.65f))
+            .border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f), RoundedCornerShape(20.dp))
+            .clickable { onClick() }.padding(vertical = 12.dp, horizontal = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         ToolTileIcon(tool, 60.dp)
-        Spacer(Modifier.height(6.dp))
-        Text(tool.name, fontSize = 12.sp, fontWeight = FontWeight.Medium, textAlign = TextAlign.Center,
+        Spacer(Modifier.height(8.dp))
+        Text(tool.name, fontSize = 12.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center,
             maxLines = 2, lineHeight = 14.sp, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+/** Section heading with gradient accent bar + optional trailing action. */
+@Composable
+private fun SolutionSection(title: String, subtitle: String? = null, trailing: @Composable () -> Unit = {}) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Box(
+            Modifier.size(width = 4.dp, height = 24.dp).clip(RoundedCornerShape(50))
+                .background(Brush.verticalGradient(listOf(Color(0xFF12857A), Color(0xFFFF8A3D))))
+        )
+        Column(Modifier.weight(1f).padding(start = 10.dp)) {
+            Text(title, fontWeight = FontWeight.ExtraBold, fontSize = 20.sp)
+            if (subtitle != null) Text(subtitle, fontSize = 12.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        trailing()
     }
 }
 
@@ -446,25 +521,71 @@ private fun SolutionHome(
         verticalArrangement = Arrangement.spacedBy(18.dp)
     ) {
         item {
-            Column(Modifier.padding(start = 18.dp, end = 18.dp, top = 14.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back") }
-                    LinkSolutionLogo(38.dp)
-                    Spacer(Modifier.width(10.dp))
-                    Text("Link", fontSize = 27.sp, fontWeight = FontWeight.ExtraBold, color = MaterialTheme.colorScheme.primary)
-                    Text("Solution", fontSize = 27.sp, fontWeight = FontWeight.ExtraBold, color = MaterialTheme.colorScheme.onBackground)
-                    Spacer(Modifier.weight(1f))
-                    Surface(shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.surfaceContainer, shadowElevation = 2.dp) {
-                        Text("${SolutionTools.size} tools", Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                            fontWeight = FontWeight.Bold, fontSize = 13.sp, color = MaterialTheme.colorScheme.primary)
+            Column(Modifier.padding(start = 18.dp, end = 18.dp, top = 12.dp)) {
+                Box(
+                    Modifier.fillMaxWidth().shadow(12.dp, RoundedCornerShape(30.dp))
+                        .clip(RoundedCornerShape(30.dp))
+                        .background(Brush.linearGradient(listOf(
+                            Color(0xFF0B4F4A), Color(0xFF12857A), Color(0xFF0B7A75))))
+                        .padding(20.dp)
+                ) {
+                    Canvas(Modifier.matchParentSize()) {
+                        drawCircle(Color.White.copy(alpha = 0.10f), radius = size.width * 0.30f,
+                            center = Offset(size.width * 1.03f, -size.height * 0.30f))
+                        drawCircle(Color(0xFFFF8A3D).copy(alpha = 0.22f), radius = size.width * 0.17f,
+                            center = Offset(size.width * 0.93f, size.height * 1.12f))
+                        drawCircle(Color.White.copy(alpha = 0.40f), radius = 4f,
+                            center = Offset(size.width * 0.84f, size.height * 0.24f))
+                        drawCircle(Color(0xFFFFC857).copy(alpha = 0.65f), radius = 5f,
+                            center = Offset(size.width * 0.90f, size.height * 0.44f))
+                    }
+                    Column {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            IconButton(onClick = onBack) {
+                                Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back", tint = Color.White)
+                            }
+                            Box(
+                                Modifier.size(64.dp).clip(RoundedCornerShape(20.dp))
+                                    .background(Color.White)
+                                    .border(1.dp, Color.White.copy(alpha = 0.5f), RoundedCornerShape(20.dp)),
+                                contentAlignment = Alignment.Center
+                            ) { LinkSolutionLogo(46.dp) }
+                            Spacer(Modifier.width(13.dp))
+                            Column(Modifier.weight(1f)) {
+                                Row {
+                                    Text("Link", fontSize = 29.sp, fontWeight = FontWeight.ExtraBold, color = Color(0xFFFFC857))
+                                    Text("Solution", fontSize = 29.sp, fontWeight = FontWeight.ExtraBold, color = Color.White)
+                                }
+                                Text("Everyday tools, beautifully simple.",
+                                    color = Color.White.copy(alpha = 0.88f), fontSize = 13.sp)
+                            }
+                        }
+                        Spacer(Modifier.height(15.dp))
+                        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            listOf(
+                                Icons.Rounded.Apps to "${SolutionTools.size} tools",
+                                Icons.Rounded.Category to "${SolutionCategory.values().size - 1} categories",
+                                Icons.Rounded.Lock to "Private · offline",
+                            ).forEach { (icon, label) ->
+                                Row(
+                                    Modifier.clip(RoundedCornerShape(50))
+                                        .background(Color.White.copy(alpha = 0.16f))
+                                        .border(1.dp, Color.White.copy(alpha = 0.24f), RoundedCornerShape(50))
+                                        .padding(horizontal = 10.dp, vertical = 6.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Icon(icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(14.dp))
+                                    Text("  $label", color = Color.White, fontSize = 11.sp,
+                                        fontWeight = FontWeight.Bold, maxLines = 1)
+                                }
+                            }
+                        }
                     }
                 }
-                Text("Fast, private, offline. Whatever you do here stays on your phone.",
-                    color = Color(0xFF0B7A75), fontSize = 14.sp, modifier = Modifier.padding(start = 48.dp, top = 2.dp))
                 Spacer(Modifier.height(14.dp))
                 OutlinedTextField(
                     value = query, onValueChange = { query = it },
-                    placeholder = { Text("Search for tools..") },
+                    placeholder = { Text("Search ${SolutionTools.size} tools — try \"compass\" or \"qr\"") },
                     leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
                     trailingIcon = {
                         if (query.isNotEmpty()) IconButton(onClick = { query = "" }) {
@@ -472,7 +593,7 @@ private fun SolutionHome(
                         }
                     },
                     singleLine = true, shape = RoundedCornerShape(28.dp),
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.fillMaxWidth().shadow(4.dp, RoundedCornerShape(28.dp)),
                     colors = OutlinedTextFieldDefaults.colors(
                         unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainer,
                         focusedContainerColor = MaterialTheme.colorScheme.surfaceContainer,
@@ -483,14 +604,35 @@ private fun SolutionHome(
         }
         if (query.isNotBlank()) {
             item {
-                Column(Modifier.padding(horizontal = 18.dp)) {
-                    Text(if (results.isEmpty()) "No tools match \"$query\"" else "${results.size} result(s)",
-                        fontWeight = FontWeight.Bold, fontSize = 18.sp)
-                    Spacer(Modifier.height(10.dp))
-                    results.chunked(4).forEach { row ->
-                        Row(Modifier.fillMaxWidth()) {
-                            row.forEach { tool -> Box(Modifier.weight(1f)) { ToolGridCell(tool) { open(tool) } } }
-                            repeat(4 - row.size) { Spacer(Modifier.weight(1f)) }
+                Column(Modifier.padding(horizontal = 18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    SolutionSection(
+                        if (results.isEmpty()) "No tools match \"$query\"" else "${results.size} result(s)",
+                        if (results.isEmpty()) "Try a shorter word, like \"calc\" or \"wifi\"" else "Tap a tool to open it"
+                    )
+                    results.forEach { tool ->
+                        Surface(
+                            shape = RoundedCornerShape(22.dp), color = MaterialTheme.colorScheme.surfaceContainer,
+                            shadowElevation = 2.dp,
+                            modifier = Modifier.fillMaxWidth()
+                                .border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f), RoundedCornerShape(22.dp))
+                                .clickable { open(tool) }
+                        ) {
+                            Row(Modifier.padding(13.dp), verticalAlignment = Alignment.CenterVertically) {
+                                ToolTileIcon(tool, 52.dp)
+                                Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
+                                    Text(tool.name, fontWeight = FontWeight.ExtraBold, fontSize = 15.5.sp,
+                                        maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text(tool.desc, fontSize = 12.5.sp,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                }
+                                Surface(shape = RoundedCornerShape(50),
+                                    color = categoryColors(tool.category).first().copy(alpha = 0.14f)) {
+                                    Text(tool.category.label, Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                                        fontSize = 11.sp, fontWeight = FontWeight.Bold,
+                                        color = categoryColors(tool.category).first())
+                                }
+                            }
                         }
                     }
                 }
@@ -498,34 +640,64 @@ private fun SolutionHome(
         } else {
             item {
                 Column {
-                    Text("Continue Where You Left Off", fontWeight = FontWeight.ExtraBold, fontSize = 21.sp,
-                        modifier = Modifier.padding(horizontal = 18.dp))
+                    Box(Modifier.padding(horizontal = 18.dp)) {
+                        SolutionSection("Continue where you left off", "Your most recent tools, one tap away")
+                    }
                     Spacer(Modifier.height(10.dp))
                     LazyRow(
                         contentPadding = PaddingValues(horizontal = 18.dp),
                         horizontalArrangement = Arrangement.spacedBy(14.dp)
                     ) {
                         items(continueTools) { tool ->
-                            Surface(
-                                shape = RoundedCornerShape(26.dp), color = MaterialTheme.colorScheme.surfaceContainer,
-                                shadowElevation = 3.dp,
-                                modifier = Modifier.width(300.dp).clickable { open(tool) }
+                            Box(
+                                Modifier.width(302.dp).shadow(9.dp, RoundedCornerShape(28.dp))
+                                    .clip(RoundedCornerShape(28.dp))
+                                    .background(Brush.linearGradient(tool.colors))
+                                    .clickable { open(tool) }
                             ) {
+                                Canvas(Modifier.matchParentSize()) {
+                                    drawCircle(Color.White.copy(alpha = 0.13f), radius = size.width * 0.30f,
+                                        center = Offset(size.width * 1.02f, -size.height * 0.25f))
+                                    drawCircle(Color.White.copy(alpha = 0.08f), radius = size.width * 0.18f,
+                                        center = Offset(size.width * 0.90f, size.height * 1.12f))
+                                }
                                 Column(Modifier.padding(20.dp)) {
                                     Row(verticalAlignment = Alignment.CenterVertically) {
                                         Column(Modifier.weight(1f)) {
-                                            Text(tool.name, fontWeight = FontWeight.ExtraBold, fontSize = 21.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                            Text(tool.desc, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp, maxLines = 2)
+                                            Text(tool.name, fontWeight = FontWeight.ExtraBold, fontSize = 21.sp,
+                                                color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                            Text(tool.desc, color = Color.White.copy(alpha = 0.88f),
+                                                fontSize = 13.sp, lineHeight = 17.sp, maxLines = 2)
                                         }
-                                        ToolTileIcon(tool, 58.dp)
+                                        Box(
+                                            Modifier.size(62.dp).clip(RoundedCornerShape(19.dp))
+                                                .background(Color.White.copy(alpha = 0.20f))
+                                                .border(1.dp, Color.White.copy(alpha = 0.35f), RoundedCornerShape(19.dp)),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Icon(tool.icon, contentDescription = tool.name, tint = Color.White,
+                                                modifier = Modifier.size(32.dp))
+                                        }
                                     }
                                     Spacer(Modifier.height(16.dp))
-                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                                        Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceVariant) {
-                                            Row(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                                                Icon(tool.category.icon, contentDescription = null, modifier = Modifier.size(17.dp))
-                                                Spacer(Modifier.width(6.dp))
-                                                Text(tool.category.label, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                        Surface(shape = RoundedCornerShape(50), color = Color.White.copy(alpha = 0.20f)) {
+                                            Row(Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                                                verticalAlignment = Alignment.CenterVertically) {
+                                                Icon(tool.category.icon, contentDescription = null,
+                                                    tint = Color.White, modifier = Modifier.size(15.dp))
+                                                Text("  ${tool.category.label}", color = Color.White,
+                                                    fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                                            }
+                                        }
+                                        Spacer(Modifier.weight(1f))
+                                        Surface(shape = RoundedCornerShape(50), color = Color.White) {
+                                            Row(Modifier.padding(horizontal = 13.dp, vertical = 7.dp),
+                                                verticalAlignment = Alignment.CenterVertically) {
+                                                Text("Open", fontWeight = FontWeight.ExtraBold, fontSize = 12.5.sp,
+                                                    color = tool.colors.last())
+                                                Icon(Icons.Rounded.ArrowForward, contentDescription = null,
+                                                    tint = tool.colors.last(), modifier = Modifier.size(15.dp))
                                             }
                                         }
                                     }
@@ -543,15 +715,24 @@ private fun SolutionHome(
             }
             item {
                 Column(Modifier.padding(horizontal = 18.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("Shortcuts", fontWeight = FontWeight.ExtraBold, fontSize = 21.sp, modifier = Modifier.weight(1f))
-                        IconButton(onClick = { editShortcuts = true }) {
-                            Icon(Icons.Rounded.Edit, contentDescription = "Edit shortcuts")
+                    SolutionSection("Shortcuts", "Your pinned favourites") {
+                        Surface(shape = RoundedCornerShape(50),
+                            color = MaterialTheme.colorScheme.primaryContainer,
+                            modifier = Modifier.clickable { editShortcuts = true }) {
+                            Row(Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                                verticalAlignment = Alignment.CenterVertically) {
+                                Icon(Icons.Rounded.Edit, contentDescription = "Edit shortcuts",
+                                    modifier = Modifier.size(15.dp),
+                                    tint = MaterialTheme.colorScheme.onPrimaryContainer)
+                                Text("  Edit", fontSize = 12.sp, fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer)
+                            }
                         }
                     }
+                    Spacer(Modifier.height(12.dp))
                     Surface(shape = RoundedCornerShape(26.dp), color = MaterialTheme.colorScheme.surfaceContainer,
-                        shadowElevation = 3.dp, modifier = Modifier.fillMaxWidth()) {
-                        Row(Modifier.padding(vertical = 14.dp, horizontal = 8.dp)) {
+                        shadowElevation = 3.dp, modifier = Modifier.fillMaxWidth().border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f), RoundedCornerShape(26.dp))) {
+                        Row(Modifier.padding(vertical = 14.dp, horizontal = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             shortcuts.take(3).forEach { tool ->
                                 Box(Modifier.weight(1f)) { ToolGridCell(tool) { open(tool) } }
                             }
@@ -561,9 +742,10 @@ private fun SolutionHome(
                                 horizontalAlignment = Alignment.CenterHorizontally) {
                                 Box(Modifier.size(60.dp).shadow(6.dp, RoundedCornerShape(18.dp))
                                     .clip(RoundedCornerShape(18.dp))
-                                    .background(MaterialTheme.colorScheme.surfaceVariant),
+                                    .background(Brush.linearGradient(listOf(Color(0xFF12857A), Color(0xFFFF8A3D)))),
                                     contentAlignment = Alignment.Center) {
-                                    Icon(Icons.Rounded.Add, contentDescription = "Add shortcut", modifier = Modifier.size(30.dp))
+                                    Icon(Icons.Rounded.Add, contentDescription = "Add shortcut",
+                                        tint = Color.White, modifier = Modifier.size(30.dp))
                                 }
                                 Spacer(Modifier.height(6.dp))
                                 Text("Add", fontSize = 12.sp, fontWeight = FontWeight.Medium)
@@ -573,15 +755,15 @@ private fun SolutionHome(
                     if (shortcuts.size > 3) {
                         Spacer(Modifier.height(10.dp))
                         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            shortcuts.drop(3).forEach { tool -> ToolGridCell(tool) { open(tool) } }
+                            shortcuts.drop(3).forEach { tool -> Box(Modifier.width(86.dp)) { ToolGridCell(tool) { open(tool) } } }
                         }
                     }
                 }
             }
             item {
                 Column(Modifier.padding(horizontal = 18.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("Categories", fontWeight = FontWeight.ExtraBold, fontSize = 21.sp, modifier = Modifier.weight(1f))
+                    SolutionSection("Categories", "${catTools.size} tools in ${category.label}") {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
                         IconButton(onClick = { sortAz = false }) {
                             Icon(Icons.Rounded.LocalFireDepartment, contentDescription = "Popular first",
                                 tint = if (!sortAz) Color(0xFFFF6D00) else MaterialTheme.colorScheme.outline)
@@ -590,12 +772,14 @@ private fun SolutionHome(
                             Icon(Icons.Rounded.SortByAlpha, contentDescription = "A to Z",
                                 tint = if (sortAz) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline)
                         }
+                        }
                     }
-                    Surface(shape = RoundedCornerShape(26.dp), color = MaterialTheme.colorScheme.surfaceContainer,
-                        shadowElevation = 3.dp, modifier = Modifier.fillMaxWidth()) {
-                        Row(Modifier.height(520.dp)) {
+                    Spacer(Modifier.height(12.dp))
+                    Surface(shape = RoundedCornerShape(28.dp), color = MaterialTheme.colorScheme.surfaceContainer,
+                        shadowElevation = 3.dp, modifier = Modifier.fillMaxWidth().border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f), RoundedCornerShape(28.dp))) {
+                        Row(Modifier.height(540.dp)) {
                             Column(
-                                Modifier.width(82.dp).fillMaxHeight()
+                                Modifier.width(86.dp).fillMaxHeight()
                                     .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f))
                                     .verticalScroll(rememberScrollState()).padding(vertical = 8.dp),
                                 horizontalAlignment = Alignment.CenterHorizontally
@@ -610,10 +794,10 @@ private fun SolutionHome(
                                         horizontalAlignment = Alignment.CenterHorizontally
                                     ) {
                                         Box(
-                                            Modifier.size(46.dp).shadow(if (sel) 6.dp else 2.dp, RoundedCornerShape(14.dp))
-                                                .clip(RoundedCornerShape(14.dp))
+                                            Modifier.size(46.dp).shadow(if (sel) 7.dp else 2.dp, RoundedCornerShape(15.dp))
+                                                .clip(RoundedCornerShape(15.dp))
                                                 .background(Brush.linearGradient(
-                                                    if (sel) listOf(MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.secondary)
+                                                    if (sel) categoryColors(cat)
                                                     else listOf(MaterialTheme.colorScheme.surfaceContainerHigh, MaterialTheme.colorScheme.surfaceVariant)
                                                 )),
                                             contentAlignment = Alignment.Center
@@ -624,7 +808,12 @@ private fun SolutionHome(
                                         }
                                         Spacer(Modifier.height(4.dp))
                                         Text(cat.label, fontSize = 11.sp, textAlign = TextAlign.Center,
-                                            fontWeight = if (sel) FontWeight.Bold else FontWeight.Medium)
+                                            fontWeight = if (sel) FontWeight.ExtraBold else FontWeight.Medium)
+                                        Text(
+                                            "${SolutionTools.count { it.category == cat || cat == SolutionCategory.ALL }}",
+                                            fontSize = 9.5.sp, textAlign = TextAlign.Center,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
                                     }
                                 }
                             }
@@ -632,8 +821,8 @@ private fun SolutionHome(
                                 columns = GridCells.Fixed(3),
                                 modifier = Modifier.weight(1f).fillMaxHeight(),
                                 contentPadding = PaddingValues(10.dp),
-                                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 items(catTools, key = { it.id }) { tool -> ToolGridCell(tool) { open(tool) } }
                             }
@@ -648,18 +837,25 @@ private fun SolutionHome(
                         Column {
                             Row(Modifier.fillMaxWidth().clickable { commonOpen = !commonOpen }.padding(18.dp),
                                 verticalAlignment = Alignment.CenterVertically) {
-                                Box(Modifier.size(42.dp).clip(CircleShape)
-                                    .background(MaterialTheme.colorScheme.primaryContainer), contentAlignment = Alignment.Center) {
-                                    Icon(Icons.Rounded.Sync, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                                Box(Modifier.size(46.dp).shadow(5.dp, RoundedCornerShape(15.dp))
+                                    .clip(RoundedCornerShape(15.dp))
+                                    .background(Brush.linearGradient(listOf(Color(0xFFFF8A3D), Color(0xFFD9561A)))),
+                                    contentAlignment = Alignment.Center) {
+                                    Icon(Icons.Rounded.LocalFireDepartment, contentDescription = null,
+                                        tint = Color.White, modifier = Modifier.size(24.dp))
                                 }
                                 Spacer(Modifier.width(14.dp))
-                                Text("Common tools", fontWeight = FontWeight.Bold, fontSize = 18.sp, modifier = Modifier.weight(1f))
+                                Column(Modifier.weight(1f)) {
+                                    Text("Common tools", fontWeight = FontWeight.ExtraBold, fontSize = 18.sp)
+                                    Text("The ${common.size} most-used tools", fontSize = 12.sp,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
                                 Icon(if (commonOpen) Icons.Rounded.KeyboardArrowUp else Icons.Rounded.KeyboardArrowDown,
                                     contentDescription = "Expand")
                             }
                             if (commonOpen) {
                                 common.chunked(4).forEach { row ->
-                                    Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp)) {
+                                    Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                         row.forEach { tool -> Box(Modifier.weight(1f)) { ToolGridCell(tool) { open(tool) } } }
                                         repeat(4 - row.size) { Spacer(Modifier.weight(1f)) }
                                     }
@@ -676,15 +872,22 @@ private fun SolutionHome(
                         shadowElevation = 3.dp, modifier = Modifier.fillMaxWidth()) {
                         Column(Modifier.padding(18.dp)) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                Box(Modifier.size(42.dp).clip(CircleShape)
-                                    .background(Color(0xFFE3F2FD)), contentAlignment = Alignment.Center) {
-                                    Icon(Icons.Rounded.Star, contentDescription = null, tint = Color(0xFF1E88E5))
+                                Box(Modifier.size(46.dp).shadow(5.dp, RoundedCornerShape(15.dp))
+                                    .clip(RoundedCornerShape(15.dp))
+                                    .background(Brush.linearGradient(listOf(Color(0xFF1E88E5), Color(0xFF8259DC)))),
+                                    contentAlignment = Alignment.Center) {
+                                    Icon(Icons.Rounded.Star, contentDescription = null,
+                                        tint = Color.White, modifier = Modifier.size(24.dp))
                                 }
                                 Spacer(Modifier.width(14.dp))
-                                Text("Recommended", fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                                Column {
+                                    Text("Recommended", fontWeight = FontWeight.ExtraBold, fontSize = 18.sp)
+                                    Text("Hand-picked for every phone", fontSize = 12.sp,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
                             }
                             Spacer(Modifier.height(8.dp))
-                            Row(Modifier.fillMaxWidth()) {
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 recommended.forEach { tool -> Box(Modifier.weight(1f)) { ToolGridCell(tool) { open(tool) } } }
                             }
                         }
@@ -711,11 +914,13 @@ private fun ShortcutEditor(current: Set<String>, onDismiss: () -> Unit, onSave: 
         text = {
             LazyColumn(Modifier.height(420.dp)) {
                 items(SolutionTools.sortedBy { it.name }, key = { it.id }) { tool ->
-                    Row(Modifier.fillMaxWidth().clickable {
-                        picked = picked.toMutableList().apply {
-                            if (contains(tool.id)) remove(tool.id) else if (size < 8) add(tool.id)
-                        }
-                    }.padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp))
+                        .background(if (tool.id in picked) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f) else Color.Transparent)
+                        .clickable {
+                            picked = picked.toMutableList().apply {
+                                if (contains(tool.id)) remove(tool.id) else if (size < 8) add(tool.id)
+                            }
+                        }.padding(horizontal = 8.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
                         ToolTileIcon(tool, 38.dp)
                         Spacer(Modifier.width(12.dp))
                         Text(tool.name, Modifier.weight(1f))

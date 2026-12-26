@@ -11,6 +11,7 @@ import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -36,6 +37,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.material.icons.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Bolt
+import androidx.compose.material.icons.rounded.Inbox
+import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.Router
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Description
@@ -87,6 +91,8 @@ import androidx.compose.runtime.snapshots.SnapshotStateList
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -181,6 +187,7 @@ fun LinkShareScreen(onBack: () -> Unit = {}) {
     var mode by remember { mutableStateOf(ShareMode.LAN) }
     var notice by remember { mutableStateOf<String?>(null) }
     var showApps by remember { mutableStateOf(false) }
+    com.blacklabs.linkbin.InnerBackHandler(showApps) { showApps = false }
     var permissionTick by remember { mutableStateOf(0) }
 
     val transfer by engine.transfer.collectAsState()
@@ -348,17 +355,37 @@ fun LinkShareScreen(onBack: () -> Unit = {}) {
                 IconButton(onClick = onBack) {
                     Icon(Icons.Rounded.ArrowBack, contentDescription = "Back")
                 }
-                LinkShareLogo(34)
-                Spacer(Modifier.width(10.dp))
+                LinkShareLogo(42)
+                Spacer(Modifier.width(11.dp))
                 Column(Modifier.weight(1f)) {
-                    Text("LinkShare", fontSize = 20.sp, fontWeight = FontWeight.ExtraBold)
+                    Text("LinkShare", fontSize = 21.sp, fontWeight = FontWeight.ExtraBold)
                     Text(
                         "Fast phone-to-phone sharing",
                         fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-                IconButton(onClick = { tab = ShareTab.HISTORY }) {
-                    Icon(Icons.Rounded.History, contentDescription = "History")
+                Surface(
+                    shape = RoundedCornerShape(50),
+                    color = if (tab == ShareTab.HISTORY) LinkShareColors.Teal
+                    else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f),
+                    modifier = Modifier.clickable { tab = ShareTab.HISTORY },
+                ) {
+                    Row(
+                        Modifier.padding(horizontal = 13.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(
+                            Icons.Rounded.History, contentDescription = "History",
+                            modifier = Modifier.size(16.dp),
+                            tint = if (tab == ShareTab.HISTORY) Color.White
+                            else MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Text(
+                            "  History", fontSize = 12.5.sp, fontWeight = FontWeight.Bold,
+                            color = if (tab == ShareTab.HISTORY) Color.White
+                            else MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                 }
             }
 
@@ -418,10 +445,11 @@ fun LinkShareScreen(onBack: () -> Unit = {}) {
                     item {
                         Surface(
                             shape = RoundedCornerShape(50),
-                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
+                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                            shadowElevation = 2.dp,
                             modifier = Modifier.fillMaxWidth(),
                         ) {
-                            Row(Modifier.padding(4.dp)) {
+                            Row(Modifier.padding(5.dp)) {
                                 SegmentButton("Send", Icons.Rounded.Send, tab == ShareTab.SEND, Modifier.weight(1f)) { tab = ShareTab.SEND }
                                 SegmentButton("Receive", Icons.Rounded.Download, tab == ShareTab.RECEIVE, Modifier.weight(1f)) { tab = ShareTab.RECEIVE }
                                 SegmentButton("History", Icons.Rounded.History, tab == ShareTab.HISTORY, Modifier.weight(1f)) { tab = ShareTab.HISTORY }
@@ -431,7 +459,7 @@ fun LinkShareScreen(onBack: () -> Unit = {}) {
 
                     when (tab) {
                         ShareTab.SEND -> {
-                            item { SectionTitle("1 · Pick what to send") }
+                            item { ShareStepHeader(1, "Pick what to send", "Photos, music, documents, apps — anything") }
                             item {
                                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                                     CategoryCard("Photos &\nvideos", Icons.Rounded.PhotoLibrary, LinkShareColors.Coral, Modifier.weight(1f)) {
@@ -462,23 +490,52 @@ fun LinkShareScreen(onBack: () -> Unit = {}) {
                                 }
                             }
                             item {
-                                OutlinedButton(
-                                    onClick = { documentPicker.launch(arrayOf("*/*")) },
-                                    modifier = Modifier.fillMaxWidth(),
+                                Surface(
+                                    shape = RoundedCornerShape(20.dp),
+                                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                    shadowElevation = 1.dp,
+                                    modifier = Modifier.fillMaxWidth()
+                                        .border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f), RoundedCornerShape(20.dp))
+                                        .clickable { documentPicker.launch(arrayOf("*/*")) },
                                 ) {
-                                    Icon(Icons.Rounded.FolderOpen, contentDescription = null)
-                                    Spacer(Modifier.width(8.dp))
-                                    Text("Browse all files")
+                                    Row(Modifier.padding(15.dp), verticalAlignment = Alignment.CenterVertically) {
+                                        Box(
+                                            Modifier.size(44.dp).clip(RoundedCornerShape(14.dp))
+                                                .background(Brush.linearGradient(listOf(Color(0xFFF2B705), Color(0xFFE8561A)))),
+                                            contentAlignment = Alignment.Center,
+                                        ) {
+                                            Icon(Icons.Rounded.FolderOpen, contentDescription = null,
+                                                tint = Color.White, modifier = Modifier.size(23.dp))
+                                        }
+                                        Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
+                                            Text("Browse all files", fontWeight = FontWeight.ExtraBold, fontSize = 15.sp)
+                                            Text("Pick anything from storage — zips, APKs, folders of files",
+                                                fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        }
+                                        Icon(Icons.Rounded.Send, contentDescription = null,
+                                            tint = LinkShareColors.Teal, modifier = Modifier.size(19.dp))
+                                    }
                                 }
                             }
                             if (queue.isNotEmpty()) {
                                 item {
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
-                                        Text(
-                                            "${queue.size} file(s) · ${LinkShare.fmtBytes(queueBytes)}",
-                                            fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f),
-                                        )
-                                        TextButton(onClick = { queue.clear() }) { Text("Clear") }
+                                    Surface(
+                                        shape = RoundedCornerShape(16.dp),
+                                        color = LinkShareColors.Teal.copy(alpha = 0.12f),
+                                        modifier = Modifier.fillMaxWidth(),
+                                    ) {
+                                        Row(
+                                            Modifier.padding(start = 14.dp, end = 6.dp, top = 4.dp, bottom = 4.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                        ) {
+                                            Icon(Icons.Rounded.Inbox, contentDescription = null,
+                                                tint = LinkShareColors.Teal, modifier = Modifier.size(19.dp))
+                                            Text(
+                                                "  ${queue.size} file(s) ready · ${LinkShare.fmtBytes(queueBytes)}",
+                                                fontWeight = FontWeight.ExtraBold, modifier = Modifier.weight(1f),
+                                            )
+                                            TextButton(onClick = { queue.clear() }) { Text("Clear") }
+                                        }
                                     }
                                 }
                                 items(queue.toList(), key = { it.id }) { item ->
@@ -490,7 +547,7 @@ fun LinkShareScreen(onBack: () -> Unit = {}) {
                                 }
                             }
 
-                            item { SectionTitle("2 · Choose how to connect") }
+                            item { ShareStepHeader(2, "Choose how to connect", "Same Wi-Fi is easiest · Direct & hotspot need no router") }
                             item { ModePicker(mode) { mode = it } }
 
                             when (mode) {
@@ -610,26 +667,48 @@ fun LinkShareScreen(onBack: () -> Unit = {}) {
                         }
 
                         ShareTab.RECEIVE -> {
-                            item { SectionTitle("You are discoverable as") }
+                            item { ShareStepHeader(1, "You are discoverable as", "Senders nearby can find this phone") }
                             item {
                                 Card(
-                                    shape = RoundedCornerShape(22.dp),
+                                    shape = RoundedCornerShape(28.dp),
                                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
+                                    modifier = Modifier.border(
+                                        1.5.dp,
+                                        Brush.linearGradient(listOf(LinkShareColors.Coral, LinkShareColors.Amber, LinkShareColors.Teal)),
+                                        RoundedCornerShape(28.dp),
+                                    ),
                                 ) {
                                     Column(
-                                        Modifier.fillMaxWidth().padding(18.dp),
+                                        Modifier.fillMaxWidth().padding(20.dp),
                                         horizontalAlignment = Alignment.CenterHorizontally,
                                     ) {
-                                        RadarView(peers.map { it.name }, Modifier.size(170.dp), active = advertising || mode != ShareMode.LAN)
+                                        RadarView(peers.map { it.name }, Modifier.size(186.dp), active = advertising || mode != ShareMode.LAN)
+                                        Spacer(Modifier.height(6.dp))
                                         Text(
                                             LinkShare.deviceName(ctx),
-                                            fontSize = 19.sp, fontWeight = FontWeight.Bold,
+                                            fontSize = 21.sp, fontWeight = FontWeight.ExtraBold,
                                         )
-                                        Text(
-                                            "Pairing code  ${engine.myCode}",
-                                            fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
-                                            color = MaterialTheme.colorScheme.primary,
-                                        )
+                                        Spacer(Modifier.height(8.dp))
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(7.dp),
+                                        ) {
+                                            Icon(Icons.Rounded.Lock, contentDescription = null,
+                                                tint = LinkShareColors.Teal, modifier = Modifier.size(16.dp))
+                                            Text("Pairing code", fontSize = 12.sp, fontWeight = FontWeight.Bold,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                            engine.myCode.forEach { digit ->
+                                                Box(
+                                                    Modifier.size(width = 30.dp, height = 38.dp)
+                                                        .clip(RoundedCornerShape(10.dp))
+                                                        .background(LinkShareColors.SendGradient),
+                                                    contentAlignment = Alignment.Center,
+                                                ) {
+                                                    Text("$digit", color = Color.White, fontSize = 18.sp,
+                                                        fontWeight = FontWeight.ExtraBold)
+                                                }
+                                            }
+                                        }
                                         val ip = LinkShare.localIpv4()
                                         Text(
                                             if (ip != null) "IP $ip · saves to ${engine.inboxLabel()}"
@@ -648,7 +727,7 @@ fun LinkShareScreen(onBack: () -> Unit = {}) {
                                     }
                                 }
                             }
-                            item { SectionTitle("Connection mode") }
+                            item { ShareStepHeader(2, "Connection mode", "Pick how the sender reaches you") }
                             item { ModePicker(mode) { mode = it } }
                             when (mode) {
                                 ShareMode.LAN -> {
@@ -809,26 +888,31 @@ private fun SegmentButton(
     modifier: Modifier = Modifier,
     onClick: () -> Unit,
 ) {
-    Surface(
-        shape = RoundedCornerShape(50),
-        color = if (selected) MaterialTheme.colorScheme.primary else Color.Transparent,
-        modifier = modifier.clickable { onClick() },
+    Box(
+        modifier
+            .shadow(if (selected) 6.dp else 0.dp, RoundedCornerShape(50))
+            .clip(RoundedCornerShape(50))
+            .then(
+                if (selected) Modifier.background(
+                    Brush.linearGradient(listOf(LinkShareColors.Teal, Color(0xFF0077B6)))
+                ) else Modifier
+            )
+            .clickable { onClick() }
+            .padding(vertical = 11.dp),
+        contentAlignment = Alignment.Center,
     ) {
         Row(
-            Modifier.padding(vertical = 10.dp),
             horizontalArrangement = Arrangement.Center,
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Icon(
                 icon, contentDescription = null, modifier = Modifier.size(17.dp),
-                tint = if (selected) MaterialTheme.colorScheme.onPrimary
-                else MaterialTheme.colorScheme.onSurfaceVariant,
+                tint = if (selected) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Spacer(Modifier.width(6.dp))
             Text(
-                label, fontSize = 13.5.sp, fontWeight = FontWeight.Bold,
-                color = if (selected) MaterialTheme.colorScheme.onPrimary
-                else MaterialTheme.colorScheme.onSurfaceVariant,
+                label, fontSize = 13.5.sp, fontWeight = FontWeight.ExtraBold,
+                color = if (selected) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
     }
@@ -843,22 +927,29 @@ private fun CategoryCard(
     onClick: () -> Unit,
 ) {
     Card(
-        modifier.clickable { onClick() },
-        shape = RoundedCornerShape(20.dp),
+        modifier
+            .border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f), RoundedCornerShape(22.dp))
+            .clickable { onClick() },
+        shape = RoundedCornerShape(22.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
     ) {
         Column(
-            Modifier.fillMaxWidth().padding(vertical = 16.dp, horizontal = 8.dp),
+            Modifier.fillMaxWidth().padding(vertical = 16.dp, horizontal = 6.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Box(
-                Modifier.size(48.dp).clip(CircleShape).background(tint.copy(alpha = 0.16f)),
+                Modifier.size(52.dp).shadow(6.dp, RoundedCornerShape(17.dp))
+                    .clip(RoundedCornerShape(17.dp))
+                    .background(Brush.linearGradient(listOf(tint, tint.copy(alpha = 0.68f)))),
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(26.dp))
+                Box(Modifier.fillMaxSize().background(
+                    Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.32f), Color.Transparent, Color.Black.copy(alpha = 0.14f)))
+                ))
+                Icon(icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(27.dp))
             }
-            Spacer(Modifier.height(8.dp))
-            Text(label, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
+            Spacer(Modifier.height(9.dp))
+            Text(label, fontSize = 12.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, lineHeight = 15.sp)
         }
     }
 }
@@ -866,11 +957,12 @@ private fun CategoryCard(
 @Composable
 private fun QueueRow(item: ShareItem, onRemove: () -> Unit) {
     Card(
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(24.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
+        modifier = Modifier.border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f), RoundedCornerShape(20.dp)),
     ) {
         Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-            FileTypeBadge(item.mime, item.name)
+            FileTypeBadge(item.mime, item.name, size = 48)
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
                 Text(item.name, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -889,14 +981,27 @@ private fun QueueRow(item: ShareItem, onRemove: () -> Unit) {
 
 @Composable
 private fun ModePicker(mode: ShareMode, onMode: (ShareMode) -> Unit) {
-    Row(
-        Modifier.horizontalScroll(rememberScrollState()),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        ModeChip("Same Wi-Fi", Icons.Rounded.Wifi, mode == ShareMode.LAN) { onMode(ShareMode.LAN) }
-        ModeChip("Wi-Fi Direct", Icons.Rounded.Bolt, mode == ShareMode.DIRECT) { onMode(ShareMode.DIRECT) }
-        ModeChip("Hotspot", Icons.Rounded.WifiTethering, mode == ShareMode.HOTSPOT) { onMode(ShareMode.HOTSPOT) }
-        ModeChip("Browser", Icons.Rounded.Language, mode == ShareMode.BROWSER) { onMode(ShareMode.BROWSER) }
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            ShareModeCard(
+                "Same Wi-Fi", "Both phones on one network — fastest to start",
+                Icons.Rounded.Wifi, LinkShareColors.Teal, mode == ShareMode.LAN, Modifier.weight(1f),
+            ) { onMode(ShareMode.LAN) }
+            ShareModeCard(
+                "Wi-Fi Direct", "Phone-to-phone, no router or internet",
+                Icons.Rounded.Bolt, Color(0xFFFF8A00), mode == ShareMode.DIRECT, Modifier.weight(1f),
+            ) { onMode(ShareMode.DIRECT) }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            ShareModeCard(
+                "Hotspot", "One phone hosts, the other joins its Wi-Fi",
+                Icons.Rounded.WifiTethering, LinkShareColors.Violet, mode == ShareMode.HOTSPOT, Modifier.weight(1f),
+            ) { onMode(ShareMode.HOTSPOT) }
+            ShareModeCard(
+                "Browser", "iPhone, laptop or any device with a browser",
+                Icons.Rounded.Language, Color(0xFF2F6BD6), mode == ShareMode.BROWSER, Modifier.weight(1f),
+            ) { onMode(ShareMode.BROWSER) }
+        }
     }
 }
 
@@ -908,11 +1013,11 @@ private fun ManualConnectCard(
     onConnect: () -> Unit,
 ) {
     Card(
-        shape = RoundedCornerShape(20.dp),
+        shape = RoundedCornerShape(24.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
     ) {
         Column(Modifier.padding(16.dp)) {
-            Text("Connect by QR or address", fontWeight = FontWeight.Bold)
+            ShareCardHeader(Icons.Rounded.QrCodeScanner, "Connect by QR or address", "Instant pairing with the receiver", LinkShareColors.Teal)
             Spacer(Modifier.height(4.dp))
             Text(
                 "Scan the receiver's QR for instant connect, or type their IP and pairing code.",
@@ -993,7 +1098,7 @@ private fun DirectCard(
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
         ) {
             Column(Modifier.padding(16.dp)) {
-                Text("Wi-Fi Direct — no router needed", fontWeight = FontWeight.Bold)
+                ShareCardHeader(Icons.Rounded.Bolt, "Wi-Fi Direct — no router needed", "Direct phone-to-phone link", Color(0xFFFF8A00))
                 Spacer(Modifier.height(4.dp))
                 Text(
                     if (isSender) {
@@ -1123,7 +1228,7 @@ private fun JoinHotspotFields(
     onJoin: () -> Unit,
     onScan: () -> Unit,
 ) {
-    Text("Join their hotspot", fontWeight = FontWeight.Bold)
+    ShareCardHeader(Icons.Rounded.Router, "Join their hotspot", "Connect to the other phone\u2019s Wi-Fi", LinkShareColors.Violet)
     Spacer(Modifier.height(4.dp))
     Text(
         "Scan their Wi-Fi QR, or type the hotspot name and password. Android shows its own approval dialog — apps can't join silently.",
@@ -1177,7 +1282,7 @@ private fun HotspotSendCard(
 ) {
     val ctx = LocalContext.current
     Card(
-        shape = RoundedCornerShape(20.dp),
+        shape = RoundedCornerShape(24.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
     ) {
         Column(Modifier.padding(16.dp)) {
@@ -1271,7 +1376,7 @@ private fun HotspotReceiveCard(
     onPull: () -> Unit,
 ) {
     Card(
-        shape = RoundedCornerShape(20.dp),
+        shape = RoundedCornerShape(24.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
     ) {
         Column(Modifier.padding(16.dp)) {
@@ -1354,13 +1459,14 @@ private fun BrowserCard(
     onToggle: (Boolean) -> Unit,
 ) {
     Card(
-        shape = RoundedCornerShape(20.dp),
+        shape = RoundedCornerShape(24.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
     ) {
         Column(Modifier.padding(16.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text("Browser share", fontWeight = FontWeight.Bold)
+                    ShareCardHeader(Icons.Rounded.Language, "Browser share", "Any device, no app needed", Color(0xFF2F6BD6))
+                    Spacer(Modifier.height(8.dp))
                     Text(
                         "For iPhones, laptops, and any device without LinkBin. They open the address in a browser — no app, no account.",
                         fontSize = 12.5.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -1431,13 +1537,21 @@ private fun TransferPanel(
             )
         }
         Spacer(Modifier.height(18.dp))
+        Box(
+            Modifier.shadow(8.dp, CircleShape).clip(CircleShape)
+                .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                .border(1.dp, LinkShareColors.Teal.copy(alpha = 0.30f), CircleShape)
+                .padding(14.dp),
+            contentAlignment = Alignment.Center,
+        ) {
         SpeedRing(
             fraction = state.fraction,
             speedBps = state.speedBps,
             etaSeconds = state.etaSeconds,
             paused = state.status == TransferStatus.PAUSED,
-            modifier = Modifier.size(230.dp),
+            modifier = Modifier.size(228.dp),
         )
+        }
         Spacer(Modifier.height(10.dp))
         Text(
             "${LinkShare.fmtBytes(state.doneBytes)} of ${LinkShare.fmtBytes(state.totalBytes)}",
@@ -1519,7 +1633,7 @@ private fun TransferPanel(
 private fun ResultCard(state: TransferState, onDismiss: () -> Unit, onRetry: () -> Unit) {
     val success = state.status == TransferStatus.DONE
     Card(
-        shape = RoundedCornerShape(20.dp),
+        shape = RoundedCornerShape(24.dp),
         colors = CardDefaults.cardColors(
             containerColor = if (success) MaterialTheme.colorScheme.primaryContainer
             else MaterialTheme.colorScheme.errorContainer,
@@ -1527,12 +1641,19 @@ private fun ResultCard(state: TransferState, onDismiss: () -> Unit, onRetry: () 
     ) {
         Column(Modifier.padding(16.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(
-                    if (success) Icons.Rounded.CheckCircle else Icons.Rounded.ErrorOutline,
-                    contentDescription = null,
-                    tint = if (success) LinkShareColors.Teal else MaterialTheme.colorScheme.error,
-                    modifier = Modifier.size(28.dp),
-                )
+                Box(
+                    Modifier.size(48.dp).clip(RoundedCornerShape(15.dp))
+                        .background(
+                            if (success) LinkShareColors.SendGradient
+                            else Brush.linearGradient(listOf(MaterialTheme.colorScheme.error, MaterialTheme.colorScheme.error.copy(alpha = 0.7f)))
+                        ),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        if (success) Icons.Rounded.CheckCircle else Icons.Rounded.ErrorOutline,
+                        contentDescription = null, tint = Color.White, modifier = Modifier.size(26.dp),
+                    )
+                }
                 Spacer(Modifier.width(10.dp))
                 Column(Modifier.weight(1f)) {
                     Text(
@@ -1719,7 +1840,7 @@ private fun HistorySection(engine: LinkShareEngine, refreshKey: TransferStatus?)
         } else {
             receivedFiles.take(30).forEach { file ->
                 Card(
-                    shape = RoundedCornerShape(16.dp),
+                    shape = RoundedCornerShape(20.dp),
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
                 ) {
                     Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -1757,7 +1878,7 @@ private fun HistorySection(engine: LinkShareEngine, refreshKey: TransferStatus?)
         } else {
             entries.take(50).forEach { entry ->
                 Card(
-                    shape = RoundedCornerShape(16.dp),
+                    shape = RoundedCornerShape(20.dp),
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
                 ) {
                     Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {

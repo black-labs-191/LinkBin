@@ -92,6 +92,36 @@ object MicroG {
         aurora = inspect(ctx, AURORA_PACKAGE)
     )
 
+    /**
+     * One honest line for the clone dialog: which Google-services provider a
+     * clone (single or split set — the set makes no difference here) will
+     * talk to for Google sign-in / Drive restore, and the limit that comes
+     * with it. A clone has a new package name and LinkBin's signing key, so
+     * Google API keys or Firebase projects restricted to the original
+     * package + certificate may refuse the clone; that is the app
+     * developer's check and is never worked around.
+     */
+    fun cloneSignInNote(status: Status?): String = when {
+        status == null ->
+            "Checking Google services for the clone's sign-in…"
+        status.hasMicroGCore ->
+            "Google sign-in inside the clone goes through microG. Sign in " +
+                "there first (Step 2) with the account that holds your backups."
+        status.hasGoogleCore ->
+            "Google sign-in inside the clone uses this phone's Play services " +
+                "and Google account, exactly like the original app. A backup " +
+                "only restores with the account (and, for WhatsApp, the number) " +
+                "it was saved under."
+        status.needsMicroG ->
+            "No Google services are installed yet, so Google sign-in and " +
+                "Drive restore inside the clone will not work until Step 1 " +
+                "(microG) is done. The clone itself can still be made now."
+        else ->
+            "Something unrecognised is in the Play services slot, so Google " +
+                "sign-in inside the clone may or may not work."
+    } + " Google API keys restricted to the original app's package and " +
+        "signature may refuse the clone."
+
     private fun inspect(ctx: Context, pkg: String): Component {
         val pm = ctx.packageManager
         val info = try {
