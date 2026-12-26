@@ -42,7 +42,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RangeSlider
 import androidx.compose.material3.Slider
@@ -141,8 +140,14 @@ private fun fontFamilyFor(key: String): FontFamily = when (key) {
 @OptIn(UnstableApi::class)
 @Composable
 fun VideoEditor(vm: VaultViewModel, files: List<FileEntity>, onClose: () -> Unit) {
+    // The editor always opens light, whatever theme the rest of LinkBin wears.
+    EditorLightTheme { VideoEditorContent(vm, files, onClose) }
+}
+
+@OptIn(UnstableApi::class)
+@Composable
+private fun VideoEditorContent(vm: VaultViewModel, files: List<FileEntity>, onClose: () -> Unit) {
     val ctx = LocalContext.current
-    val cs = MaterialTheme.colorScheme
     val co = rememberCoroutineScope()
     val clips = remember { mutableStateListOf<VClip>() }
     val overlays = remember { mutableStateListOf<VOverlay>() }
@@ -429,20 +434,33 @@ fun VideoEditor(vm: VaultViewModel, files: List<FileEntity>, onClose: () -> Unit
 
     BackHandler { if (!exporting) confirmExit = true }
 
-    Column(Modifier.fillMaxSize().background(Color(0xFF0E1013)).statusBarsPadding().navigationBarsPadding()) {
+    Column(Modifier.fillMaxSize().background(EditorLight.Bg).statusBarsPadding().navigationBarsPadding()) {
         Row(
-            Modifier.fillMaxWidth().background(Brush.horizontalGradient(listOf(Color(0xFF39245F), Color(0xFF101622))))
+            Modifier.fillMaxWidth().background(EditorLight.Panel)
                 .padding(horizontal = 8.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            TextButton(onClick = { confirmExit = true }, enabled = !exporting) { Text("Close", color = Color.White) }
-            Text("Timeline · " + timeText(totalMs), Modifier.weight(1f), color = Color.White, fontWeight = FontWeight.SemiBold)
-            TextButton(onClick = { draftsDialog = true }, enabled = !exporting) { Text("Drafts", color = Color.White) }
-            Button(onClick = { exportDialog = true }, enabled = !exporting && clips.isNotEmpty()) {
+            TextButton(onClick = { confirmExit = true }, enabled = !exporting) { Text("Close", color = EditorLight.Ink) }
+            Column(Modifier.weight(1f)) {
+                Text("Video editor", color = EditorLight.Ink, fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                Text(
+                    "Timeline · " + timeText(totalMs) + " · " + clips.size + (if (clips.size == 1) " clip" else " clips"),
+                    color = EditorLight.Muted, fontSize = 11.sp, maxLines = 1
+                )
+            }
+            TextButton(onClick = { draftsDialog = true }, enabled = !exporting) { Text("Drafts", color = EditorLight.Ink) }
+            Button(
+                onClick = { exportDialog = true }, enabled = !exporting && clips.isNotEmpty(),
+                shape = RoundedCornerShape(14.dp)
+            ) {
                 Text(if (exporting) "${(progress * 100).toInt()}%" else "Export")
             }
         }
-        if (exporting) Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.fillMaxWidth().height(1.dp).background(EditorLight.Hairline))
+        if (exporting) Row(
+            Modifier.fillMaxWidth().background(EditorLight.Panel).padding(horizontal = 12.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
             LinearProgressIndicator(progress = { progress }, modifier = Modifier.weight(1f))
             TextButton(onClick = { transformerRef?.cancel(); exporting = false; vm.say("Export cancelled") }) { Text("Cancel") }
         }
@@ -454,10 +472,14 @@ fun VideoEditor(vm: VaultViewModel, files: List<FileEntity>, onClose: () -> Unit
             else ((playheadMs - clipStartMs).toFloat() / c.transitionMs).coerceIn(0f, 1f)
         }
         Box(
-            Modifier.weight(1f).fillMaxWidth()
-                .background(if (fitMode == "fit") Color(bgColor) else Color.Black),
+            Modifier.weight(1f).fillMaxWidth().background(EditorLight.Stage).padding(14.dp),
             contentAlignment = Alignment.Center
         ) {
+            Box(
+                Modifier.fillMaxSize().clip(RoundedCornerShape(20.dp))
+                    .background(if (fitMode == "fit") Color(bgColor) else Color.Black)
+                    .border(1.dp, EditorLight.Hairline, RoundedCornerShape(20.dp))
+            ) {
             Box(
                 Modifier.fillMaxSize().graphicsLayer {
                     val c = clip
@@ -558,14 +580,23 @@ fun VideoEditor(vm: VaultViewModel, files: List<FileEntity>, onClose: () -> Unit
                     }
                 }
             }
+            }
         }
         // transport
-        Row(Modifier.fillMaxWidth().background(Color(0xFF12141A)).padding(horizontal = 10.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-            TextButton(onClick = { seekGlobal(0) }) { Text("⏮", color = Color.White) }
-            TextButton(onClick = { playing = !playing; if (playing && clip?.isImage != true) player.play() }) {
-                Text(if (playing) "⏸ Pause" else "▶ Play", color = Color.White)
-            }
-            Text(timeText(playheadMs) + " / " + timeText(totalMs), color = Color.White, fontSize = 12.sp)
+        Row(
+            Modifier.fillMaxWidth().background(EditorLight.Panel).padding(horizontal = 10.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            TextButton(onClick = { seekGlobal(0) }) { Text("⏮", color = EditorLight.Ink) }
+            Text(
+                if (playing) "⏸ Pause" else "▶ Play",
+                Modifier.clip(RoundedCornerShape(14.dp)).background(EditorLight.Accent)
+                    .clickable { playing = !playing; if (playing && clip?.isImage != true) player.play() }
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                color = EditorLight.OnAccent, fontSize = 13.sp, fontWeight = FontWeight.SemiBold
+            )
+            Spacer(Modifier.width(10.dp))
+            Text(timeText(playheadMs) + " / " + timeText(totalMs), color = EditorLight.Ink, fontSize = 12.sp, fontWeight = FontWeight.Medium)
             Spacer(Modifier.weight(1f))
             Pill(if (playAll) "Play all ✓" else "Play all", playAll) { playAll = !playAll }
             Spacer(Modifier.width(6.dp))
@@ -575,9 +606,17 @@ fun VideoEditor(vm: VaultViewModel, files: List<FileEntity>, onClose: () -> Unit
         }
 
         // ---- timeline ----
+        Row(
+            Modifier.fillMaxWidth().background(EditorLight.Bg).padding(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 2.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text("Timeline", color = EditorLight.Ink, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.width(8.dp))
+            Text("Tap the ruler to seek · tap a clip to edit it", color = EditorLight.Muted, fontSize = 11.sp, maxLines = 1)
+        }
         val timelineWidthDp = (totalMs / 1000f * zoom).coerceAtLeast(120f)
         Box(
-            Modifier.fillMaxWidth().height(150.dp).background(Color(0xFF16191E))
+            Modifier.fillMaxWidth().height(150.dp).background(EditorLight.Bg)
                 .horizontalScroll(rememberScrollState())
         ) {
             Column(Modifier.width(timelineWidthDp.dp).padding(start = 8.dp, top = 4.dp)) {
@@ -591,7 +630,7 @@ fun VideoEditor(vm: VaultViewModel, files: List<FileEntity>, onClose: () -> Unit
                     var sec = 0
                     while (sec * pxPerSec < size.width) {
                         val x = sec * pxPerSec
-                        drawLine(Color(0xFF8A93A3), Offset(x, size.height - 8f), Offset(x, size.height), 1.5f)
+                        drawLine(Color(0xFFB9C2CC), Offset(x, size.height - 8f), Offset(x, size.height), 1.5f)
                         sec++
                     }
                 }
@@ -613,9 +652,9 @@ fun VideoEditor(vm: VaultViewModel, files: List<FileEntity>, onClose: () -> Unit
                             }
                         }
                         Column(
-                            Modifier.width(wDp.dp).clip(RoundedCornerShape(8.dp))
-                                .border(if (i == sel) 2.dp else 0.dp, Color(0xFF67F7DF), RoundedCornerShape(8.dp))
-                                .background(Color(0xFF22262D)).clickable { sel = i; playheadMs = clips.take(i).sumOf { it.outMs } }
+                            Modifier.width(wDp.dp).clip(RoundedCornerShape(10.dp))
+                                .border(if (i == sel) 2.dp else 1.dp, if (i == sel) EditorLight.Accent else EditorLight.Hairline, RoundedCornerShape(10.dp))
+                                .background(EditorLight.Panel).clickable { sel = i; playheadMs = clips.take(i).sumOf { it.outMs } }
                         ) {
                             Box(Modifier.fillMaxWidth().height(44.dp)) {
                                 thumb?.let { Image(it, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) }
@@ -623,16 +662,17 @@ fun VideoEditor(vm: VaultViewModel, files: List<FileEntity>, onClose: () -> Unit
                             }
                             Text(
                                 "${i + 1} · " + timeText(c.outMs) + if (c.speed != 1f) " · ${c.speed}x" else "",
-                                color = Color.White, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                color = EditorLight.Ink, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp)
                             )
                         }
                     }
                     Box(
-                        Modifier.size(64.dp, 62.dp).clip(RoundedCornerShape(8.dp)).background(Color(0xFF22262D))
+                        Modifier.size(64.dp, 62.dp).clip(RoundedCornerShape(10.dp)).background(EditorLight.Panel)
+                            .border(1.dp, EditorLight.Hairline, RoundedCornerShape(10.dp))
                             .clickable { addPicker.launch(arrayOf("video/*", "image/*")) },
                         contentAlignment = Alignment.Center
-                    ) { Text("+ Add", color = Color.White, fontSize = 12.sp) }
+                    ) { Text("+ Add", color = EditorLight.Accent, fontSize = 12.sp, fontWeight = FontWeight.SemiBold) }
                 }
                 // overlay + audio rows
                 Box(Modifier.fillMaxWidth().height(26.dp).padding(top = 4.dp)) {
@@ -641,14 +681,14 @@ fun VideoEditor(vm: VaultViewModel, files: List<FileEntity>, onClose: () -> Unit
                         val wDp = ((o.endMs - o.startMs) / 1000f * zoom).coerceAtLeast(30f)
                         Box(
                             Modifier.offset(x = xDp.dp).width(wDp.dp).height(20.dp).clip(RoundedCornerShape(6.dp))
-                                .background(if (i == selOverlay) Color(0xFF8CEAD9) else Color(0xFF3A2E5F))
+                                .background(if (i == selOverlay) EditorLight.Accent else EditorLight.OverlayChip)
                                 .clickable { selOverlay = i; tab = if (o.kind == "text") "text" else "sticker" }
                                 .padding(horizontal = 6.dp),
                             contentAlignment = Alignment.CenterStart
                         ) {
                             Text(
                                 if (o.kind == "text") "T " + o.text.take(10) else "★ " + o.emoji,
-                                color = if (i == selOverlay) Color(0xFF102843) else Color.White,
+                                color = if (i == selOverlay) EditorLight.OnAccent else EditorLight.Ink,
                                 fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis
                             )
                         }
@@ -661,11 +701,11 @@ fun VideoEditor(vm: VaultViewModel, files: List<FileEntity>, onClose: () -> Unit
                         val wDp = (lenMs / 1000f * zoom).coerceAtLeast(30f)
                         Box(
                             Modifier.offset(x = xDp.dp).width(wDp.dp).height(20.dp).clip(RoundedCornerShape(6.dp))
-                                .background(if (a.kind == "voice") Color(0xFF5F2E3A) else Color(0xFF2E4A5F))
+                                .background(if (a.kind == "voice") EditorLight.VoiceChip else EditorLight.MusicChip)
                                 .clickable { tab = "audio" }.padding(horizontal = 6.dp),
                             contentAlignment = Alignment.CenterStart
                         ) {
-                            Text((if (a.kind == "voice") "🎙 " else "♪ ") + a.name, color = Color.White, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text((if (a.kind == "voice") "🎙 " else "♪ ") + a.name, color = EditorLight.Ink, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                     }
                 }
@@ -673,23 +713,29 @@ fun VideoEditor(vm: VaultViewModel, files: List<FileEntity>, onClose: () -> Unit
             // playhead
             Box(
                 Modifier.offset(x = (8f + playheadMs / 1000f * zoom).dp).width(2.dp).height(150.dp)
-                    .background(Color(0xFFFFD600))
+                    .background(EditorLight.Playhead)
             )
         }
 
         // ---- tool panel ----
         Column(
-            Modifier.fillMaxWidth().background(Color(0xFF16171B))
-                .height(232.dp).verticalScroll(rememberScrollState()).padding(vertical = 8.dp)
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp))
+                .background(EditorLight.Panel)
+                .height(240.dp).verticalScroll(rememberScrollState()).padding(vertical = 8.dp)
         ) {
+            Box(
+                Modifier.align(Alignment.CenterHorizontally).size(40.dp, 4.dp)
+                    .clip(RoundedCornerShape(2.dp)).background(EditorLight.Hairline)
+            )
+            Spacer(Modifier.height(8.dp))
             val c = clip
             when (tab) {
                 "edit" -> if (c != null) {
                     if (c.isImage) {
-                        Text("Photo on screen for " + timeText(c.outMs), color = Color.White, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 16.dp))
+                        Text("Photo on screen for " + timeText(c.outMs), color = EditorLight.Ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(horizontal = 16.dp))
                         Slider(c.outMs.toFloat(), { c.end = c.start + it.toLong() }, valueRange = 500f..15000f, modifier = Modifier.padding(horizontal = 12.dp))
                     } else {
-                        Text("Trim: ${timeText(c.start)} – ${timeText(c.end)}  (${timeText(c.end - c.start)})", color = Color.White, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 16.dp))
+                        Text("Trim: ${timeText(c.start)} – ${timeText(c.end)}  (${timeText(c.end - c.start)})", color = EditorLight.Ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(horizontal = 16.dp))
                         if (c.durationMs > 0) RangeSlider(
                             value = c.start.toFloat()..c.end.toFloat(),
                             onValueChange = { r -> if (r.endInclusive - r.start > 300f) { c.start = r.start.toLong(); c.end = r.endInclusive.toLong() } },
@@ -717,7 +763,7 @@ fun VideoEditor(vm: VaultViewModel, files: List<FileEntity>, onClose: () -> Unit
                         item { Pill("Delete clip") { if (clips.size > 1) { clips.removeAt(sel); sel = sel.coerceAtMost(clips.size - 1) } } }
                         item { Pill("Reverse") { vm.say("Reverse playback is not supported by the export engine") } }
                     }
-                    Text("Transition into this clip", color = Color.White, fontSize = 13.sp, modifier = Modifier.padding(start = 16.dp, top = 10.dp))
+                    Text("Transition into this clip", color = EditorLight.Ink, fontSize = 13.sp, modifier = Modifier.padding(start = 16.dp, top = 10.dp))
                     LazyRow(contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         items(listOf("none" to "None", "fade" to "Fade", "slide" to "Slide", "zoom" to "Zoom", "blur" to "Blur")) { (k, l) ->
                             Pill(l, c.transition == k) {
@@ -730,7 +776,7 @@ fun VideoEditor(vm: VaultViewModel, files: List<FileEntity>, onClose: () -> Unit
                     if (c.transition != "none") VSlider("Length", c.transitionMs.toFloat(), 150f..2000f) { c.transitionMs = it.toLong() }
                 }
                 "speed" -> if (c != null) {
-                    Text("Speed ${c.speed}x" + if (c.isImage) " (photo duration is set in Edit)" else "", color = Color.White, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 16.dp))
+                    Text("Speed ${c.speed}x" + if (c.isImage) " (photo duration is set in Edit)" else "", color = EditorLight.Ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(horizontal = 16.dp))
                     Slider(c.speed, { c.speed = (it * 10).roundToInt() / 10f }, valueRange = 0.1f..10f, modifier = Modifier.padding(horizontal = 12.dp))
                     LazyRow(contentPadding = PaddingValues(horizontal = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         items(listOf(0.1f, 0.25f, 0.5f, 0.75f, 1f, 1.5f, 2f, 3f, 5f, 10f)) { s -> Pill("${s}x", c.speed == s) { c.speed = s } }
@@ -758,7 +804,7 @@ fun VideoEditor(vm: VaultViewModel, files: List<FileEntity>, onClose: () -> Unit
                     VSlider("Vignette", c.vignette, 0f..1f) { c.vignette = it }
                     VSlider("Fade", c.fade, 0f..1f) { c.fade = it }
                     Text("Sharpness has no export effect in this engine, so it is not offered rather than faked.",
-                        color = Color(0xFF9AA3B2), fontSize = 11.sp, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
+                        color = EditorLight.Muted, fontSize = 11.sp, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
                 }
                 "text" -> {
                     LazyRow(contentPadding = PaddingValues(horizontal = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -794,13 +840,13 @@ fun VideoEditor(vm: VaultViewModel, files: List<FileEntity>, onClose: () -> Unit
                             item { Pill("Shadow", o.shadow) { o.shadow = !o.shadow } }
                         }
                     } else Text("Add a title or caption, then drag it on the preview. Pinch to scale, twist to rotate.",
-                        color = Color(0xFF9AA3B2), fontSize = 12.sp, modifier = Modifier.padding(16.dp))
+                        color = EditorLight.Muted, fontSize = 12.sp, modifier = Modifier.padding(16.dp))
                 }
                 "sticker" -> {
                     LazyRow(contentPadding = PaddingValues(horizontal = 10.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         item { Pill("+ Photo / PiP") { stickerPicker.launch(arrayOf("image/*")) } }
                         items(StickerEmojis) { e ->
-                            Text(e, fontSize = 26.sp, modifier = Modifier.clip(RoundedCornerShape(10.dp)).background(Color(0xFF22262D))
+                            Text(e, fontSize = 26.sp, modifier = Modifier.clip(RoundedCornerShape(10.dp)).background(EditorLight.Card)
                                 .clickable {
                                     val o = VOverlay("sticker").apply {
                                         emoji = e; startMs = playheadMs; endMs = playheadMs + 3000; y = 0.5f
@@ -824,7 +870,7 @@ fun VideoEditor(vm: VaultViewModel, files: List<FileEntity>, onClose: () -> Unit
                                 }
                             }
                             Box(
-                                Modifier.size(52.dp).clip(RoundedCornerShape(10.dp)).background(Color(0xFF22262D)).clickable {
+                                Modifier.size(52.dp).clip(RoundedCornerShape(10.dp)).background(EditorLight.Card).clickable {
                                     val o = VOverlay("sticker").apply {
                                         iconKey = entry.key; startMs = playheadMs; endMs = playheadMs + 3000; y = 0.5f
                                     }
@@ -858,7 +904,7 @@ fun VideoEditor(vm: VaultViewModel, files: List<FileEntity>, onClose: () -> Unit
                         item { Pill("Extract audio") { runExport(audioOnly = true) } }
                     }
                     if (c != null) {
-                        Text("Clip sound", color = Color.White, fontSize = 13.sp, modifier = Modifier.padding(start = 16.dp, top = 8.dp))
+                        Text("Clip sound", color = EditorLight.Ink, fontSize = 13.sp, modifier = Modifier.padding(start = 16.dp, top = 8.dp))
                         VSlider("Volume", c.volume, 0f..1.5f) { c.volume = it; if (it > 0f) c.mute = false }
                         Row(Modifier.padding(horizontal = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             Pill(if (c.mute) "🔇 Muted" else "🔊 Sound on", c.mute) { c.mute = !c.mute }
@@ -868,9 +914,9 @@ fun VideoEditor(vm: VaultViewModel, files: List<FileEntity>, onClose: () -> Unit
                     }
                     for ((i, a) in audios.withIndex()) {
                         Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp)
-                            .clip(RoundedCornerShape(12.dp)).background(Color(0xFF1D2129)).padding(10.dp)) {
+                            .clip(RoundedCornerShape(14.dp)).background(EditorLight.Card).padding(10.dp)) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text((if (a.kind == "voice") "🎙 " else "♪ ") + a.name, color = Color.White, fontSize = 13.sp,
+                                Text((if (a.kind == "voice") "🎙 " else "♪ ") + a.name, color = EditorLight.Ink, fontSize = 13.sp,
                                     maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                                 TextButton(onClick = { audios.removeAt(i) }) { Text("Delete") }
                             }
@@ -885,10 +931,10 @@ fun VideoEditor(vm: VaultViewModel, files: List<FileEntity>, onClose: () -> Unit
                         }
                     }
                     if (audios.isEmpty()) Text("Music and voiceover play under the whole timeline and are mixed into the export.",
-                        color = Color(0xFF9AA3B2), fontSize = 12.sp, modifier = Modifier.padding(16.dp))
+                        color = EditorLight.Muted, fontSize = 12.sp, modifier = Modifier.padding(16.dp))
                 }
                 "canvas" -> {
-                    Text("Shape of the final video", color = Color.White, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 16.dp))
+                    Text("Shape of the final video", color = EditorLight.Ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(horizontal = 16.dp))
                     LazyRow(contentPadding = PaddingValues(10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         items(listOf("original" to "Original", "9:16" to "9:16 Reels/Shorts", "16:9" to "16:9 YouTube", "1:1" to "1:1 Square", "4:5" to "4:5 Post")) { (k, l) ->
                             Pill(l, aspect == k) { aspect = k }
@@ -900,28 +946,38 @@ fun VideoEditor(vm: VaultViewModel, files: List<FileEntity>, onClose: () -> Unit
                     }
                     if (fitMode == "fit") {
                         Text("Background colour (preview; exported bars are black — the engine cannot colour them)",
-                            color = Color(0xFF9AA3B2), fontSize = 11.sp, modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
+                            color = EditorLight.Muted, fontSize = 11.sp, modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
                         ColorRow(OverlayColors, bgColor) { bgColor = it }
                     }
                     Text("Export size: " + outSize().let { "${it.first}×${it.second}" } + " · set resolution, frame rate and quality in Export.",
-                        color = Color(0xFF9AA3B2), fontSize = 12.sp, modifier = Modifier.padding(16.dp))
+                        color = EditorLight.Muted, fontSize = 12.sp, modifier = Modifier.padding(16.dp))
                 }
             }
         }
         // tool rail
+        Box(Modifier.fillMaxWidth().height(1.dp).background(EditorLight.Hairline))
         LazyRow(
-            Modifier.fillMaxWidth().background(Color(0xFF101216)).padding(vertical = 6.dp),
-            contentPadding = PaddingValues(horizontal = 10.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)
+            Modifier.fillMaxWidth().background(EditorLight.Panel).padding(vertical = 8.dp),
+            contentPadding = PaddingValues(horizontal = 10.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)
         ) {
             items(listOf(
-                "edit" to "✂ Edit", "speed" to "⏩ Speed", "adjust" to "🎚 Adjust", "text" to "T Text",
-                "sticker" to "★ Sticker", "audio" to "♪ Audio", "canvas" to "▭ Canvas"
-            )) { (k, l) ->
-                Text(
-                    l, Modifier.clip(RoundedCornerShape(14.dp)).background(if (tab == k) cs.primary else Color(0xFF22262D))
-                        .clickable { tab = k }.padding(horizontal = 14.dp, vertical = 9.dp),
-                    color = if (tab == k) cs.onPrimary else Color.White, fontSize = 13.sp, fontWeight = FontWeight.Medium
-                )
+                Triple("edit", "✂", "Edit"), Triple("speed", "⏩", "Speed"), Triple("adjust", "🎚", "Adjust"),
+                Triple("text", "T", "Text"), Triple("sticker", "★", "Sticker"), Triple("audio", "♪", "Audio"),
+                Triple("canvas", "▭", "Canvas")
+            )) { (k, icon, l) ->
+                val selected = tab == k
+                Column(
+                    Modifier.width(66.dp).clip(RoundedCornerShape(16.dp))
+                        .background(if (selected) EditorLight.AccentSoft else Color.Transparent)
+                        .clickable { tab = k }.padding(vertical = 7.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Text(icon, color = if (selected) EditorLight.Accent else EditorLight.Muted, fontSize = 18.sp)
+                    Text(
+                        l, color = if (selected) EditorLight.Accent else EditorLight.Muted,
+                        fontSize = 11.sp, fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
+                    )
+                }
             }
         }
     }
@@ -1054,9 +1110,9 @@ fun VideoEditor(vm: VaultViewModel, files: List<FileEntity>, onClose: () -> Unit
 @Composable
 private fun VSlider(label: String, value: Float, range: ClosedFloatingPointRange<Float>, onChange: (Float) -> Unit) {
     Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(label, color = Color.White, fontSize = 12.sp, modifier = Modifier.width(110.dp))
+        Text(label, color = EditorLight.Ink, fontSize = 12.sp, modifier = Modifier.width(110.dp))
         Slider(value.coerceIn(range.start, range.endInclusive), onChange, valueRange = range, modifier = Modifier.weight(1f))
-        Text(String.format(java.util.Locale.US, "%.2f", value), color = Color(0xFF9AA3B2), fontSize = 11.sp, modifier = Modifier.width(44.dp))
+        Text(String.format(java.util.Locale.US, "%.2f", value), color = EditorLight.Muted, fontSize = 11.sp, modifier = Modifier.width(44.dp))
     }
 }
 
@@ -1066,7 +1122,7 @@ private fun ColorRow(colors: List<Int>, selected: Int, onPick: (Int) -> Unit) {
         items(colors) { col ->
             Box(
                 Modifier.size(30.dp).clip(RoundedCornerShape(15.dp)).background(Color(col))
-                    .border(if (selected == col) 3.dp else 1.dp, if (selected == col) Color(0xFF67F7DF) else Color(0xFF444B57), RoundedCornerShape(15.dp))
+                    .border(if (selected == col) 3.dp else 1.dp, if (selected == col) EditorLight.Accent else EditorLight.Hairline, RoundedCornerShape(15.dp))
                     .clickable { onPick(col) }
             )
         }
@@ -1078,7 +1134,7 @@ private fun ColorRow(colors: List<Int>, selected: Int, onPick: (Int) -> Unit) {
 private fun OverlayControls(o: VOverlay, totalMs: Long, playheadMs: Long, onDelete: () -> Unit, onDuplicate: () -> Unit) {
     Text(
         "On screen ${timeText(o.startMs)} – ${timeText(o.endMs)} · drag on the preview to move, pinch to scale",
-        color = Color.White, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
+        color = EditorLight.Ink, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
     )
     if (totalMs > 0) RangeSlider(
         value = o.startMs.toFloat()..o.endMs.toFloat().coerceAtLeast(o.startMs + 200f),
@@ -1100,6 +1156,6 @@ private fun OverlayControls(o: VOverlay, totalMs: Long, playheadMs: Long, onDele
     }
     if (o.keyframes.isNotEmpty()) {
         Text("Keyframes: " + o.keyframes.sortedBy { it.timeMs }.joinToString { timeText(it.timeMs) },
-            color = Color(0xFF9AA3B2), fontSize = 11.sp, modifier = Modifier.padding(horizontal = 16.dp))
+            color = EditorLight.Muted, fontSize = 11.sp, modifier = Modifier.padding(horizontal = 16.dp))
     }
 }

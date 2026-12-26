@@ -121,6 +121,7 @@ fun HomeScreen(vm: VaultViewModel, padding: PaddingValues, actions: HomeActions)
     val folders by vm.folders.collectAsStateWithLifecycle()
     var search by rememberSaveable { mutableStateOf("") }
     var scope by rememberSaveable { mutableStateOf("all") }
+    com.blacklabs.linkbin.InnerBackHandler(search.isNotEmpty() || scope != "all") { search = ""; scope = "all" }
     var quick by rememberSaveable { mutableStateOf("") }
     var filterMenu by remember { mutableStateOf(false) }
     var bell by remember { mutableStateOf(false) }

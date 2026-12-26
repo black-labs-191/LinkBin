@@ -8,6 +8,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material.icons.rounded.Wallpaper
 import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.Handyman
 import androidx.compose.material.icons.rounded.Keyboard
@@ -144,13 +145,6 @@ private fun ToolCard(t: Tool, favorite: Boolean, toggle: () -> Unit, onPin: (Too
         }
         Text(t.title, fontWeight = FontWeight.ExtraBold, fontSize = 15.5.sp, modifier = Modifier.padding(top = 11.dp), color = MaterialTheme.colorScheme.onSurface, maxLines = 2)
         Text(t.about, fontSize = 12.sp, lineHeight = 15.5.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 3, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp))
-        Row(
-            Modifier.padding(top = 10.dp).clip(RoundedCornerShape(50)).background(t.color.copy(alpha = 0.13f)).padding(horizontal = 10.dp, vertical = 4.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text("Open", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = t.color)
-            Text("  ›", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = t.color)
-        }
     }
 }
 
@@ -187,6 +181,7 @@ fun ToolsScreen(vm: VaultViewModel, padding: PaddingValues, actions: HomeActions
         "Sharing & utilities" to listOf(
             Tool("LinkShare", "Zapya-class fast sharing — Wi-Fi Direct, hotspot, browser link", Icons.Rounded.Bolt, Color(0xFF0B7A75), "page:LINKSHARE") { vm.page = Page.LINKSHARE },
             Tool("LinkKeys keyboard", "Full keyboard — 1000+ themes, languages, emoji, clipboard, vault fill", Icons.Rounded.Keyboard, Color(0xFF3949AB), "page:LINKKEYS") { vm.page = Page.LINKKEYS },
+            Tool("Wallpapers", "Unlimited home & lock wallpapers · auto-change", Icons.Rounded.Wallpaper, Color(0xFF6C47E0), "page:WALLPAPERS") { vm.page = Page.WALLPAPERS },
             Tool("LinkSolution", "95 utilities — compass, ruler, QR, converters, health, measure and more", Icons.Rounded.Handyman, Color(0xFFF2762E), "page:LINKSOLUTION") { vm.page = Page.LINKSOLUTION }
         ),
         "LinkSouls & phone care" to listOf(
@@ -217,6 +212,7 @@ fun ToolsScreen(vm: VaultViewModel, padding: PaddingValues, actions: HomeActions
     )
     var query by rememberSaveable { mutableStateOf("") }
     var category by rememberSaveable { mutableStateOf("All") }
+    com.blacklabs.linkbin.InnerBackHandler(query.isNotEmpty() || category != "All") { query = ""; category = "All" }
     val prefs = vm.prefs
     val favorites = prefs.custom("tools.stars", "").split('|').filter(String::isNotBlank).toSet()
     val layout = prefs.custom("tools.layout", "Grid")
@@ -289,6 +285,7 @@ fun OfficeScreen(vm: VaultViewModel, padding: PaddingValues, actions: HomeAction
     val files by vm.files.collectAsStateWithLifecycle()
     var filter by rememberSaveable { mutableStateOf("all") }
     var fileQuery by rememberSaveable { mutableStateOf("") }
+    com.blacklabs.linkbin.InnerBackHandler(filter != "all" || fileQuery.isNotEmpty()) { filter = "all"; fileQuery = "" }
     val order = vm.prefs.custom("office.sort", "Newest")
     val docs = remember(files, filter, order, fileQuery) {
         files.filter { it.name.contains(fileQuery.trim(), true) && it.kind in setOf("sheet", "doc", "pdf") && (filter == "all" || it.kind == filter) }.ordered(order)
@@ -380,6 +377,8 @@ fun MediaScreen(vm: VaultViewModel, padding: PaddingValues, actions: HomeActions
     var filter by rememberSaveable { mutableStateOf("all") }
     var selected by remember { mutableStateOf(setOf<Long>()) }
     var fileQuery by rememberSaveable { mutableStateOf("") }
+    com.blacklabs.linkbin.InnerBackHandler(selected.isNotEmpty()) { selected = emptySet() }
+    com.blacklabs.linkbin.InnerBackHandler(selected.isEmpty() && (filter != "all" || fileQuery.isNotEmpty())) { filter = "all"; fileQuery = "" }
     val order = vm.prefs.custom("media.sort", "Newest")
     val media = remember(files, filter, order, fileQuery) {
         files.filter { it.name.contains(fileQuery.trim(), true) && it.kind in setOf("image", "video", "audio") && (filter == "all" || it.kind == filter) }.ordered(order)

@@ -926,7 +926,7 @@ fun BasketView(kind: String, width: Dp, paint: BarPaint, onClick: () -> Unit, mo
     val art = Studio.parse(kind)
     if (art != null) {
         Box(modifier.size(width, disc).then(tap).barSurface(art.shape, paint, 5.dp)
-            .ornament(art, paint.selected), contentAlignment = Alignment.Center) { basket(width * .94f) }
+            .ornament(art, paint.selected), contentAlignment = Alignment.Center) { basket(width * .98f) }
         return
     }
     when (kind) {
@@ -947,18 +947,18 @@ fun BasketView(kind: String, width: Dp, paint: BarPaint, onClick: () -> Unit, mo
                 else -> Modifier
             }
             Box(modifier.size(width, width * 0.8f).then(tap), contentAlignment = Alignment.Center) {
-                basket(if (kind == "plain") width * 0.92f else width, style)
+                basket(if (kind == "plain") width * 0.97f else width * 1.04f, style)
             }
         }
         "plus" -> Box(
             modifier.size(disc).then(tap).softShadow(CircleShape, 6.dp, Color(0xFFE8561A), 0.25f).clip(CircleShape).background(orangeGrad),
             contentAlignment = Alignment.Center
-        ) { basket(disc * 0.9f) }
+        ) { basket(disc * 0.96f) }
         "pillbtn" -> Box(
             modifier.size(width * 1.16f, disc * 0.78f).then(tap).softShadow(RoundedCornerShape(50), 6.dp, look.accent, 0.25f).clip(RoundedCornerShape(50))
                 .background(Brush.horizontalGradient(listOf(look.accent, look.accent2))),
             contentAlignment = Alignment.Center
-        ) { basket(disc * 1.04f) }
+        ) { basket(disc * 1.1f) }
         "outline" -> Box(
             modifier.size(disc).then(tap).drawBehind {
                 drawCircle(
@@ -968,36 +968,36 @@ fun BasketView(kind: String, width: Dp, paint: BarPaint, onClick: () -> Unit, mo
             },
             contentAlignment = Alignment.Center
         ) {
-            basket(disc * 0.82f)
+            basket(disc * 0.88f)
         }
         "mini" -> Box(modifier.size(disc * 0.92f).then(tap).clip(CircleShape).background(paint.indicator), contentAlignment = Alignment.Center) {
-            basket(disc * 0.72f)
+            basket(disc * 0.78f)
         }
         "halo" -> Box(modifier.size(disc * 1.05f).then(tap), contentAlignment = Alignment.Center) {
             Box(Modifier.matchParentSize().border(2.dp, Brush.sweepGradient(listOf(look.accent, look.accent2, look.accent)), CircleShape))
             Box(Modifier.size(disc * 0.86f).clip(CircleShape).background(look.accent.copy(alpha = 0.14f)))
-            basket(disc * 0.76f)
+            basket(disc * 0.82f)
         }
         "sticker" -> Box(
             modifier.size(disc * 1.1f, disc * 0.9f).then(tap).rotate(-6f).softShadow(RoundedCornerShape(16.dp), 6.dp)
                 .clip(RoundedCornerShape(16.dp)).background(Color.White).border(2.dp, look.accent.copy(alpha = 0.5f), RoundedCornerShape(16.dp)),
             contentAlignment = Alignment.Center
         ) {
-            basket(disc * 0.9f)
+            basket(disc * 0.96f)
         }
         "duo" -> Box(
             modifier.size(disc).then(tap).clip(RoundedCornerShape(width * 0.26f))
                 .background(Brush.linearGradient(listOf(look.accent.copy(alpha = 0.30f), look.accent2.copy(alpha = 0.30f)))),
             contentAlignment = Alignment.Center
         ) {
-            basket(disc * 0.82f)
+            basket(disc * 0.88f)
         }
         "shadowbox" -> Box(
             modifier.size(disc).then(tap).softShadow(RoundedCornerShape(width * 0.24f), 8.dp).clip(RoundedCornerShape(width * 0.24f))
                 .background(if (paint.darkBar) Color(0xFF262D44) else Color.White),
             contentAlignment = Alignment.Center
         ) {
-            basket(disc * 0.82f)
+            basket(disc * 0.88f)
         }
         else -> {
             // disc styles: circle, ring, raised, orange, accent, squircle, neon, glassdisc
@@ -1028,7 +1028,7 @@ fun BasketView(kind: String, width: Dp, paint: BarPaint, onClick: () -> Unit, mo
                     ),
                 contentAlignment = Alignment.Center
             ) {
-                basket(size * 0.88f)
+                basket(size * 0.94f)
             }
         }
     }

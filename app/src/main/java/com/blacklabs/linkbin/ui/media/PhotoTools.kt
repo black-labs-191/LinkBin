@@ -10,6 +10,9 @@ import android.graphics.PorterDuff
 import android.graphics.PorterDuffXfermode
 import android.graphics.Rect
 import android.graphics.RectF
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.lightColorScheme
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -18,6 +21,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.SnapshotStateList
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
 import com.blacklabs.linkbin.media.ImageOps
 import com.blacklabs.linkbin.media.typefaceFor
 import kotlin.math.cos
@@ -284,4 +288,51 @@ object PhotoRender {
         }
         return out
     }
+}
+
+/**
+ * The editors' own light theme. Video and photo editing always open on this
+ * bright, premium surface — whatever theme the rest of LinkBin is wearing —
+ * so the picture, not the chrome, carries the colour. There is no editor
+ * theme toggle; if one is ever added, it should switch this wrapper.
+ */
+object EditorLight {
+    val Bg = Color(0xFFF4F6F8)          // page behind the stage
+    val Stage = Color(0xFFE8EDF1)       // mat around the picture
+    val Panel = Color(0xFFFFFFFF)       // tool sheets / bars
+    val Card = Color(0xFFF0F3F6)        // inset cards & tiles
+    val Chip = Color(0xFFEDF1F4)        // unselected pills
+    val Ink = Color(0xFF151A20)         // primary text
+    val Muted = Color(0xFF68727E)       // secondary text
+    val Hairline = Color(0xFFE1E7EC)    // dividers & borders
+    val Accent = Color(0xFF0B7A75)      // LinkBin teal
+    val AccentSoft = Color(0xFFDFF2EF)  // selected tool wash
+    val OnAccent = Color(0xFFFFFFFF)
+    val Playhead = Color(0xFFE5484D)
+    val OverlayChip = Color(0xFFE9E4FA) // text/sticker track
+    val MusicChip = Color(0xFFDCEEFF)   // music track
+    val VoiceChip = Color(0xFFFFE1E8)   // voiceover track
+}
+
+@Composable
+fun EditorLightTheme(content: @Composable () -> Unit) {
+    MaterialTheme(
+        colorScheme = lightColorScheme(
+            primary = EditorLight.Accent,
+            onPrimary = EditorLight.OnAccent,
+            primaryContainer = EditorLight.AccentSoft,
+            onPrimaryContainer = EditorLight.Ink,
+            secondary = EditorLight.Accent,
+            onSecondary = EditorLight.OnAccent,
+            background = EditorLight.Bg,
+            onBackground = EditorLight.Ink,
+            surface = EditorLight.Panel,
+            onSurface = EditorLight.Ink,
+            surfaceVariant = EditorLight.Card,
+            onSurfaceVariant = EditorLight.Muted,
+            outline = EditorLight.Hairline,
+            outlineVariant = EditorLight.Hairline
+        ),
+        content = content
+    )
 }

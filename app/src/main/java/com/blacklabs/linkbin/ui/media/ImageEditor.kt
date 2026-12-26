@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -37,7 +38,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
@@ -133,9 +133,14 @@ private class PhotoSnapshot(val edit: ImageEdit, val elements: List<PhotoElement
  */
 @Composable
 fun ImageEditor(vm: VaultViewModel, file: FileEntity, onClose: () -> Unit) {
+    // The editor always opens light, whatever theme the rest of LinkBin wears.
+    EditorLightTheme { ImageEditorContent(vm, file, onClose) }
+}
+
+@Composable
+private fun ImageEditorContent(vm: VaultViewModel, file: FileEntity, onClose: () -> Unit) {
     val ctx = LocalContext.current
     val co = rememberCoroutineScope()
-    val cs = MaterialTheme.colorScheme
     var base by remember { mutableStateOf<Bitmap?>(null) }
     var edit by remember { mutableStateOf(ImageEdit()) }
     var original by remember { mutableStateOf(false) }
@@ -322,24 +327,39 @@ fun ImageEditor(vm: VaultViewModel, file: FileEntity, onClose: () -> Unit) {
     val element = elements.getOrNull(selElement)
     val overlayTabs = tab in listOf("text", "sticker")
 
-    Column(Modifier.fillMaxSize().background(Color(0xFF111316)).statusBarsPadding().navigationBarsPadding()) {
+    Column(Modifier.fillMaxSize().background(EditorLight.Bg).statusBarsPadding().navigationBarsPadding()) {
         Row(
-            Modifier.fillMaxWidth().background(androidx.compose.ui.graphics.Brush.horizontalGradient(listOf(Color(0xFF14161A), Color(0xFF0B0B0D))))
+            Modifier.fillMaxWidth().background(EditorLight.Panel)
                 .padding(horizontal = 8.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            TextButton(onClick = onClose) { Text("Cancel", color = Color.White) }
-            TextButton(onClick = { undo() }, enabled = undoStack.isNotEmpty()) { Text("↶", color = Color.White, fontSize = 18.sp) }
-            TextButton(onClick = { redo() }, enabled = redoStack.isNotEmpty()) { Text("↷", color = Color.White, fontSize = 18.sp) }
-            Box(Modifier.weight(1f)) { Pill(if (original) "After" else "Before", original) { original = !original } }
-            TextButton(onClick = { pushHistory(); edit = ImageEdit(); elements.clear(); selElement = -1; aspect = 0f; elementsVersion++ }) {
-                Text("Reset", color = Color.White)
+            TextButton(onClick = onClose) { Text("Cancel", color = EditorLight.Ink) }
+            TextButton(onClick = { undo() }, enabled = undoStack.isNotEmpty()) {
+                Text("↶", color = if (undoStack.isNotEmpty()) EditorLight.Ink else EditorLight.Hairline, fontSize = 18.sp)
             }
-            Button(onClick = { saveDialog = true }, enabled = !saving && effectiveBase != null) {
+            TextButton(onClick = { redo() }, enabled = redoStack.isNotEmpty()) {
+                Text("↷", color = if (redoStack.isNotEmpty()) EditorLight.Ink else EditorLight.Hairline, fontSize = 18.sp)
+            }
+            Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                Pill(if (original) "After" else "Before", original) { original = !original }
+            }
+            TextButton(onClick = { pushHistory(); edit = ImageEdit(); elements.clear(); selElement = -1; aspect = 0f; elementsVersion++ }) {
+                Text("Reset", color = EditorLight.Ink)
+            }
+            Button(
+                onClick = { saveDialog = true }, enabled = !saving && effectiveBase != null,
+                shape = RoundedCornerShape(14.dp)
+            ) {
                 Text(if (saving) "Saving…" else "Save")
             }
         }
-        Box(Modifier.weight(1f).fillMaxWidth().padding(12.dp), contentAlignment = Alignment.Center) {
+        Box(Modifier.fillMaxWidth().height(1.dp).background(EditorLight.Hairline))
+        Box(
+            Modifier.weight(1f).fillMaxWidth().background(EditorLight.Stage).padding(16.dp)
+                .clip(RoundedCornerShape(20.dp)).background(EditorLight.Panel)
+                .border(1.dp, EditorLight.Hairline, RoundedCornerShape(20.dp)).padding(10.dp),
+            contentAlignment = Alignment.Center
+        ) {
             val b = effectiveBase
             when {
                 b == null -> CircularProgressIndicator()
@@ -385,14 +405,22 @@ fun ImageEditor(vm: VaultViewModel, file: FileEntity, onClose: () -> Unit) {
             }
         }
         if (tab !in listOf("draw", "retouch", "crop")) {
-            Text("Hold the picture to compare with the original", color = Color(0xFF9AA3B2), fontSize = 11.sp,
-                modifier = Modifier.padding(horizontal = 16.dp))
+            Text(
+                "Hold the picture to compare with the original", color = EditorLight.Muted, fontSize = 11.sp,
+                modifier = Modifier.fillMaxWidth().background(EditorLight.Stage).padding(horizontal = 16.dp, vertical = 2.dp)
+            )
         }
 
         // ---- tool panel ----
         Column(
-            Modifier.fillMaxWidth().background(Color(0xFF16171B)).height(256.dp).padding(vertical = 8.dp)
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp))
+                .background(EditorLight.Panel).height(266.dp).padding(vertical = 8.dp)
         ) {
+            Box(
+                Modifier.align(Alignment.CenterHorizontally).size(40.dp, 4.dp)
+                    .clip(RoundedCornerShape(2.dp)).background(EditorLight.Hairline)
+            )
+            Spacer(Modifier.height(8.dp))
             Box(Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState())) {
                 Column {
                     when (tab) {
@@ -419,7 +447,7 @@ fun ImageEditor(vm: VaultViewModel, file: FileEntity, onClose: () -> Unit) {
                                 onStart = { pendingSnapshot = snapshot() },
                                 onChange = { edit = edit.copy(straighten = if (abs(it) < 0.6f) 0f else it) },
                                 onFinish = { pendingSnapshot?.let { undoStack.add(it); redoStack.clear() }; pendingSnapshot = null })
-                            Text("Resize on export (long side)", color = Color.White, fontSize = 13.sp, modifier = Modifier.padding(start = 16.dp, top = 4.dp))
+                            Text("Resize on export (long side)", color = EditorLight.Ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 16.dp, top = 4.dp))
                             LazyRow(contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 items(listOf(0 to "Original", 4096 to "4096", 2048 to "2048", 1440 to "1440", 1080 to "1080", 720 to "720")) { (v, l) ->
                                     Pill(l, edit.resizeMaxSide == v) { pushHistory(); edit = edit.copy(resizeMaxSide = v) }
@@ -476,10 +504,20 @@ fun ImageEditor(vm: VaultViewModel, file: FileEntity, onClose: () -> Unit) {
                                         modifier = Modifier.clickable { pushHistory(); edit = edit.copy(filter = f.key) }) {
                                         val t = thumbs[f.key]
                                         Box(
-                                            Modifier.size(64.dp).clip(RoundedCornerShape(12.dp)).background(Color.DarkGray)
-                                                .border(if (edit.filter == f.key) 3.dp else 0.dp, cs.primary, RoundedCornerShape(12.dp))
+                                            Modifier.size(72.dp).clip(RoundedCornerShape(16.dp)).background(EditorLight.Card)
+                                                .border(
+                                                    if (edit.filter == f.key) 3.dp else 1.dp,
+                                                    if (edit.filter == f.key) EditorLight.Accent else EditorLight.Hairline,
+                                                    RoundedCornerShape(16.dp)
+                                                )
                                         ) { if (t != null) Image(t, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) }
-                                        Text(f.label, color = Color.White, fontSize = 11.sp, modifier = Modifier.padding(top = 4.dp))
+                                        Text(
+                                            f.label,
+                                            color = if (edit.filter == f.key) EditorLight.Accent else EditorLight.Muted,
+                                            fontSize = 11.sp,
+                                            fontWeight = if (edit.filter == f.key) FontWeight.Bold else FontWeight.Medium,
+                                            modifier = Modifier.padding(top = 5.dp)
+                                        )
                                     }
                                 }
                             }
@@ -526,13 +564,13 @@ fun ImageEditor(vm: VaultViewModel, file: FileEntity, onClose: () -> Unit) {
                                     item { Pill("Shadow", e.shadow) { pushHistory(); e.shadow = !e.shadow; elementsVersion++ } }
                                 }
                             } else Text("Add text, then drag it on the picture. Pinch to scale, twist to rotate.",
-                                color = Color(0xFF9AA3B2), fontSize = 12.sp, modifier = Modifier.padding(16.dp))
+                                color = EditorLight.Muted, fontSize = 12.sp, modifier = Modifier.padding(16.dp))
                         }
                         "sticker" -> {
                             LazyRow(contentPadding = PaddingValues(horizontal = 10.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                 item { Pill("+ Photo") { stickerPicker.launch(arrayOf("image/*")) } }
                                 items(StickerEmojis) { emoji ->
-                                    Text(emoji, fontSize = 26.sp, modifier = Modifier.clip(RoundedCornerShape(10.dp)).background(Color(0xFF22262D))
+                                    Text(emoji, fontSize = 26.sp, modifier = Modifier.clip(RoundedCornerShape(10.dp)).background(EditorLight.Card)
                                         .clickable {
                                             pushHistory()
                                             elements.add(PhotoElement("sticker").apply { this.emoji = emoji })
@@ -556,7 +594,7 @@ fun ImageEditor(vm: VaultViewModel, file: FileEntity, onClose: () -> Unit) {
                                         }
                                     }
                                     Box(
-                                        Modifier.size(52.dp).clip(RoundedCornerShape(10.dp)).background(Color(0xFF22262D)).clickable {
+                                        Modifier.size(52.dp).clip(RoundedCornerShape(10.dp)).background(EditorLight.Card).clickable {
                                             pushHistory()
                                             elements.add(PhotoElement("sticker").apply { iconKey = entry.key })
                                             selElement = elements.size - 1; elementsVersion++
@@ -564,7 +602,7 @@ fun ImageEditor(vm: VaultViewModel, file: FileEntity, onClose: () -> Unit) {
                                     ) { bmp?.let { Image(it.asImageBitmap(), entry.name, Modifier.size(40.dp), contentScale = ContentScale.Fit) } }
                                 }
                             }
-                            Text("Shapes", color = Color.White, fontSize = 13.sp, modifier = Modifier.padding(start = 16.dp, top = 8.dp))
+                            Text("Shapes", color = EditorLight.Ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 16.dp, top = 8.dp))
                             LazyRow(contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 items(listOf("rect" to "▭ Box", "circle" to "◯ Circle", "line" to "― Line", "arrow" to "→ Arrow", "triangle" to "△ Triangle", "star" to "★ Star")) { (k, l) ->
                                     Pill(l) {
@@ -610,7 +648,7 @@ fun ImageEditor(vm: VaultViewModel, file: FileEntity, onClose: () -> Unit) {
                             PSlider("Brush size", brushWidth, 0.003f..0.06f, onChange = { brushWidth = it })
                             PSlider("Opacity", brushOpacity, 0.1f..1f, onChange = { brushOpacity = it })
                             Text("Draw on the picture. The eraser only removes ink, never the photo.",
-                                color = Color(0xFF9AA3B2), fontSize = 12.sp, modifier = Modifier.padding(horizontal = 16.dp))
+                                color = EditorLight.Muted, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 16.dp))
                         }
                         "retouch" -> {
                             LazyRow(contentPadding = PaddingValues(horizontal = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -629,7 +667,7 @@ fun ImageEditor(vm: VaultViewModel, file: FileEntity, onClose: () -> Unit) {
                                     "blurbrush" -> "Paint to soften skin or backgrounds."
                                     else -> "Tap or paint over a spot; nearby texture is blended over it."
                                 },
-                                color = Color(0xFF9AA3B2), fontSize = 12.sp, modifier = Modifier.padding(horizontal = 16.dp)
+                                color = EditorLight.Muted, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 16.dp)
                             )
                         }
                         "frame" -> {
@@ -650,7 +688,7 @@ fun ImageEditor(vm: VaultViewModel, file: FileEntity, onClose: () -> Unit) {
                                 if (!edit.bgBlur) PColorRow(PhotoColors, edit.bgColor) { pushHistory(); edit = edit.copy(bgColor = it) }
                             }
                             Text("A padded canvas is handy for fitting a photo into a square or story shape without cropping.",
-                                color = Color(0xFF9AA3B2), fontSize = 12.sp, modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
+                                color = EditorLight.Muted, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
                         }
                         "collage" -> {
                             LazyRow(contentPadding = PaddingValues(horizontal = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -660,28 +698,38 @@ fun ImageEditor(vm: VaultViewModel, file: FileEntity, onClose: () -> Unit) {
                             }
                             if (collagePaths.isNotEmpty()) {
                                 Text("${collagePaths.size} pictures in the grid. Crop, filters and text still apply on top.",
-                                    color = Color.White, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
+                                    color = EditorLight.Ink, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
                                 PSlider("Gap", collageGap, 0f..0.08f, onChange = { collageGap = it })
                                 PColorRow(PhotoColors, collageBg) { collageBg = it }
                             } else Text("Pick up to 9 pictures to build a grid collage.",
-                                color = Color(0xFF9AA3B2), fontSize = 12.sp, modifier = Modifier.padding(16.dp))
+                                color = EditorLight.Muted, fontSize = 12.sp, modifier = Modifier.padding(16.dp))
                         }
                     }
                 }
             }
+            Box(Modifier.fillMaxWidth().height(1.dp).background(EditorLight.Hairline))
             LazyRow(
                 Modifier.fillMaxWidth().padding(top = 6.dp),
-                contentPadding = PaddingValues(horizontal = 10.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)
+                contentPadding = PaddingValues(horizontal = 10.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 items(listOf(
-                    "crop" to "Crop", "adjust" to "Adjust", "filters" to "Filters", "text" to "Text",
-                    "sticker" to "Sticker", "draw" to "Draw", "retouch" to "Retouch", "frame" to "Frame", "collage" to "Collage"
-                )) { (k, l) ->
-                    Text(
-                        l, Modifier.clip(RoundedCornerShape(14.dp)).background(if (tab == k) cs.primary else Color(0xFF22262D))
-                            .clickable { tab = k }.padding(horizontal = 13.dp, vertical = 8.dp),
-                        color = if (tab == k) cs.onPrimary else Color.White, fontSize = 13.sp, fontWeight = FontWeight.Medium
-                    )
+                    Triple("crop", "⧉", "Crop"), Triple("adjust", "◐", "Adjust"), Triple("filters", "✦", "Filters"),
+                    Triple("text", "T", "Text"), Triple("sticker", "★", "Sticker"), Triple("draw", "✎", "Draw"),
+                    Triple("retouch", "✧", "Retouch"), Triple("frame", "▭", "Frame"), Triple("collage", "▦", "Collage")
+                )) { (k, icon, l) ->
+                    val selected = tab == k
+                    Column(
+                        Modifier.width(66.dp).clip(RoundedCornerShape(16.dp))
+                            .background(if (selected) EditorLight.AccentSoft else Color.Transparent)
+                            .clickable { tab = k }.padding(vertical = 7.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Text(icon, color = if (selected) EditorLight.Accent else EditorLight.Muted, fontSize = 18.sp)
+                        Text(
+                            l, color = if (selected) EditorLight.Accent else EditorLight.Muted,
+                            fontSize = 11.sp, fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
+                        )
+                    }
                 }
             }
         }
@@ -721,7 +769,7 @@ fun ImageEditor(vm: VaultViewModel, file: FileEntity, onClose: () -> Unit) {
                         item { Pill("JPG", !exportPng) { exportPng = false } }
                         item { Pill("PNG", exportPng) { exportPng = true } }
                     }
-                    if (!exportPng) PSlider("JPG quality", exportQuality, 40f..100f, onChange = { exportQuality = it }, dark = true)
+                    if (!exportPng) PSlider("JPG quality", exportQuality, 40f..100f, onChange = { exportQuality = it })
                     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 8.dp)) {
                         Text("Also save to gallery", Modifier.weight(1f))
                         Switch(toGallery, { toGallery = it })
@@ -747,20 +795,24 @@ fun ImageEditor(vm: VaultViewModel, file: FileEntity, onClose: () -> Unit) {
 fun Pill(label: String, selected: Boolean = false, onClick: () -> Unit) {
     Text(
         label,
-        Modifier.clip(RoundedCornerShape(12.dp)).background(if (selected) Color(0xFF8CEAD9) else Color(0xFF252F41)).clickable(onClick = onClick)
+        Modifier.clip(RoundedCornerShape(14.dp))
+            .background(if (selected) EditorLight.Accent else EditorLight.Chip)
+            .border(1.dp, if (selected) EditorLight.Accent else EditorLight.Hairline, RoundedCornerShape(14.dp))
+            .clickable(onClick = onClick)
             .padding(horizontal = 14.dp, vertical = 8.dp),
-        color = if (selected) Color(0xFF102843) else Color.White, fontSize = 13.sp
+        color = if (selected) EditorLight.OnAccent else EditorLight.Ink,
+        fontSize = 13.sp, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium
     )
 }
 
 @Composable
 private fun PSlider(
     label: String, value: Float, range: ClosedFloatingPointRange<Float>,
-    onStart: () -> Unit = {}, onChange: (Float) -> Unit, onFinish: () -> Unit = {}, dark: Boolean = false
+    onStart: () -> Unit = {}, onChange: (Float) -> Unit, onFinish: () -> Unit = {}
 ) {
     var started by remember { mutableStateOf(false) }
     Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(label.replaceFirstChar { it.uppercase() }, color = if (dark) Color.Unspecified else Color.White,
+        Text(label.replaceFirstChar { it.uppercase() }, color = EditorLight.Ink,
             fontSize = 12.sp, modifier = Modifier.width(110.dp))
         Slider(
             value.coerceIn(range.start, range.endInclusive),
@@ -768,7 +820,7 @@ private fun PSlider(
             valueRange = range, modifier = Modifier.weight(1f),
             onValueChangeFinished = { started = false; onFinish() }
         )
-        Text(String.format(java.util.Locale.US, "%.2f", value), color = Color(0xFF9AA3B2), fontSize = 11.sp, modifier = Modifier.width(44.dp))
+        Text(String.format(java.util.Locale.US, "%.2f", value), color = EditorLight.Muted, fontSize = 11.sp, modifier = Modifier.width(44.dp))
     }
 }
 
@@ -778,7 +830,7 @@ private fun PColorRow(colors: List<Int>, selected: Int, onPick: (Int) -> Unit) {
         items(colors) { col ->
             Box(
                 Modifier.size(30.dp).clip(RoundedCornerShape(15.dp)).background(Color(col))
-                    .border(if (selected == col) 3.dp else 1.dp, if (selected == col) Color(0xFF67F7DF) else Color(0xFF444B57), RoundedCornerShape(15.dp))
+                    .border(if (selected == col) 3.dp else 1.dp, if (selected == col) EditorLight.Accent else EditorLight.Hairline, RoundedCornerShape(15.dp))
                     .clickable { onPick(col) }
             )
         }
@@ -1031,8 +1083,8 @@ private fun CropBox(img: ImageBitmap, rect: RectF, aspect: Float, onChange: (Rec
                 }
                 val hl = 18.dp.toPx(); val sw = 4.dp.toPx()
                 listOf(Offset(l, t) to Offset(1f, 1f), Offset(r, t) to Offset(-1f, 1f), Offset(l, bt) to Offset(1f, -1f), Offset(r, bt) to Offset(-1f, -1f)).forEach { (p, dir) ->
-                    drawLine(Color.White, p, Offset(p.x + hl * dir.x, p.y), sw)
-                    drawLine(Color.White, p, Offset(p.x, p.y + hl * dir.y), sw)
+                    drawLine(Color(0xFF14B8A6), p, Offset(p.x + hl * dir.x, p.y), sw)
+                    drawLine(Color(0xFF14B8A6), p, Offset(p.x, p.y + hl * dir.y), sw)
                 }
             }
         }
