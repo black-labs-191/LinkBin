@@ -1,7 +1,9 @@
 package com.blacklabs.linkbin.ui.settings
 
 import com.blacklabs.linkbin.ui.common.ToolPill
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import android.Manifest
 import android.content.pm.PackageManager
@@ -40,11 +42,15 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
+import com.blacklabs.linkbin.InnerBackHandler
 import com.blacklabs.linkbin.Page
+import com.blacklabs.linkbin.R
 import com.blacklabs.linkbin.ui.common.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -89,11 +95,21 @@ fun SettingsScreen(vm: VaultViewModel, padding: PaddingValues) {
     var shareHelp by remember { mutableStateOf(false) }
     var headerDialog by remember { mutableStateOf(false) }
     var shortcutHelp by remember { mutableStateOf(false) }
+    var shortcutsOpen by remember { mutableStateOf(false) }
     var openDialog by remember { mutableStateOf(false) }
     var rulesDialog by remember { mutableStateOf(false) }
     var capDialog by remember { mutableStateOf(false) }
     var pinDialog by remember { mutableStateOf(false) }
     var exportAll by remember { mutableStateOf(false) }
+    var query by remember { mutableStateOf("") }
+    val version = remember(ctx) { ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName.orEmpty() }
+
+    // Search matches a row's title, subtitle and the extra words listed for it.
+    fun show(vararg words: String): Boolean {
+        val q = query.trim()
+        return q.isBlank() || words.any { it.contains(q, ignoreCase = true) }
+    }
+    InnerBackHandler(enabled = query.isNotBlank()) { query = "" }
 
     val importer = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) vm.importFrom(uri)
@@ -117,99 +133,183 @@ fun SettingsScreen(vm: VaultViewModel, padding: PaddingValues) {
         } else { prefs.saveQuickNotification(false); QuickSaveNotification.hide(ctx) }
     }
     val acct = vm.auth.account
+
+    val showAccount = show("account", "backup", "restore", "export", "import", "chrome", "drive", "transfer", "data")
+    val showLook = show("customizations", "theme", "icon", "bottom bar", "home page", "fonts", "look", "appearance")
+    val showOpening = show("open", "browser", "reader", "domain", "rules", "batch", "links")
+    val showDetails = show("fetch", "title", "description", "offline", "reader copy", "details")
+    val showQuick = show("quick", "clipboard", "copied", "notification", "share", "shortcut", "tile", "home screen")
+    val showSecurity = show("security", "lock", "pin", "fingerprint", "face", "biometric", "vault")
+    val showAbout = show("about", "version", "features", "black labs", "what's new")
+    val nothingFound = !showAccount && !showLook && !showOpening && !showDetails && !showQuick && !showSecurity && !showAbout
+
     androidx.compose.runtime.CompositionLocalProvider(LocalSettingsStyle provides (prefs.custom("settings.style", "cards") to prefs.custom("settings.icons", "squares"))) {
     LazyColumn(
         Modifier.fillMaxSize(),
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = padding.calculateTopPadding() + 8.dp, bottom = padding.calculateBottomPadding() + 16.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        item { com.blacklabs.linkbin.ui.common.TabTitle("Settings", Modifier.fillMaxWidth().padding(start = 4.dp, top = 8.dp), MaterialTheme.typography.headlineLarge) }
         item {
+            Column(Modifier.fillMaxWidth().padding(start = 4.dp, top = 8.dp)) {
+                com.blacklabs.linkbin.ui.common.TabTitle("Settings", Modifier.fillMaxWidth(), MaterialTheme.typography.headlineLarge)
+                Text(
+                    "Your account, your look, your rules — everything LinkBin, in one place.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 2.dp)
+                )
+            }
+        }
+        item {
+            OutlinedTextField(
+                value = query, onValueChange = { query = it },
+                placeholder = { Text("Search settings — try “backup”, “PIN”, “shortcuts”", maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                leadingIcon = { Icon(Icons.Rounded.Search, null) },
+                trailingIcon = {
+                    if (query.isNotEmpty()) IconButton(onClick = { query = "" }) { Icon(Icons.Rounded.Close, "Clear search") }
+                },
+                singleLine = true, shape = RoundedCornerShape(28.dp),
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
+        if (query.isBlank()) item {
             ProfileCard(
                 name = acct?.name ?: "Guest",
-                sub = acct?.email?.ifBlank { null } ?: "Not signed in. Tap to log in or sign up",
+                sub = acct?.email?.ifBlank { null }
+                    ?: "You're browsing as a guest. Sign in to sync, back up to Drive and chat on LinkSouls.",
                 photo = acct?.photo.orEmpty(),
+                guest = acct == null,
                 onClick = { vm.page = if (acct == null) Page.AUTH else Page.ACCOUNT }
             )
         }
-
-        item { SectionLabel("Account and data") }
-        item {
-            SettingsCard {
-                SettingRow(Icons.Rounded.Person, Color(0xFF7C4DFF), "Account", if (acct == null) "Log in with Google, Facebook and more" else acct.email.ifBlank { acct.name }) { vm.page = if (acct == null) Page.AUTH else Page.ACCOUNT }
-                SettingRow(Icons.Rounded.CloudSync, Color(0xFF3D5AFE), "Backup and restore", "On this phone, files and Google Drive") { vm.page = Page.BACKUP }
-                SettingRow(Icons.Rounded.SwapVert, Color(0xFF00ACC1), "Export and import", "JSON, CSV or HTML bookmarks") { exportAll = true }
-                SettingRow(Icons.Rounded.FileDownload, Color(0xFF26A69A), "Import a file", "JSON, CSV or HTML. Duplicates are skipped") { importer.launch(arrayOf("*/*")) }
-                SettingRow(Icons.Rounded.Bookmarks, Color(0xFFF76B15), "Import Chrome bookmarks", "Keeps every Chrome folder") { vm.page = Page.CHROME }
-            }
-        }
-
-        item { SectionLabel("Customizations") }
-        item {
-            SettingsCard {
-                SettingRow(Icons.Rounded.AutoAwesome, Color(0xFFE8631C), "Customizations",
-                    "Themes, bottom bar, app icon, home page, every tab, fonts, popups, this Settings page and more") { vm.page = Page.CUSTOMS }
-            }
-        }
-
-        item { SectionLabel("Opening links") }
-        item {
-            SettingsCard {
-                SettingRow(Icons.Rounded.OpenInBrowser, Color(0xFF1E88E5), "Default way to open", modeLabel(prefs.defaultOpen)) { openDialog = true }
-                SettingRow(Icons.Rounded.Rule, Color(0xFFFB8C00), "Domain rules", "Per-domain open mode, auto-tag and auto-folder") { rulesDialog = true }
-                SettingRow(Icons.Rounded.Layers, Color(0xFF8E24AA), "Batch open limit", "Open up to ${prefs.batchCap} links at once") { capDialog = true }
-            }
-        }
-
-        item { SectionLabel("Details and offline") }
-        item {
-            SettingsCard {
-                SettingRow(Icons.Rounded.AutoAwesome, Color(0xFFFFB300), "Fetch title, description and icon", "Runs in the background after saving",
-                    trailing = { Switch(checked = prefs.autoFetch, onCheckedChange = { prefs.saveAutoFetch(it) }) }) { prefs.saveAutoFetch(!prefs.autoFetch) }
-                SettingRow(Icons.Rounded.OfflinePin, Color(0xFF43A047), "Offline reader copy by default", "Read saved pages without internet",
-                    trailing = { Switch(checked = prefs.offlineDefault, onCheckedChange = { prefs.saveOfflineDefault(it) }) }) { prefs.saveOfflineDefault(!prefs.offlineDefault) }
-                SettingRow(Icons.Rounded.Sync, Color(0xFF039BE5), "Fetch missing details now", "For links saved offline or imported") { vm.fetchAllPending() }
-            }
-        }
-
-        item { SectionLabel("Quick save") }
-        item {
-            SettingsCard {
-                SettingRow(Icons.Rounded.ContentPaste, Color(0xFFEF5350), "Offer to save a copied link", "Banner when a link is on your clipboard",
-                    trailing = { Switch(checked = prefs.clipboardDetect, onCheckedChange = { prefs.saveClipboardDetect(it) }) }) { prefs.saveClipboardDetect(!prefs.clipboardDetect) }
-                SettingRow(Icons.Rounded.Notifications, Color(0xFFFF7043), "Quick-save notification", "A Save copied link button in your shade",
-                    trailing = { Switch(checked = prefs.quickNotification, onCheckedChange = { on -> toggleQuick(on) }) }) { toggleQuick(!prefs.quickNotification) }
-                SettingRow(Icons.Rounded.Share, Color(0xFF29B6F6), "Share sheet", "Share from any app, then pick a folder. Tap to test") { shareHelp = true }
-                SettingRow(Icons.Rounded.Shortcut, Color(0xFF66BB6A), "Shortcuts and tile", "Home screen shortcut and quick-settings tile") { shortcutHelp = true }
-            }
-        }
-
-        item { SectionLabel("Security") }
-        item {
-            SettingsCard {
-                SettingRow(Icons.Rounded.Lock, Color(0xFF455A64), "Lock the vault", "PIN when the app opens or returns after 30 s",
-                    trailing = { Switch(checked = prefs.lockEnabled, onCheckedChange = { vm.enableLock(it) }) }) { vm.enableLock(!prefs.lockEnabled) }
-                SettingRow(Icons.Rounded.Pin, Color(0xFF5C6BC0), if (prefs.pinHash.isEmpty()) "Set PIN" else "Change PIN", "4 to 8 digits") { pinDialog = true }
-                if (prefs.pinHash.isNotEmpty()) {
-                    SettingRow(Icons.Rounded.LockOpen, Color(0xFFD32F2F), "Remove PIN", "Also turns the lock off") { vm.removePin() }
-                }
-                SettingRow(Icons.Rounded.Fingerprint, Color(0xFF00897B), "Fingerprint or face", if (biometricAvailable) "Faster unlock, PIN stays as fallback" else "Not available on this device",
-                    trailing = { Switch(checked = prefs.biometric && biometricAvailable, onCheckedChange = { on ->
-                        if (biometricAvailable && prefs.pinHash.isNotEmpty()) prefs.saveBiometric(on) else vm.snack = com.blacklabs.linkbin.SnackEvent("Set a PIN first")
-                    }) }) {
-                    if (biometricAvailable && prefs.pinHash.isNotEmpty()) prefs.saveBiometric(!prefs.biometric) else vm.snack = com.blacklabs.linkbin.SnackEvent("Set a PIN first")
+        if (nothingFound) item {
+            Surface(shape = MaterialTheme.shapes.extraLarge, color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Icon(Icons.Rounded.SearchOff, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(34.dp))
+                    Text("No settings match “${query.trim()}”", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 10.dp))
+                    Text("Try a shorter word, like “icon”, “lock” or “backup”.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
+                    TextButton(onClick = { query = "" }) { Text("Show all settings") }
                 }
             }
         }
 
-        item { SectionLabel("About") }
-        item {
-            SettingsCard {
-                SettingRow(Icons.Rounded.Info, Color(0xFF0B7A75), "About LinkBin", "What’s new · Feature guide · Black Labs Tech") { vm.page = Page.ABOUT }
+        if (showAccount) {
+            item { SectionLabel("Account & data", "Sign-in, backups and moving your library") }
+            item {
+                SettingsCard {
+                    if (show("account", "sign in", "log in", "google", "profile")) SettingRow(Icons.Rounded.Person, Color(0xFF7C4DFF), "Account", if (acct == null) "Log in with Google, Facebook and more" else acct.email.ifBlank { acct.name }) { vm.page = if (acct == null) Page.AUTH else Page.ACCOUNT }
+                    if (show("backup", "restore", "drive")) SettingRow(Icons.Rounded.CloudSync, Color(0xFF3D5AFE), "Backup & restore", "On this phone, as a file, or in your Google Drive") { vm.page = Page.BACKUP }
+                    if (show("export", "import", "transfer", "json", "csv")) SettingRow(Icons.Rounded.SwapVert, Color(0xFF00ACC1), "Export & import", "Take your links anywhere — JSON, CSV or HTML") { exportAll = true }
+                    if (show("import", "file")) SettingRow(Icons.Rounded.FileDownload, Color(0xFF26A69A), "Import a file", "JSON, CSV or HTML. Duplicates are skipped") { importer.launch(arrayOf("*/*")) }
+                    if (show("chrome", "bookmarks", "import")) SettingRow(Icons.Rounded.Bookmarks, Color(0xFFF76B15), "Import Chrome bookmarks", "Every Chrome folder comes with it") { vm.page = Page.CHROME }
+                }
+            }
+        }
+
+        if (showLook) {
+            item { SectionLabel("Make it yours", "Themes, icons and the shape of every screen") }
+            item {
+                SettingsCard {
+                    if (show("customizations", "theme", "look", "appearance", "fonts", "bottom bar", "home page")) SettingRow(Icons.Rounded.AutoAwesome, Color(0xFFE8631C), "Customizations",
+                        "Themes, bottom bar, home page, every tab, fonts, popups and more") { vm.page = Page.CUSTOMS }
+                    if (show("app icon", "icon", "launcher")) SettingRow(Icons.Rounded.Apps, Color(0xFFAD4275), "App icon",
+                        "Shape and colour of the LinkBin icon on your home screen") { vm.page = Page.ICONS }
+                    if (show("home header", "header", "logo")) SettingRow(Icons.Rounded.ViewAgenda, Color(0xFF4869CB), "Home header",
+                        "How the logo, name and search sit at the top") { headerDialog = true }
+                }
+            }
+        }
+
+        if (showOpening) {
+            item { SectionLabel("Opening links", "Where a tap takes you") }
+            item {
+                SettingsCard {
+                    if (show("open", "browser", "reader", "default")) SettingRow(Icons.Rounded.OpenInBrowser, Color(0xFF1E88E5), "Default way to open", modeLabel(prefs.defaultOpen)) { openDialog = true }
+                    if (show("domain", "rules", "auto-tag", "auto-folder")) SettingRow(Icons.Rounded.Rule, Color(0xFFFB8C00), "Domain rules", "Per website: how it opens, an auto-tag and an auto-bin") { rulesDialog = true }
+                    if (show("batch", "limit", "many")) SettingRow(Icons.Rounded.Layers, Color(0xFF8E24AA), "Batch open limit", "Open up to ${prefs.batchCap} links at once") { capDialog = true }
+                }
+            }
+        }
+
+        if (showDetails) {
+            item { SectionLabel("Details & offline", "Titles, icons and reading without internet") }
+            item {
+                SettingsCard {
+                    if (show("fetch", "title", "description", "icon", "details")) SettingRow(Icons.Rounded.AutoAwesome, Color(0xFFFFB300), "Fetch title, description & icon", "Filled in quietly in the background after saving",
+                        trailing = { Switch(checked = prefs.autoFetch, onCheckedChange = { prefs.saveAutoFetch(it) }) }) { prefs.saveAutoFetch(!prefs.autoFetch) }
+                    if (show("offline", "reader copy", "download")) SettingRow(Icons.Rounded.OfflinePin, Color(0xFF43A047), "Offline reader copy by default", "Read saved pages with no connection at all",
+                        trailing = { Switch(checked = prefs.offlineDefault, onCheckedChange = { prefs.saveOfflineDefault(it) }) }) { prefs.saveOfflineDefault(!prefs.offlineDefault) }
+                    if (show("fetch", "missing", "details", "now")) SettingRow(Icons.Rounded.Sync, Color(0xFF039BE5), "Fetch missing details now", "For links saved offline or imported") { vm.fetchAllPending() }
+                }
+            }
+        }
+
+        if (showQuick) {
+            item { SectionLabel("Quick save & shortcuts", "Save in one tap, from anywhere") }
+            item {
+                SettingsCard {
+                    if (show("shortcut", "home screen", "tools", "pin")) SettingRow(Icons.Rounded.PushPin, Color(0xFF0B7A75), "Shortcuts",
+                        "Choose which LinkBin tools live on your home screen") { shortcutsOpen = true }
+                    if (show("clipboard", "copied", "link", "banner")) SettingRow(Icons.Rounded.ContentPaste, Color(0xFFEF5350), "Offer to save a copied link", "A gentle banner when a link is on your clipboard",
+                        trailing = { Switch(checked = prefs.clipboardDetect, onCheckedChange = { prefs.saveClipboardDetect(it) }) }) { prefs.saveClipboardDetect(!prefs.clipboardDetect) }
+                    if (show("notification", "quick-save", "shade")) SettingRow(Icons.Rounded.Notifications, Color(0xFFFF7043), "Quick-save notification", "A “Save copied link” button in your shade",
+                        trailing = { Switch(checked = prefs.quickNotification, onCheckedChange = { on -> toggleQuick(on) }) }) { toggleQuick(!prefs.quickNotification) }
+                    if (show("share", "sheet", "any app")) SettingRow(Icons.Rounded.Share, Color(0xFF29B6F6), "Share sheet", "Share from any app, then pick a bin. Tap to test") { shareHelp = true }
+                    if (show("shortcut", "tile", "quick settings", "save link")) SettingRow(Icons.Rounded.Shortcut, Color(0xFF66BB6A), "Save-link shortcut & tile", "One-tap saving from your home screen or quick settings") { shortcutHelp = true }
+                }
+            }
+        }
+
+        if (showSecurity) {
+            item { SectionLabel("Security", "Keep your bin yours") }
+            item {
+                SettingsCard {
+                    if (show("lock", "vault", "pin", "security")) SettingRow(Icons.Rounded.Lock, Color(0xFF455A64), "Lock LinkBin", "Ask for your PIN when the app opens or returns after 30 s",
+                        trailing = { Switch(checked = prefs.lockEnabled, onCheckedChange = { vm.enableLock(it) }) }) { vm.enableLock(!prefs.lockEnabled) }
+                    if (show("pin", "code")) SettingRow(Icons.Rounded.Pin, Color(0xFF5C6BC0), if (prefs.pinHash.isEmpty()) "Set PIN" else "Change PIN", "4 to 8 digits") { pinDialog = true }
+                    if (prefs.pinHash.isNotEmpty() && show("remove", "pin", "off")) {
+                        SettingRow(Icons.Rounded.LockOpen, Color(0xFFD32F2F), "Remove PIN", "Also turns the lock off") { vm.removePin() }
+                    }
+                    if (show("fingerprint", "face", "biometric", "unlock")) SettingRow(Icons.Rounded.Fingerprint, Color(0xFF00897B), "Fingerprint or face", if (biometricAvailable) "Faster unlock — your PIN stays as backup" else "Not available on this device",
+                        trailing = { Switch(checked = prefs.biometric && biometricAvailable, onCheckedChange = { on ->
+                            if (biometricAvailable && prefs.pinHash.isNotEmpty()) prefs.saveBiometric(on) else vm.snack = com.blacklabs.linkbin.SnackEvent("Set a PIN first")
+                        }) }) {
+                        if (biometricAvailable && prefs.pinHash.isNotEmpty()) prefs.saveBiometric(!prefs.biometric) else vm.snack = com.blacklabs.linkbin.SnackEvent("Set a PIN first")
+                    }
+                }
+            }
+        }
+
+        if (showAbout) {
+            item { SectionLabel("About", "The story and the full feature guide") }
+            item {
+                SettingsCard {
+                    SettingRow(Icons.Rounded.Info, Color(0xFF0B7A75), "About LinkBin", "What's new · Every feature · Black Labs Tech") { vm.page = Page.ABOUT }
+                }
+            }
+        }
+
+        if (query.isBlank()) item {
+            Column(
+                Modifier.fillMaxWidth().padding(top = 14.dp, bottom = 4.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Image(painterResource(R.drawable.linkbin_logo), "LinkBin logo", Modifier.size(64.dp))
+                Text("LinkBin $version", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 6.dp))
+                Text("Black Labs Tech · Made with care", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
     }
 
+    // The same selectable sheet offered on first open, now reachable any time.
+    if (shortcutsOpen) {
+        com.blacklabs.linkbin.services.ShortcutSheet(
+            savedSelection = prefs.custom("shortcuts.selected", ""),
+            onPersist = { prefs.saveCustom("shortcuts.selected", it) },
+            onMessage = { vm.say(it) },
+            onDismiss = { shortcutsOpen = false }
+        )
+    }
     if (headerDialog) {
         AlertDialog(
             onDismissRequest = { headerDialog = false },
@@ -247,8 +347,8 @@ fun SettingsScreen(vm: VaultViewModel, padding: PaddingValues) {
     if (shortcutHelp) {
         AlertDialog(
             onDismissRequest = { shortcutHelp = false },
-            title = { Text("Shortcuts and tile") },
-            text = { Text("Home screen shortcut: adds a Save link button. Copy a link anywhere, tap it, choose the folder.\n\nQuick-settings tile: swipe down twice, tap the pencil (edit), then drag Save link into your tiles.\n\nYou can also long-press the LinkBin icon for Save link.") },
+            title = { Text("Save-link shortcut & tile") },
+            text = { Text("Home screen shortcut: adds a Save link button. Copy a link anywhere, tap it, choose the folder.\n\nQuick-settings tile: swipe down twice, tap the pencil (edit), then drag Save link into your tiles.\n\nYou can also long-press the LinkBin icon for Save link.\n\nFor tool shortcuts (Cleaner, Explorer, Passwords…), use Settings → Shortcuts.") },
             confirmButton = {
                 TextButton(onClick = {
                     shortcutHelp = false
@@ -331,9 +431,12 @@ fun SettingsScreen(vm: VaultViewModel, padding: PaddingValues) {
 }
 
 @Composable
-private fun SectionLabel(text: String) {
-    Text(text.uppercase(), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.padding(start = 8.dp, top = 10.dp), letterSpacing = 1.sp)
+private fun SectionLabel(text: String, hint: String = "") {
+    Column(Modifier.padding(start = 8.dp, top = 12.dp, bottom = 2.dp)) {
+        Text(text.uppercase(), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary,
+            fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
+        if (hint.isNotEmpty()) Text(hint, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
 }
 
 /** How the Settings page draws its rows (Customizations → Settings page style). */
@@ -453,18 +556,42 @@ fun SettingRow(
 }
 
 @Composable
-private fun ProfileCard(name: String, sub: String, photo: String, onClick: () -> Unit) {
-    Surface(onClick = onClick, shape = MaterialTheme.shapes.extraLarge, color = MaterialTheme.colorScheme.primaryContainer, modifier = Modifier.fillMaxWidth()) {
-        Row(Modifier.padding(18.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(62.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary), contentAlignment = Alignment.Center) {
-                if (photo.isNotBlank()) AsyncImage(photo, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-                else Text(name.take(1).uppercase(), color = MaterialTheme.colorScheme.onPrimary, style = MaterialTheme.typography.headlineSmall)
+private fun ProfileCard(name: String, sub: String, photo: String, guest: Boolean, onClick: () -> Unit) {
+    val cs = MaterialTheme.colorScheme
+    Surface(
+        onClick = onClick, shape = RoundedCornerShape(28.dp), modifier = Modifier.fillMaxWidth(),
+        color = Color.Transparent, border = BorderStroke(1.dp, cs.outline.copy(alpha = 0.12f))
+    ) {
+        Row(
+            Modifier.background(Brush.linearGradient(listOf(cs.primaryContainer, cs.secondaryContainer.copy(alpha = 0.65f))))
+                .padding(18.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            if (guest) {
+                Image(painterResource(R.drawable.linkbin_logo), "LinkBin logo", Modifier.size(68.dp))
+            } else {
+                Box(Modifier.size(68.dp).clip(CircleShape).background(cs.primary), contentAlignment = Alignment.Center) {
+                    if (photo.isNotBlank()) AsyncImage(photo, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                    else Text(name.take(1).uppercase(), color = cs.onPrimary, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                }
             }
             Column(Modifier.weight(1f).padding(horizontal = 16.dp)) {
-                Text(name, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(sub, style = MaterialTheme.typography.bodyMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(
+                    if (guest) "Welcome, Guest" else name,
+                    style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.ExtraBold,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis, color = cs.onPrimaryContainer
+                )
+                Text(sub, style = MaterialTheme.typography.bodyMedium, maxLines = 3, overflow = TextOverflow.Ellipsis, color = cs.onPrimaryContainer.copy(alpha = 0.82f))
+                Spacer(Modifier.height(8.dp))
+                Surface(shape = RoundedCornerShape(50), color = cs.primary) {
+                    Text(
+                        if (guest) "Sign in" else "Manage account",
+                        style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, color = cs.onPrimary,
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)
+                    )
+                }
             }
-            Icon(Icons.Rounded.ChevronRight, null)
+            Icon(Icons.Rounded.ChevronRight, null, tint = cs.onPrimaryContainer.copy(alpha = 0.7f))
         }
     }
 }

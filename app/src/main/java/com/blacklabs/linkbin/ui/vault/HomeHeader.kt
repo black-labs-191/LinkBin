@@ -66,7 +66,7 @@ fun HomeHeader(vm: VaultViewModel, text: String, onText: (String) -> Unit) {
             SearchField(text, onText, Modifier.fillMaxWidth())
         }
         "inline" -> SearchField(text, onText, pad.padding(vertical = 6.dp)) {
-            Image(logo, null, Modifier.padding(start = 2.dp).size(26.dp), contentScale = androidx.compose.ui.layout.ContentScale.Fit)
+            Image(logo, null, Modifier.padding(start = 2.dp).size(32.dp), contentScale = androidx.compose.ui.layout.ContentScale.Fit)
         }
         "card" -> Surface(
             shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.primaryContainer,
@@ -74,7 +74,7 @@ fun HomeHeader(vm: VaultViewModel, text: String, onText: (String) -> Unit) {
         ) {
             Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Image(logo, null, Modifier.size(46.dp), contentScale = androidx.compose.ui.layout.ContentScale.Fit)
+                    Image(logo, null, Modifier.size(56.dp), contentScale = androidx.compose.ui.layout.ContentScale.Fit)
                     Column(Modifier.padding(start = 12.dp)) {
                         Text("Your bin", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onPrimaryContainer)
                         Text("${links.count { !it.archived }} links · ${folders.size} folders", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onPrimaryContainer)
@@ -84,13 +84,13 @@ fun HomeHeader(vm: VaultViewModel, text: String, onText: (String) -> Unit) {
             }
         }
         "compact" -> Row(pad.padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Image(logo, null, Modifier.size(38.dp), contentScale = androidx.compose.ui.layout.ContentScale.Fit)
+            Image(logo, null, Modifier.size(46.dp), contentScale = androidx.compose.ui.layout.ContentScale.Fit)
             SearchField(text, onText, Modifier.weight(1f))
         }
         else -> Column(pad.padding(top = 6.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 com.blacklabs.linkbin.ui.common.LogoTitle(Modifier.weight(1f))
-                com.blacklabs.linkbin.ui.common.ProfileAvatar(vm.auth.account, 40.dp) {
+                com.blacklabs.linkbin.ui.common.ProfileAvatar(vm.auth.account, 44.dp) {
                     vm.page = if (vm.auth.account == null) com.blacklabs.linkbin.Page.AUTH else com.blacklabs.linkbin.Page.ACCOUNT
                 }
             }

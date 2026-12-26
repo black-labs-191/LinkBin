@@ -132,6 +132,9 @@ fun AppCloneScreen(vm: VaultViewModel, padding: PaddingValues) {
     var step1Open by remember { mutableStateOf<Boolean?>(null) }
     var step2Open by remember { mutableStateOf<Boolean?>(null) }
     var step4Open by remember { mutableStateOf<Boolean?>(null) }
+    com.blacklabs.linkbin.InnerBackHandler(step1Open == true || step2Open == true || step4Open == true) {
+        step1Open = false; step2Open = false; step4Open = false
+    }
 
     // Reading the registry through prefs subscribes to its snapshot state,
     // so the list updates as soon as the engine saves a new clone.
@@ -442,7 +445,7 @@ fun AppCloneScreen(vm: VaultViewModel, padding: PaddingValues) {
             StepShell(
                 number = 3,
                 title = "Clone an app",
-                subtitle = "Pick an app — the clone gets its own login and data",
+                subtitle = "Pick an app — split apps clone as a full set, with its own login",
                 status = step3Status,
                 statusText = if (clones.isNotEmpty()) "${clones.size} made" else null,
                 expanded = true,
@@ -531,7 +534,13 @@ fun AppCloneScreen(vm: VaultViewModel, padding: PaddingValues) {
                                         modifier = Modifier.padding(top = 6.dp)
                                     )
                                     Text(
-                                        if (reason == null) "Tap to clone" else "Can't clone",
+                                        when {
+                                            reason != null -> "Can't clone"
+                                            app.hasSplits ->
+                                                "Tap to clone · " +
+                                                    (CloneEngine.splitBadge(app) ?: "split app")
+                                            else -> "Tap to clone"
+                                        },
                                         fontSize = 11.sp,
                                         color = if (reason == null) {
                                             MaterialTheme.colorScheme.primary
@@ -644,6 +653,7 @@ fun AppCloneScreen(vm: VaultViewModel, padding: PaddingValues) {
         CloneDialog(
             app = app,
             existingCount = cloneCounts[app.pkg] ?: 0,
+            microStatus = micro,
             onDismiss = { cloneTarget = null },
             onCreate = { name, iconKey ->
                 cloneTarget = null
@@ -677,8 +687,14 @@ fun AppCloneScreen(vm: VaultViewModel, padding: PaddingValues) {
         ConfirmDialog(
             title = "Delete this clone record?",
             message = "This removes \"${record.name}\" from My clones and deletes its " +
-                "built APK (${sizeText(record.apkSize)}). The installed clone itself " +
-                "is not uninstalled, and its data is not touched.",
+                (if (record.isSplitClone) {
+                    "built APK set (base + ${record.splitCount} splits, " +
+                        "${sizeText(record.apkSize)}). "
+                } else {
+                    "built APK (${sizeText(record.apkSize)}). "
+                }) +
+                "The installed clone itself is not uninstalled, and its data " +
+                "is not touched.",
             confirm = "Delete",
             onDismiss = { deleteTarget = null },
             onConfirm = {
@@ -692,7 +708,13 @@ fun AppCloneScreen(vm: VaultViewModel, padding: PaddingValues) {
         AlertDialog(
             onDismissRequest = { infoTarget = null },
             title = { Text("Why ${app.label} can't be cloned") },
-            text = { Text(reason) },
+            text = {
+                Text(
+                    reason + (CloneEngine.splitDetail(app)?.let { detail ->
+                        "\n\nInstalled as ${CloneEngine.splitBadge(app)}: $detail."
+                    } ?: "")
+                )
+            },
             confirmButton = {
                 TextButton(onClick = { infoTarget = null }) { Text("Got it") }
             }
@@ -925,7 +947,8 @@ private fun JobCard(job: CloneJob, onDismiss: () -> Unit) {
         CloneStage.PATCHING -> "Giving it a new identity"
         CloneStage.SIGNING -> "Signing the clone"
         CloneStage.INSTALLING -> "Installing — confirm on screen"
-        CloneStage.DONE -> "Done"
+        CloneStage.DONE -> "Installed"
+        CloneStage.QUEUED -> "Built — queued to install, not installed yet"
         CloneStage.FAILED -> "Failed"
     }
     val fraction by animateFloatAsState(
@@ -953,6 +976,11 @@ private fun JobCard(job: CloneJob, onDismiss: () -> Unit) {
                         tint = MaterialTheme.colorScheme.error,
                         modifier = Modifier.size(26.dp)
                     )
+                    CloneStage.QUEUED -> Icon(
+                        Icons.Rounded.InstallMobile, null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(26.dp)
+                    )
                     else -> CircularProgressIndicator(
                         Modifier.size(24.dp), strokeWidth = 3.dp
                     )
@@ -966,7 +994,20 @@ private fun JobCard(job: CloneJob, onDismiss: () -> Unit) {
                         overflow = TextOverflow.Ellipsis
                     )
                     Text(
+                        "${job.sourceLabel} · ${job.sourcePackage} → " +
+                            job.clonePackage,
+                        fontSize = 11.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
                         stageLabel +
+                            (if (job.splitCount > 0) {
+                                " · base + ${job.splitCount} splits"
+                            } else {
+                                ""
+                            }) +
                             if (!job.finished) " · ${(fraction * 100).toInt()}%" else "",
                         fontSize = 13.sp,
                         fontWeight = FontWeight.SemiBold,
@@ -1059,8 +1100,9 @@ private fun EmptyClones(onStart: () -> Unit) {
             )
             Text(
                 "Clone WhatsApp for a second number, or any app for a second " +
-                    "account. You can make as many clones as you like — each one " +
-                    "keeps its own login and data.",
+                    "account. Split apps (WhatsApp, Facebook, Messenger…) are " +
+                    "cloned as a full set. You can make as many clones as you " +
+                    "like — each one keeps its own login and data.",
                 fontSize = 13.sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(top = 6.dp)
@@ -1141,10 +1183,17 @@ private fun CloneRecordCard(
                     )
                 }
             }
-            Row(
+            FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
                 modifier = Modifier.padding(top = 12.dp)
             ) {
+                if (record.isSplitClone) {
+                    CloneMetaChip(
+                        Icons.Rounded.Layers,
+                        "Base + ${record.splitCount} splits"
+                    )
+                }
                 CloneMetaChip(Icons.Rounded.Storage, sizeText(record.apkSize))
                 if (record.versionName.isNotBlank()) {
                     CloneMetaChip(null, "v${record.versionName}")
@@ -1279,6 +1328,10 @@ private fun AppCloneRow(
                             )
                         }
                     }
+                    CloneEngine.splitBadge(app)?.let { badge ->
+                        Spacer(Modifier.width(8.dp))
+                        CloneMetaChip(Icons.Rounded.Layers, badge)
+                    }
                 }
                 Text(
                     "${app.pkg} · ${sizeText(app.size)}" +
@@ -1288,6 +1341,16 @@ private fun AppCloneRow(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
+                if (reason == null) {
+                    CloneEngine.splitDetail(app)?.let { detail ->
+                        Text(
+                            detail,
+                            fontSize = 12.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(top = 3.dp)
+                        )
+                    }
+                }
                 when {
                     reason != null -> Text(
                         "Can't be cloned — tap to see why",
@@ -1326,6 +1389,7 @@ private fun AppCloneRow(
 private fun CloneDialog(
     app: AppInfo,
     existingCount: Int,
+    microStatus: MicroG.Status?,
     onDismiss: () -> Unit,
     onCreate: (String, String) -> Unit
 ) {
@@ -1377,6 +1441,20 @@ private fun CloneDialog(
                     label = { Text("Clone name") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth().padding(top = 10.dp)
+                )
+                CloneEngine.compatibilityNote(app)?.let { note ->
+                    Text(
+                        note,
+                        fontSize = 13.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(top = 12.dp)
+                    )
+                }
+                Text(
+                    MicroG.cloneSignInNote(microStatus),
+                    fontSize = 13.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 10.dp)
                 )
                 Text(
                     "What happens:\n" +

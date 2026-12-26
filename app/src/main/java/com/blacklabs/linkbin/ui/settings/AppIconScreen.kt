@@ -11,9 +11,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.ui.draw.alpha
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -125,7 +123,14 @@ fun IconSample(shape: String, color: String, size: Dp, selected: Boolean = false
         contentAlignment = Alignment.Center
     ) {
         when (shape) {
-            "none", "nonelight" -> Image(painterResource(R.drawable.linkbin_logo), null, Modifier.size(size * 0.96f).then(glow))
+            // Opaque backdrop, exactly like the launcher icon: cream, or night for the glow variant.
+            "none", "nonelight" -> Box(
+                Modifier.size(size).softShadow(RoundedCornerShape(30), 5.dp).clip(RoundedCornerShape(30))
+                    .background(if (shape == "nonelight") AppIcons.brushOf("night") else AppIcons.brushOf("cream")),
+                contentAlignment = Alignment.Center
+            ) {
+                Image(painterResource(R.drawable.linkbin_logo), null, Modifier.size(size * 0.92f).then(glow))
+            }
             "system" -> Box(
                 Modifier.size(size).softShadow(RoundedCornerShape(30), 5.dp).clip(RoundedCornerShape(30)).background(AppIcons.brushOf(color))
                     .then(if (color == "white" || color == "cream") Modifier.border(0.5.dp, Color.Black.copy(alpha = 0.12f), RoundedCornerShape(30)) else Modifier),
@@ -134,18 +139,20 @@ fun IconSample(shape: String, color: String, size: Dp, selected: Boolean = false
                 Image(painterResource(R.drawable.linkbin_logo), null, Modifier.size(size * 0.88f).then(glow))
             }
             else -> {
-                // the vector is 108 wide with the border inside 22..86, so draw it 108/64 times bigger
-                val id = remember(shape, color) { AppIcons.shapeDrawable(ctx, shape, color) }
-                Box(Modifier.requiredSize(size * 1.69f), contentAlignment = Alignment.Center) {
-                    if (id != 0) {
-                        Image(
-                            painterResource(id), null,
-                            Modifier.fillMaxSize().offset(y = 2.dp).alpha(0.18f),
-                            colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(Color.Black)
-                        )
-                        Image(painterResource(id), null, Modifier.fillMaxSize())
+                // Cream tile behind the shape (night/black/graphite keep their dark tile),
+                // matching the adaptive icon so no black ring shows in the drawer or recents.
+                val backdrop = when (color) { "black", "night", "graphite" -> color; else -> "cream" }
+                Box(
+                    Modifier.size(size).softShadow(RoundedCornerShape(30), 5.dp).clip(RoundedCornerShape(30))
+                        .background(AppIcons.brushOf(backdrop)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    // the vector is 108 wide with the border inside 22..86, so draw it 108/64 times bigger
+                    val id = remember(shape, color) { AppIcons.shapeDrawable(ctx, shape, color) }
+                    Box(Modifier.requiredSize(size * 1.69f), contentAlignment = Alignment.Center) {
+                        if (id != 0) Image(painterResource(id), null, Modifier.fillMaxSize())
+                        Image(painterResource(R.drawable.linkbin_logo), null, Modifier.fillMaxSize(0.49f).then(glow))
                     }
-                    Image(painterResource(R.drawable.linkbin_logo), null, Modifier.fillMaxSize(0.45f).then(glow))
                 }
             }
         }

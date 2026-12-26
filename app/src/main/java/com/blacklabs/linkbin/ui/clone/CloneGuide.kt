@@ -701,8 +701,10 @@ internal fun WhatsAppRestoreGuide(
 
     NumberedGuideStep(
         1, "Clone WhatsApp",
-        "In Step 3 below, find WhatsApp and tap Clone. The clone is a separate " +
-            "app with empty chats — your original WhatsApp is not changed."
+        "In Step 3 below, find WhatsApp and tap Clone. WhatsApp is a split " +
+            "app, so its base APK and installed splits are copied, renamed " +
+            "and signed together and installed as one set. The clone is a " +
+            "separate app with empty chats — your original WhatsApp is not changed."
     )
     NumberedGuideStep(
         2, "Open the clone and verify your number",
@@ -746,6 +748,13 @@ internal fun WhatsAppRestoreGuide(
         }
     }
 
+    GuideNote(
+        "A clone is signed with LinkBin's key, not WhatsApp's, so WhatsApp " +
+            "can treat it as a modified/unofficial app and may restrict the " +
+            "number. That check is WhatsApp's and LinkBin does not bypass it — " +
+            "prefer a second number you can afford to lose over your main number.",
+        Icons.Rounded.Shield
+    )
     GuideNote(
         "No Google Drive backup? WhatsApp can also restore a local backup file. " +
             "Before verifying, copy your backup into the clone's own folder — " +
@@ -897,15 +906,21 @@ internal fun HonestLimitsCard() {
                 Icons.Rounded.Warning,
                 "Some apps refuse to be clones",
                 "A clone is signed with LinkBin's key, not the developer's. " +
-                    "Banking, DRM and licence-checked apps may notice and refuse " +
-                    "to run. LinkBin does not bypass those checks."
+                    "Banking, DRM, licence-checked and Play Integrity-checked " +
+                    "apps may notice and refuse to run or sign in, and Google " +
+                    "API keys restricted to the original package + signature " +
+                    "may refuse the clone. Installing is not a promise the app " +
+                    "will accept it, and LinkBin does not bypass those checks."
             )
             LimitRow(
                 Icons.Rounded.Apps,
-                "Split and system apps are refused, with the reason shown",
-                "Apps installed as several pieces, system apps and Google core " +
-                    "apps would break as copies, so LinkBin says why instead of " +
-                    "making a broken clone."
+                "Split apps clone as a full set; system apps are refused",
+                "Apps installed as a base APK plus splits (WhatsApp, Facebook, " +
+                    "Messenger and most large Play Store apps) are cloned with " +
+                    "every split this phone uses, renamed and signed together " +
+                    "and installed in one go. System apps and Google core apps " +
+                    "would still break as copies, so LinkBin says why and " +
+                    "suggests an alternative instead of making a broken clone."
             )
             LimitRow(
                 Icons.Rounded.Sync,

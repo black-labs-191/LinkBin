@@ -38,6 +38,7 @@ fun TagsScreen(vm: VaultViewModel, padding: PaddingValues) {
     val links by vm.allLinks.collectAsStateWithLifecycle()
     var showDomains by remember { mutableStateOf(false) }
     var term by remember { mutableStateOf("") }
+    com.blacklabs.linkbin.InnerBackHandler(showDomains || term.isNotEmpty()) { showDomains = false; term = "" }
     var renaming by remember { mutableStateOf<String?>(null) }
 
     Column(Modifier.fillMaxSize().padding(top = padding.calculateTopPadding())) {
