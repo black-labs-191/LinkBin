@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Basket artwork for the no-inner-tile icons (phone's shape): 60dp inside
+     the 108dp canvas, inside the safe zone, never clipped by the mask.
+     A separate name so the percentage insets in drawable-v26 (which win over
+     drawable/ on Android 8+) cannot change its size. -->
+<inset xmlns:android="http://schemas.android.com/apk/res/android"
+    android:drawable="@drawable/linkbin_logo"
+    android:inset="24dp" />

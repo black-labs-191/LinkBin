@@ -1,3 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Basket artwork with comfortable padding: 60dp inside the 108dp canvas,
+     inside the adaptive-icon safe zone, so no launcher mask clips it. -->
 <inset xmlns:android="http://schemas.android.com/apk/res/android"
     android:drawable="@drawable/linkbin_logo"
-    android:inset="5dp" />
+    android:inset="24dp" />

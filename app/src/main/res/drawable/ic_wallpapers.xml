@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Wallpapers logo: a phone showing a sunset-over-mountains wallpaper with
+     a shuffle sparkle — home/lock wallpapers, endlessly changing. Colourful
+     tile in the LinkBin shortcut style, glyph only, no letters. Layered
+     translucent shapes give the gradient look without vector gradients. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <!-- tile: violet base -->
+    <path android:fillColor="#FF6C47E0" android:pathData="M28,2 h52 a26,26 0 0 1 26,26 v52 a26,26 0 0 1 -26,26 h-52 a26,26 0 0 1 -26,-26 v-52 a26,26 0 0 1 26,-26 z" />
+    <!-- deep indigo shade sweeping in from the bottom-right (gradient look) -->
+    <path android:fillColor="#FF2A1A6E" android:fillAlpha="0.55"
+        android:pathData="M106,44 L106,80 a26,26 0 0 1 -26,26 L44,106 Q78,84 92,58 Q100,44 106,44 Z" />
+    <!-- magenta light from the top-left -->
+    <path android:fillColor="#FFE75CFF" android:fillAlpha="0.38"
+        android:pathData="M2,64 L2,28 a26,26 0 0 1 26,-26 L64,2 Q34,16 18,40 Q8,54 2,64 Z" />
+    <path android:fillColor="#FFFFFF" android:fillAlpha="0.14" android:pathData="M62,10 a30,30 0 1 0 60,0 a30,30 0 1 0 -60,0 z" />
+    <path android:fillColor="#FFFFFF" android:fillAlpha="0.10" android:pathData="M-18,100 a24,24 0 1 0 48,0 a24,24 0 1 0 -48,0 z" />
+    <!-- phone body -->
+    <path android:fillColor="#FFFFFFFF"
+        android:pathData="M40,16 h28 a8,8 0 0 1 8,8 v60 a8,8 0 0 1 -8,8 h-28 a8,8 0 0 1 -8,-8 v-60 a8,8 0 0 1 8,-8 z" />
+    <!-- wallpaper on the phone: sunset sky -->
+    <path android:fillColor="#FFF2762E"
+        android:pathData="M38,24 h32 a4,4 0 0 1 4,4 v52 a4,4 0 0 1 -4,4 h-32 a4,4 0 0 1 -4,-4 v-52 a4,4 0 0 1 4,-4 z" />
+    <path android:fillColor="#FFD6336C" android:fillAlpha="0.65"
+        android:pathData="M34,52 L74,36 L74,80 a4,4 0 0 1 -4,4 h-32 a4,4 0 0 1 -4,-4 Z" />
+    <!-- sun -->
+    <path android:fillColor="#FFFFC857" android:pathData="M60,34 a8,8 0 1 0 16,0 a8,8 0 1 0 -16,0 z" />
+    <!-- mountains -->
+    <path android:fillColor="#FF24304D" android:pathData="M34,84 L48,60 L57,72 L63,64 L74,80 L74,80 a4,4 0 0 1 -4,4 h-32 a4,4 0 0 1 -4,-4 Z" />
+    <path android:fillColor="#FF0E1E3A" android:fillAlpha="0.55" android:pathData="M34,84 L44,68 L52,78 L58,72 L74,84 Z" />
+    <!-- notch -->
+    <path android:fillColor="#FF24304D" android:pathData="M48,19.5 h12 a2,2 0 0 1 0,4 h-12 a2,2 0 0 1 0,-4 z" />
+    <!-- shuffle sparkle: a fresh wallpaper, again and again -->
+    <path android:fillColor="#FF35F1E8" android:strokeColor="#FFFFFFFF" android:strokeWidth="2.4"
+        android:strokeLineJoin="round"
+        android:pathData="M82,66 Q84.2,73.8 92,76 Q84.2,78.2 82,86 Q79.8,78.2 72,76 Q79.8,73.8 82,66 Z" />
+    <path android:fillColor="#FFFFFFFF" android:fillAlpha="0.95"
+        android:pathData="M24,22 Q25.4,26.6 30,28 Q25.4,29.4 24,34 Q22.6,29.4 18,28 Q22.6,26.6 24,22 Z" />
+</vector>

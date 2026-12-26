@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- "No border" icon: basket artwork at 60dp inside the 108dp canvas, with
+     comfortable padding on every side and no clipping by the mask. -->
+<inset xmlns:android="http://schemas.android.com/apk/res/android"
+    android:drawable="@drawable/linkbin_logo"
+    android:inset="24dp" />

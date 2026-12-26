@@ -1,25 +1,42 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- LinkKeys mark: a rounded keyboard slab with key dots and a link arc. No letters. -->
+<!-- LinkKeys mark: a light cream keyboard slab with violet keys and a link arc.
+     Cream fill pops on dark backgrounds; the warm outline + violet keys keep it
+     clearly visible on white/light backgrounds too. No letters. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
+    <!-- soft drop shadow so the cream slab lifts off light surfaces -->
     <path
-        android:fillColor="#101828"
+        android:fillColor="#2A1B5E"
+        android:fillAlpha="0.18"
+        android:pathData="M22,18h68a14,14 0,0 1,14 14v52a14,14 0,0 1,-14 14h-68a14,14 0,0 1,-14 -14v-52a14,14 0,0 1,14 -14z" />
+    <!-- cream slab with warm outline -->
+    <path
+        android:fillColor="#FFF6E8"
+        android:strokeColor="#D9B98A"
+        android:strokeWidth="2.5"
         android:pathData="M20,14h68a14,14 0,0 1,14 14v52a14,14 0,0 1,-14 14h-68a14,14 0,0 1,-14 -14v-52a14,14 0,0 1,14 -14z" />
+    <!-- suggestion bar -->
     <path
-        android:fillColor="#7C5CFF"
+        android:fillColor="#EFE3FF"
         android:pathData="M18,34h72v6h-72z" />
+    <!-- keys -->
     <path
-        android:fillColor="#FFFFFF"
+        android:fillColor="#4C2FBF"
         android:pathData="M22,50h10v9h-10zM38,50h10v9h-10zM54,50h10v9h-10zM70,50h10v9h-10zM30,65h10v9h-10zM46,65h10v9h-10zM62,65h10v9h-10z" />
+    <!-- spacebar -->
     <path
-        android:fillColor="#22C3E6"
+        android:fillColor="#0E9BB5"
         android:pathData="M38,81h32v7h-32z" />
+    <!-- link arc -->
     <path
         android:strokeColor="#7C5CFF"
         android:strokeWidth="4"
         android:strokeLineCap="round"
         android:pathData="M40,26a16,10 0,0 1,28 0" />
+    <path
+        android:fillColor="#FF7A59"
+        android:pathData="M51,21h6v6h-6z" />
 </vector>

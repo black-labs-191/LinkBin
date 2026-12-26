@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Basket artwork over a shape tile: the tile spans 23..85 of the 108dp
+     canvas, so a 30dp inset (48dp artwork) leaves comfortable padding on
+     every side inside the tile and nothing is clipped. A separate name to
+     bypass the percentage insets in drawable-v26. -->
+<inset xmlns:android="http://schemas.android.com/apk/res/android"
+    android:drawable="@drawable/linkbin_logo"
+    android:inset="30dp" />
