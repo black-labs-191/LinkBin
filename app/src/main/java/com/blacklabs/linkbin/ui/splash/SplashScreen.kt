@@ -333,29 +333,30 @@ internal fun FeaturePillRows(u: Float, modifier: Modifier = Modifier, reveal: Fl
             ) {
                 pills.forEach { pill ->
                     Row(
-                        Modifier.weight(pill.label.length.toFloat())
+                        Modifier.weight(pill.label.length.toFloat() + 7f)
                             .shadow((4f * u).dp, RoundedCornerShape(50), clip = false)
                             .clip(RoundedCornerShape(50))
                             .background(Color.White.copy(alpha = 0.94f * rowReveal))
                             .border(1.dp, WarmBorder.copy(alpha = rowReveal), RoundedCornerShape(50))
-                            .padding(horizontal = (9f * u).dp, vertical = (9f * u).dp),
+                            .padding(horizontal = (7f * u).dp, vertical = (8f * u).dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.Center
                     ) {
                         Box(
-                            Modifier.size((34f * u).dp).clip(CircleShape)
+                            Modifier.size((30f * u).dp).clip(CircleShape)
                                 .background(pill.tint.copy(alpha = 0.14f * rowReveal)),
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(
-                                pill.icon, null, Modifier.size((21f * u).dp),
+                                pill.icon, null, Modifier.size((18f * u).dp),
                                 tint = pill.tint.copy(alpha = rowReveal)
                             )
                         }
                         Spacer(Modifier.width((7f * u).dp))
                         Text(
                             pill.label, color = InkNavy.copy(alpha = rowReveal),
-                            fontSize = (26f * u).sp, fontWeight = FontWeight.SemiBold, maxLines = 1
+                            fontSize = (23f * u).sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
+                            softWrap = false
                         )
                     }
                 }

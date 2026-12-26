@@ -256,8 +256,8 @@ fun AuthScreen(vm: VaultViewModel, firstRun: Boolean) {
                 letterSpacing = (-1).sp, modifier = Modifier.offset(y = (-10).dp)
             )
             Text(
-                "BLACK LABS TECH", color = InkNavy.copy(alpha = 0.8f), fontSize = 11.5.sp,
-                fontWeight = FontWeight.SemiBold, letterSpacing = 3.4.sp,
+                "BLACK LABS TECH", color = InkNavy.copy(alpha = 0.85f), fontSize = 15.sp,
+                fontWeight = FontWeight.ExtraBold, letterSpacing = 4.sp,
                 modifier = Modifier.offset(y = (-8).dp)
             )
             FeaturePillRows(
@@ -331,13 +331,46 @@ fun AuthScreen(vm: VaultViewModel, firstRun: Boolean) {
                     shape = RoundedCornerShape(16.dp), colors = fieldColors,
                     visualTransformation = PasswordVisualTransformation(),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password), modifier = Modifier.fillMaxWidth())
-                error?.let {
-                    Text(it, color = Color(0xFFC62828), fontSize = 13.sp,
-                        modifier = Modifier.padding(top = 10.dp), textAlign = TextAlign.Center)
+                error?.let { raw ->
+                    var showDetails by remember { mutableStateOf(false) }
+                    val friendly = when {
+                        raw.contains("DEVELOPER_ERROR") || raw.contains("cancelled by the account chooser") ||
+                            raw.contains("TYPE_USER_CANCELED") ->
+                            "Google sign-in could not finish. The app fingerprint still needs " +
+                                "adding in Firebase (one-time setup) — or continue as guest below."
+                        raw.length > 140 -> "Sign-in could not finish. Please try again, or continue as guest."
+                        else -> raw
+                    }
+                    Column(
+                        Modifier.fillMaxWidth().padding(top = 12.dp)
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(Color(0xFFFFF1F1))
+                            .border(1.dp, Color(0xFFF3C2C2), RoundedCornerShape(16.dp))
+                            .padding(horizontal = 14.dp, vertical = 10.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Text(friendly, color = Color(0xFFB3261E), fontSize = 13.sp,
+                            lineHeight = 18.sp, textAlign = TextAlign.Center)
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            TextButton(onClick = {
+                                val cm = ctx.getSystemService(android.content.ClipboardManager::class.java)
+                                cm?.setPrimaryClip(android.content.ClipData.newPlainText(
+                                    "LinkBin SHA-1",
+                                    "72:74:AC:45:22:F3:6A:B7:2A:C6:39:72:CB:17:F4:F9:7B:24:61:DE"))
+                                vm.snack = SnackEvent("Fingerprint copied")
+                            }) { Text("Copy fingerprint", color = TealLink, fontSize = 12.5.sp) }
+                            TextButton(onClick = { showDetails = !showDetails }) {
+                                Text(if (showDetails) "Hide details" else "Details",
+                                    color = MutedInk, fontSize = 12.5.sp)
+                            }
+                        }
+                        if (showDetails) Text(
+                            raw + "\n" + auth.diagnosticLine(),
+                            color = MutedInk, fontSize = 10.5.sp, lineHeight = 14.sp,
+                            textAlign = TextAlign.Center
+                        )
+                    }
                 }
-                Text(auth.diagnosticLine(), color = Color(0xFF5B6B82), fontSize = 10.5.sp,
-                    lineHeight = 14.sp,
-                    modifier = Modifier.padding(top = 8.dp), textAlign = TextAlign.Center)
                 Spacer(Modifier.height(16.dp))
                 Box(
                     Modifier.fillMaxWidth().height(56.dp)

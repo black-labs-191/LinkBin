@@ -3,4 +3,4 @@
      inside the shape tile (23..85) with padding on every side. -->
 <inset xmlns:android="http://schemas.android.com/apk/res/android"
     android:drawable="@drawable/linkbin_logo"
-    android:inset="28%" />
+    android:inset="35%" />

@@ -8,7 +8,6 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.LinearGradient
 import android.graphics.Paint
-import android.graphics.RadialGradient
 import android.graphics.RectF
 import android.graphics.Shader
 import android.graphics.SweepGradient
@@ -19,16 +18,13 @@ import android.view.View
 import android.view.animation.LinearInterpolator
 import com.blacklabs.linkbin.R
 import kotlin.math.cos
-import kotlin.math.hypot
 import kotlin.math.sin
-import kotlin.random.Random
 
 /**
  * The classic full-screen cleaning screen shown while LinkBin hibernates apps or
  * clears caches: progress ring + percent, the current app (icon, name, done/total),
- * MB freed so far, a Cancel button, and the tap-the-junk mini game so waiting is
- * not boring. Plain Android drawing so it works from the accessibility helper on
- * every Android version; the game is purely visual and never touches the job.
+ * MB freed so far and a Cancel button. Plain, calm Android drawing so it works
+ * from the accessibility helper on every Android version.
  */
 class CleanerView(context: Context, private val onCancel: () -> Unit) : View(context) {
     var title = "Cleaning"
@@ -38,15 +34,7 @@ class CleanerView(context: Context, private val onCancel: () -> Unit) : View(con
     var total = 0
     var mode = "Cleaning"
     var freedBytes = 0L
-    var score = 0
-        private set
 
-    private class Bubble(var x: Float, var y: Float, val r: Float, val speed: Float, val hue: Int, var pop: Float = -1f)
-    private val bubbles = mutableListOf<Bubble>()
-    private var combo = 0
-    private var bestCombo = 0
-    private var spawnIn = 0f
-    private var lastFrame = 0L
 
     private var t = 0f
     private var shown = 0f
@@ -61,45 +49,12 @@ class CleanerView(context: Context, private val onCancel: () -> Unit) : View(con
             t = it.animatedValue as Float
             val target = if (total == 0) 0f else done.toFloat() / total
             shown += (target - shown) * 0.12f
-            stepGame()
             invalidate()
         }
     }
 
-    override fun onAttachedToWindow() { super.onAttachedToWindow(); lastFrame = System.nanoTime(); anim.start() }
+    override fun onAttachedToWindow() { super.onAttachedToWindow(); anim.start() }
     override fun onDetachedFromWindow() { anim.cancel(); super.onDetachedFromWindow() }
-
-    private fun stepGame() {
-        val now = System.nanoTime()
-        val dt = ((now - lastFrame) / 1e9f).coerceIn(0f, 0.05f)
-        lastFrame = now
-        if (width == 0 || height == 0) return
-        spawnIn -= dt
-        if (spawnIn <= 0f && bubbles.size < 7) {
-            spawnIn = 0.55f + Random.nextFloat() * 0.5f
-            val r = (26 + Random.nextInt(16)) * dp
-            bubbles += Bubble(
-                x = r + Random.nextFloat() * (width - 2 * r),
-                y = height * 0.60f,
-                r = r,
-                speed = (70 + Random.nextInt(70)) * dp,
-                hue = Random.nextInt(360)
-            )
-        }
-        val basketY = height - 190 * dp
-        val it = bubbles.iterator()
-        while (it.hasNext()) {
-            val b = it.next()
-            if (b.pop >= 0f) {
-                b.pop += dt * 3.2f
-                if (b.pop >= 1f) it.remove()
-            } else {
-                b.y += b.speed * dt
-                b.x += sin(t * 6.28f + b.hue) * 18 * dp * dt
-                if (b.y - b.r > basketY + 30 * dp) { it.remove(); combo = 0 }
-            }
-        }
-    }
 
     override fun onDraw(c: Canvas) {
         val w = width.toFloat(); val h = height.toFloat()
@@ -147,33 +102,6 @@ class CleanerView(context: Context, private val onCancel: () -> Unit) : View(con
         c.drawRoundRect(RectF(36 * dp, barY, w - 36 * dp, barY + 8 * dp), 4 * dp, 4 * dp, p)
         p.color = Color.parseColor("#3DD8C4")
         c.drawRoundRect(RectF(36 * dp, barY, 36 * dp + (w - 72 * dp) * shown.coerceIn(0f, 1f), barY + 8 * dp), 4 * dp, 4 * dp, p)
-        // game: tap the falling junk bubbles before they pass the basket
-        text.textSize = 14 * dp; text.typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-        c.drawText("Tap the junk bubbles!  Score $score" + if (combo > 1) "  ·  Combo ×$combo" else "", cx, barY + 34 * dp, text)
-        val basketY = h - 190 * dp
-        for (b in bubbles) {
-            val scale = if (b.pop >= 0f) 1f + b.pop * 0.9f else 1f
-            val alpha = if (b.pop >= 0f) (255 * (1f - b.pop)).toInt().coerceIn(0, 255) else 235
-            val col = Color.HSVToColor(alpha, floatArrayOf(b.hue.toFloat(), 0.55f, 0.95f))
-            p.shader = RadialGradient(b.x - b.r * 0.3f, b.y - b.r * 0.3f, b.r * scale,
-                Color.argb(alpha, 255, 255, 255), col, Shader.TileMode.CLAMP)
-            c.drawCircle(b.x, b.y, b.r * scale, p)
-            p.shader = null
-            text.textSize = b.r * 0.62f; text.color = Color.argb(alpha, 40, 40, 60)
-            c.drawText("junk", b.x, b.y + b.r * 0.22f, text)
-            text.color = Color.WHITE
-        }
-        // basket
-        p.color = Color.parseColor("#FFB25E")
-        val bw2 = 74 * dp
-        val basket = android.graphics.Path().apply {
-            moveTo(cx - bw2, basketY); lineTo(cx + bw2, basketY)
-            lineTo(cx + bw2 * 0.72f, basketY + 52 * dp); lineTo(cx - bw2 * 0.72f, basketY + 52 * dp); close()
-        }
-        c.drawPath(basket, p)
-        p.color = Color.parseColor("#E8561A")
-        c.drawRoundRect(RectF(cx - bw2 - 6 * dp, basketY - 10 * dp, cx + bw2 + 6 * dp, basketY + 4 * dp), 7 * dp, 7 * dp, p)
-        logo?.let { c.drawBitmap(it, null, RectF(cx - 18 * dp, basketY + 8 * dp, cx + 18 * dp, basketY + 44 * dp), p) }
         // cancel pill
         val bw = 150 * dp; val bh = 48 * dp; val by = h - 104 * dp
         cancelBox.set(cx - bw / 2, by, cx + bw / 2, by + bh)
@@ -196,14 +124,6 @@ class CleanerView(context: Context, private val onCancel: () -> Unit) : View(con
     override fun onTouchEvent(e: MotionEvent): Boolean {
         if (e.action == MotionEvent.ACTION_DOWN) {
             if (cancelBox.contains(e.x, e.y)) { onCancel(); return true }
-            val hit = bubbles.filter { it.pop < 0f }.minByOrNull { hypot(it.x - e.x, it.y - e.y) }
-            if (hit != null && hypot(hit.x - e.x, hit.y - e.y) <= hit.r * 1.35f) {
-                hit.pop = 0f
-                combo++
-                if (combo > bestCombo) bestCombo = combo
-                score += 10 + (combo - 1) * 2
-                invalidate()
-            }
         }
         return true
     }

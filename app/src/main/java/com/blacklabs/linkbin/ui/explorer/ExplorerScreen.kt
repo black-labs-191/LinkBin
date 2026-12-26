@@ -36,6 +36,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
@@ -64,6 +65,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
@@ -319,6 +321,12 @@ fun ExplorerScreen(vm: VaultViewModel) {
     val dir = File(curPath() ?: root)
     // Shared overflow menu (header ⋮ and bottom-bar More show the same items).
     val menuItems: @Composable () -> Unit = {
+        DropdownMenuItem(text = { Text("Back") }, leadingIcon = { Icon(Icons.AutoMirrored.Rounded.ArrowBack, null) },
+            onClick = { menu = false; bottomMenu = false; navBack() })
+        DropdownMenuItem(text = { Text("Forward") }, leadingIcon = { Icon(Icons.AutoMirrored.Rounded.ArrowForward, null) },
+            onClick = { menu = false; bottomMenu = false; navForward() })
+        DropdownMenuItem(text = { Text("Up one folder") }, leadingIcon = { Icon(Icons.Rounded.ArrowUpward, null) },
+            onClick = { menu = false; bottomMenu = false; goUp() })
         DropdownMenuItem(text = { Text("New folder") }, leadingIcon = { Icon(Icons.Rounded.CreateNewFolder, null) }, onClick = { menu = false; bottomMenu = false; ask = "newfolder" })
         DropdownMenuItem(text = { Text("New file") }, leadingIcon = { Icon(Icons.Rounded.NoteAdd, null) }, onClick = { menu = false; bottomMenu = false; ask = "newfile" })
         DropdownMenuItem(text = { Text("Search here") }, leadingIcon = { Icon(Icons.Rounded.Search, null) },
@@ -673,30 +681,31 @@ fun ExplorerScreen(vm: VaultViewModel) {
                 onCopy = { clip = curSel().map { File(it) } to false; setSel(emptySet()) }, onCut = { clip = curSel().map { File(it) } to true; setSel(emptySet()) },
                 onDelete = { ask = "delete" },
                 onSelectAll = { setSel(FileOps.list(dir, hidden).map { it.path }.toSet()) }, onMore = { ask = it })
-            // MT Manager bottom toolbar: back · forward · new · swap/dual · up · more
-            FxBottomBar(theme,
-                canBack = hist().isNotEmpty(), canForward = fwd().isNotEmpty(), dual = dual,
-                onBack = { navBack() }, onForward = { navForward() },
-                onAdd = { addMenu = true },
-                onSwap = { if (dual) swapPanes() else setDual(true) },
-                onUp = { goUp() },
-                onMore = { bottomMenu = true },
-                moreMenu = {
-                    DropdownMenu(expanded = bottomMenu, onDismissRequest = { bottomMenu = false }) { menuItems() }
-                },
-                addMenu = {
-                DropdownMenu(expanded = addMenu, onDismissRequest = { addMenu = false }) {
-                    DropdownMenuItem(text = { Text("New folder") }, leadingIcon = { Icon(Icons.Rounded.CreateNewFolder, null) },
-                        onClick = { addMenu = false; ask = "newfolder" })
-                    DropdownMenuItem(text = { Text("New file") }, leadingIcon = { Icon(Icons.Rounded.NoteAdd, null) },
-                        onClick = { addMenu = false; ask = "newfile" })
-                    if (!dual) DropdownMenuItem(text = { Text("Open dual pane") }, leadingIcon = { Icon(Icons.Rounded.ViewColumn, null) },
-                        onClick = { addMenu = false; setDual(true) })
-                    DropdownMenuItem(text = { Text("Explorer themes…") }, leadingIcon = { Icon(Icons.Rounded.Palette, null) },
-                        onClick = { addMenu = false; showThemes = true })
-                }
-                }
-            )
+        }
+        // New-action FAB (the old bottom bar is gone; Up/Search/More live in
+        // the top toolbar, Back/Forward/Up/New/Dual also in the overflow).
+        if (access && curPath() != null && kind == null) Box(
+            Modifier.align(Alignment.BottomEnd).navigationBarsPadding()
+                .padding(end = 18.dp, bottom = 18.dp + (if (curSel().isNotEmpty()) 62.dp else 0.dp))
+        ) {
+            Box(
+                Modifier.size(56.dp).shadow(10.dp, RoundedCornerShape(18.dp), clip = false)
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(Brush.linearGradient(listOf(theme.accent, mix(theme.accent, theme.header, 0.35f))))
+                    .clickable { addMenu = true },
+                contentAlignment = Alignment.Center
+            ) { Icon(Icons.Rounded.Add, "New", Modifier.size(28.dp), tint = theme.onAccent) }
+            DropdownMenu(expanded = addMenu, onDismissRequest = { addMenu = false }) {
+                DropdownMenuItem(text = { Text("New folder") }, leadingIcon = { Icon(Icons.Rounded.CreateNewFolder, null) },
+                    onClick = { addMenu = false; ask = "newfolder" })
+                DropdownMenuItem(text = { Text("New file") }, leadingIcon = { Icon(Icons.Rounded.NoteAdd, null) },
+                    onClick = { addMenu = false; ask = "newfile" })
+                DropdownMenuItem(text = { Text(if (dual) "Swap panes" else "Open dual pane") },
+                    leadingIcon = { Icon(Icons.Rounded.ViewColumn, null) },
+                    onClick = { addMenu = false; if (dual) swapPanes() else setDual(true) })
+                DropdownMenuItem(text = { Text("Explorer themes…") }, leadingIcon = { Icon(Icons.Rounded.Palette, null) },
+                    onClick = { addMenu = false; showThemes = true })
+            }
         }
         // Floating paste bar: stays while browsing anywhere until pasted or cancelled.
         clip?.let { (list, cut) ->
@@ -704,7 +713,7 @@ fun ExplorerScreen(vm: VaultViewModel) {
                 count = list.size, cut = cut,
                 destination = curPath()?.let { if (it == root) "Internal" else File(it).name.ifBlank { "Internal" } },
                 modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding()
-                    .padding(start = 12.dp, end = 12.dp, bottom = 78.dp + (if (curSel().isNotEmpty()) 62.dp else 0.dp) + (if (dual && curSel().isNotEmpty()) 48.dp else 0.dp))
+                    .padding(start = 12.dp, end = 12.dp, bottom = 86.dp + (if (curSel().isNotEmpty()) 62.dp else 0.dp) + (if (dual && curSel().isNotEmpty()) 48.dp else 0.dp))
                     .fillMaxWidth(),
                 onCancel = { clip = null },
                 onPaste = { paste(null) }

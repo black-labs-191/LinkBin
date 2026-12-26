@@ -1000,11 +1000,18 @@ object CloneEngine {
                     )
                         .setInputApk(unsignedFiles[index])
                         .setOutputApk(signed)
+                        // Sign EVERY part v1+v2+v3 with the same key. minSdk is
+                        // pinned low on purpose: apksig skips v1 (JAR) signing
+                        // when minSdk >= 24, but config-split manifests often
+                        // declare no uses-sdk, so verification/install then
+                        // expects a v1 signature and the split "did not
+                        // verify" (empty error list). v1+v2+v3 at minSdk 21
+                        // verifies on every part, base and splits alike.
                         .setV1SigningEnabled(true)
                         .setV2SigningEnabled(true)
-                        .setV3SigningEnabled(false)
+                        .setV3SigningEnabled(true)
                         .setV4SigningEnabled(false)
-                        .setMinSdkVersion(if (fresh.minSdk > 0) fresh.minSdk else 24)
+                        .setMinSdkVersion(21)
                         .build()
                         .sign()
                 } catch (e: Exception) {
@@ -1026,7 +1033,7 @@ object CloneEngine {
                 job.message = "$partText — verifying…"
                 job.fraction = (0.90 + 0.05 * (index + 1).toDouble() / parts.size).toFloat()
                 val verifyResult = try {
-                    ApkVerifier.Builder(signed).build().verify()
+                    ApkVerifier.Builder(signed).setMinCheckedPlatformVersion(21).build().verify()
                 } catch (e: Exception) {
                     throw CloneException(
                         "The built ${part.label} could not be verified " +
@@ -1035,8 +1042,8 @@ object CloneEngine {
                     )
                 }
                 if (!verifyResult.isVerified) {
-                    val issue = verifyResult.errors.firstOrNull()?.toString()
-                        ?: "signature did not verify"
+                    val issue = (verifyResult.errors + verifyResult.warnings)
+                        .firstOrNull()?.toString() ?: "signature did not verify"
                     throw CloneException(
                         "The built ${part.label} did not verify: $issue. " +
                             "The whole clone set was discarded."

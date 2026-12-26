@@ -350,7 +350,8 @@ fun fxFolderGlyph(name: String): ImageVector? = when (name.lowercase()) {
 /** A folder drawn in the theme's folder style: classic tabbed folder, tile, outline, gradient… */
 @Composable
 fun FxFolderShape(theme: FxTheme, size: Dp, glyph: ImageVector? = null, modifier: Modifier = Modifier) {
-    val folder = theme.folder
+    // Classic amber folder like a traditional file manager, in every theme.
+    val folder = Color(0xFFF5A623)
     val mark = glyph ?: Icons.Rounded.Folder
     when (theme.folderStyle) {
         FxFolderStyle.CLASSIC, FxFolderStyle.GRADIENT -> Box(modifier.size(size)) {
@@ -429,7 +430,6 @@ fun FxFileArt(theme: FxTheme, file: File, size: Dp, modifier: Modifier = Modifie
     val (icon, color) = fxIconFor(file)
     val ext = file.extension.lowercase()
     val isPhoto = ext in setOf("jpg", "jpeg", "png", "gif", "webp", "bmp", "heic")
-    val corner = RoundedCornerShape(theme.corner.coerceAtMost(size * 0.34f))
     if (ApkIcons.isAppFile(file)) {
         val ctx = LocalContext.current
         val appIcon by produceState(ApkIcons.cached(file), file.path, file.length(), file.lastModified()) {
@@ -441,34 +441,48 @@ fun FxFileArt(theme: FxTheme, file: File, size: Dp, modifier: Modifier = Modifie
             return
         }
     }
-    Box(
-        modifier.size(size).clip(corner).then(
-            when {
-                isPhoto -> Modifier
-                theme.iconStyle == FxIconStyle.BADGE -> Modifier.background(color)
-                theme.iconStyle == FxIconStyle.COLORED -> Modifier.background(color.copy(alpha = 0.15f))
-                theme.iconStyle == FxIconStyle.MONO -> Modifier.background(theme.accent.copy(alpha = 0.15f))
-                else -> Modifier
-            }
-        ),
-        contentAlignment = Alignment.Center
-    ) {
-        if (isPhoto) AsyncImage(file, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-        else {
-            if (theme.iconStyle == FxIconStyle.BADGE) Box(
-                Modifier.fillMaxSize().background(
-                    Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.30f), Color.Transparent, Color.Black.copy(alpha = 0.16f)))
-                )
+    if (isPhoto) {
+        Box(modifier.size(size).clip(RoundedCornerShape(size * 0.16f))) {
+            AsyncImage(file, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+        }
+        return
+    }
+    // Document-style icon like a classic file manager: white page, folded
+    // corner, the type glyph, and a coloured label band naming the type
+    // (PDF red, ZIP archive, DOC blue, XLS green, PPT orange, JSON teal...).
+    val label = when (ext) {
+        "" -> "FILE"
+        "jpeg" -> "JPG"
+        else -> ext.uppercase().take(4)
+    }
+    Box(modifier.size(size), contentAlignment = Alignment.Center) {
+        Box(
+            Modifier.width(size * 0.78f).height(size * 0.96f)
+                .clip(RoundedCornerShape(size * 0.10f))
+                .background(Color.White)
+                .border(1.dp, Color(0xFFD8DEE6), RoundedCornerShape(size * 0.10f))
+        ) {
+            // folded top-right corner
+            Box(
+                Modifier.align(Alignment.TopEnd).size(size * 0.26f)
+                    .background(mix(color, Color.White, 0.55f))
             )
             Icon(
-                icon, null, Modifier.size(size * 0.56f),
-                tint = when (theme.iconStyle) {
-                    FxIconStyle.BADGE -> Color.White
-                    FxIconStyle.COLORED -> color
-                    FxIconStyle.MONO -> theme.accent
-                    FxIconStyle.PLAIN -> theme.subText
-                }
+                icon, null,
+                Modifier.align(Alignment.Center).offset(y = (-size * 0.14f)).size(size * 0.42f),
+                tint = color
             )
+            Box(
+                Modifier.align(Alignment.BottomCenter).fillMaxWidth()
+                    .height(size * 0.30f)
+                    .background(Brush.horizontalGradient(listOf(color, mix(color, Color.Black, 0.22f)))),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    label, color = Color.White, fontWeight = FontWeight.ExtraBold,
+                    fontSize = (size.value * 0.20f).sp, maxLines = 1, softWrap = false
+                )
+            }
         }
     }
 }

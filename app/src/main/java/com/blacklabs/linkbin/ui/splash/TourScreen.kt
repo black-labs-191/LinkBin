@@ -196,6 +196,7 @@ fun TourScreen(prefs: Prefs? = null, onFinished: () -> Unit) {
     ) {
         Column(
             Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()
+                .padding(horizontal = 4.dp)
         ) {
             Row(
                 Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 10.dp),
@@ -224,7 +225,7 @@ fun TourScreen(prefs: Prefs? = null, onFinished: () -> Unit) {
                 }
             }
 
-            HorizontalPager(pager, Modifier.weight(1f)) { page ->
+            HorizontalPager(pager, Modifier.weight(1f).fillMaxWidth()) { page ->
                 val offset = (pager.currentPage - page) + pager.currentPageOffsetFraction
                 Box(
                     Modifier.fillMaxSize().graphicsLayer {
@@ -240,7 +241,7 @@ fun TourScreen(prefs: Prefs? = null, onFinished: () -> Unit) {
 
             // dots + navigation
             Column(
-                Modifier.fillMaxWidth().padding(horizontal = 22.dp, vertical = 12.dp),
+                Modifier.fillMaxWidth().padding(horizontal = 26.dp, vertical = 12.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
@@ -400,8 +401,8 @@ private fun FounderPage(t: Float) {
     ) {
         Spacer(Modifier.height(8.dp))
         Text(
-            "BLACK LABS TECH", color = TealLink, fontSize = 12.sp,
-            fontWeight = FontWeight.ExtraBold, letterSpacing = 2.8.sp,
+            "BLACK LABS TECH", color = TealLink, fontSize = 17.sp,
+            fontWeight = FontWeight.ExtraBold, letterSpacing = 3.6.sp,
             textAlign = TextAlign.Center
         )
         Spacer(Modifier.height(6.dp))
@@ -449,10 +450,6 @@ private fun FounderPage(t: Float) {
             )
         }
 
-        Spacer(Modifier.height(18.dp))
-        BoxWithConstraints(Modifier.fillMaxWidth()) {
-            FeaturePillRows(minOf(maxWidth.value, 560f) / SCENE_W, Modifier.fillMaxWidth())
-        }
         Spacer(Modifier.height(14.dp))
     }
 }

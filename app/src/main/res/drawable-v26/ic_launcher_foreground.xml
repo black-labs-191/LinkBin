@@ -3,4 +3,4 @@
      safe zone with comfortable padding, never clipped. -->
 <inset xmlns:android="http://schemas.android.com/apk/res/android"
     android:drawable="@drawable/linkbin_logo"
-    android:inset="22%" />
+    android:inset="34%" />

@@ -241,10 +241,9 @@ open class AutoService : AccessibilityService() {
         job = null
         timeout?.let { main.removeCallbacks(it) }
         lastResults = results.toList()
-        lastScore = cleanerView?.score ?: 0
+        lastScore = 0
         lastResult = if (j == null) "" else "${if (j.mode == Mode.STOP) "Hibernated" else "Cleaned the cache of"} $done of ${j.pkgs.size} apps" +
             (if (results.size > done) " · ${results.size - done} skipped" else "") +
-            (if (lastScore > 0) " · game score $lastScore" else "")
         removeOverlay()
         try {
             startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
@@ -263,7 +262,7 @@ open class AutoService : AccessibilityService() {
         val lp = WindowManager.LayoutParams(
             WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
-            PixelFormat.TRANSLUCENT
+            PixelFormat.OPAQUE
         )
         try { wm.addView(view, lp); overlay = view; cleanerView = view } catch (_: Exception) { }
     }

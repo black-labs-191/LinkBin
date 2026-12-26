@@ -4,4 +4,4 @@
      every side inside the tile. -->
 <inset xmlns:android="http://schemas.android.com/apk/res/android"
     android:drawable="@drawable/linkbin_logo"
-    android:inset="30dp" />
+    android:inset="38dp" />
