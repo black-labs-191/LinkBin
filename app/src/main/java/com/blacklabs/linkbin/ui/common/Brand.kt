@@ -43,10 +43,10 @@ import com.blacklabs.linkbin.auth.Account
 @Composable
 fun LogoTitle(
     modifier: Modifier = Modifier,
-    logo: Dp = 50.dp,
+    logo: Dp = 58.dp,
     title: String = "LinkBin",
     subtitle: String = "BLACK LABS TECH",
-    titleSize: Int = 27
+    titleSize: Int = 29
 ) {
     Row(modifier, verticalAlignment = Alignment.CenterVertically) {
         Image(painterResource(R.drawable.linkbin_logo), "LinkBin logo", Modifier.size(logo))

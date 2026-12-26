@@ -1,9 +1,11 @@
 package com.blacklabs.linkbin.ui.explorer
 
-import com.blacklabs.linkbin.ui.common.ToolPill
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -15,6 +17,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -24,10 +27,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
@@ -48,6 +49,8 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.TextField
+import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -61,7 +64,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -78,7 +86,6 @@ import com.blacklabs.linkbin.explorer.TransferProgress
 import com.blacklabs.linkbin.ui.common.AlertDialog
 import com.blacklabs.linkbin.ui.common.IconPickerDialog
 import com.blacklabs.linkbin.ui.common.sizeText
-import com.blacklabs.linkbin.ui.settings.PageHeader
 import com.blacklabs.linkbin.ui.theme.LocalLook
 import com.blacklabs.linkbin.ui.theme.mix
 import kotlinx.coroutines.Dispatchers
@@ -134,6 +141,8 @@ fun ExplorerScreen(vm: VaultViewModel) {
     var bottomMenu by remember { mutableStateOf(false) }
     var addMenu by remember { mutableStateOf(false) }
     var searchQ by remember { mutableStateOf<String?>(null) }
+    var filter by remember { mutableStateOf("All") }
+    var sortMenu by remember { mutableStateOf(false) }
     var ask by remember { mutableStateOf<String?>(null) }   // newfolder · newfile · rename · zip · delete · info
     var archive by remember { mutableStateOf<File?>(null) }
     val bookmarks = prefs.custom("fx.bookmarks", "").split('\n').filter { it.isNotBlank() }
@@ -172,7 +181,7 @@ fun ExplorerScreen(vm: VaultViewModel) {
             if (tabs.isEmpty()) tabs.add(p) else tabs[tabIndex.coerceIn(0, tabs.lastIndex)] = p
             prefs.saveCustom("fx.last", p)
         }
-        setSel(emptySet()); searchQ = null; kind = null
+        setSel(emptySet()); searchQ = null; kind = null; filter = "All"
     }
     fun go(p: String?) {
         if (p == null) { path = null; activeB = false; selected = emptySet(); searchQ = null; kind = null; return }
@@ -295,34 +304,185 @@ fun ExplorerScreen(vm: VaultViewModel) {
         return "${sizeText(v.total - v.free)}/${sizeText(v.total)}"
     }
 
+    // Storage roots + well-known folders, shared by the breadcrumb and the toolbar row.
+    val roots = remember { volumes.map { (if (it.path == root) "Internal" else it.name) to it.path } }
+    val places = remember { roots + FileOps.quickPlaces() }
+    // Folder/file counts for the header subtitle (active pane).
+    val headerCounts by produceState<Pair<Int, Int>?>(null, curPath(), refresh, hidden) {
+        val here = curPath()
+        value = null
+        value = if (here == null) null else withContext(Dispatchers.IO) {
+            val items = FileOps.list(File(here), hidden)
+            items.count { it.isDirectory } to items.count { it.isFile }
+        }
+    }
+    val dir = File(curPath() ?: root)
+    // Shared overflow menu (header ⋮ and bottom-bar More show the same items).
+    val menuItems: @Composable () -> Unit = {
+        DropdownMenuItem(text = { Text("New folder") }, leadingIcon = { Icon(Icons.Rounded.CreateNewFolder, null) }, onClick = { menu = false; bottomMenu = false; ask = "newfolder" })
+        DropdownMenuItem(text = { Text("New file") }, leadingIcon = { Icon(Icons.Rounded.NoteAdd, null) }, onClick = { menu = false; bottomMenu = false; ask = "newfile" })
+        DropdownMenuItem(text = { Text("Search here") }, leadingIcon = { Icon(Icons.Rounded.Search, null) },
+            onClick = { menu = false; bottomMenu = false; searchQ = if (searchQ == null) "" else null })
+        DropdownMenuItem(text = { Text((if (dual) "✓ " else "") + "Dual pane") }, leadingIcon = { Icon(Icons.Rounded.ViewColumn, null) },
+            onClick = { menu = false; bottomMenu = false; setDual(!dual) })
+        if (dual) DropdownMenuItem(text = { Text("Swap panes") }, leadingIcon = { Icon(Icons.Rounded.SwapHoriz, null) },
+            onClick = { menu = false; bottomMenu = false; swapPanes() })
+        DropdownMenuItem(text = { Text("Explorer themes…") }, leadingIcon = { Icon(Icons.Rounded.Palette, null) },
+            onClick = { menu = false; bottomMenu = false; showThemes = true })
+        ViewModes.forEach { (k, l) ->
+            DropdownMenuItem(text = { Text((if (view == k) "✓ " else "") + "$l view") },
+                onClick = { menu = false; bottomMenu = false; view = k; prefs.saveCustom("fx.view", k) })
+        }
+        SortModes.forEach { (k, l) ->
+            DropdownMenuItem(text = { Text((if (sort == k) "✓ " else "") + "Sort by ${l.lowercase()}") }, onClick = { menu = false; bottomMenu = false; sort = k; prefs.saveCustom("fx.sort", k) })
+        }
+        DropdownMenuItem(text = { Text((if (foldersFirst) "✓ " else "") + "Folders first") },
+            onClick = { menu = false; bottomMenu = false; foldersFirst = !foldersFirst; prefs.saveCustom("fx.foldersFirst", if (foldersFirst) "1" else "") })
+        DropdownMenuItem(text = { Text((if (hidden) "✓ " else "") + "Show hidden files") }, onClick = { menu = false; bottomMenu = false; hidden = !hidden; prefs.saveCustom("fx.hidden", if (hidden) "1" else "") })
+        if (dir.isDirectory) DropdownMenuItem(text = { Text("Folder icon…") }, leadingIcon = { Icon(Icons.Rounded.Folder, null) },
+            onClick = { menu = false; bottomMenu = false; iconForFolder = dir })
+        DropdownMenuItem(text = { Text(if (dir.path in bookmarks) "Remove bookmark" else "Bookmark this folder") }, leadingIcon = { Icon(Icons.Rounded.Bookmark, null) }, onClick = {
+            menu = false; bottomMenu = false
+            prefs.saveCustom("fx.bookmarks", (if (dir.path in bookmarks) bookmarks - dir.path else bookmarks + dir.path).joinToString("\n"))
+        })
+        DropdownMenuItem(text = { Text("Add folder to home screen") }, leadingIcon = { Icon(Icons.Rounded.AddToHomeScreen, null) }, onClick = {
+            menu = false; bottomMenu = false; vm.pinAsk = com.blacklabs.linkbin.PinAsk("fx:" + dir.path, dir.name.ifBlank { "Storage" }, 0xFFF2B705)
+        })
+        DropdownMenuItem(text = { Text("Select all") }, onClick = {
+            menu = false; bottomMenu = false; setSel(FileOps.list(dir, hidden).map { it.path }.toSet())
+        })
+    }
+
     Surface(Modifier.fillMaxSize(), color = theme.bg) {
       Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
-            PageHeader("File explorer", if (dual) "Dual pane · ${theme.name}" else if (mode == "basic") "Storage & categories" else "Tabs & file operations", onBack = { vm.page = null }) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(onClick = { showThemes = true }, modifier = Modifier.size(38.dp)) { Icon(Icons.Rounded.Palette, "Explorer themes", Modifier.size(21.dp)) }
-                    IconButton(onClick = { setDual(!dual) }, modifier = Modifier.size(38.dp)) {
-                        Icon(Icons.Rounded.ViewColumn, if (dual) "Single pane" else "Dual pane", Modifier.size(21.dp),
-                            tint = if (dual) theme.accent else MaterialTheme.colorScheme.onSurface)
-                    }
-                    Row(Modifier.clip(RoundedCornerShape(20.dp)).background(MaterialTheme.colorScheme.surfaceContainerHigh)) {
-                        listOf("basic" to "Basic", "advanced" to "Advanced").forEach { (k, l) ->
-                            Text(l, Modifier.clip(RoundedCornerShape(20.dp)).background(if (mode == k) MaterialTheme.colorScheme.primary else Color.Transparent)
-                                .clickable { mode = k; prefs.saveCustom("fx.mode", k); if (k == "advanced" && path == null) go(tabs.getOrNull(tabIndex) ?: root) }
-                                .padding(horizontal = 9.dp, vertical = 6.dp), color = if (mode == k) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface, fontSize = 13.sp)
+            // One header block on the theme's chrome surface: title/mode row, then the
+            // path pill (breadcrumb or search) — no separate light header + dark path bars.
+            Column(Modifier.fillMaxWidth().background(fxChromeBrush(theme))) {
+                FxTopBar(
+                    theme = theme,
+                    title = when {
+                        kind != null -> kindLabel(kind!!)
+                        curPath() == null -> "File explorer"
+                        curPath() == root -> "Internal storage"
+                        else -> File(curPath()!!).name.ifBlank { "Storage" }
+                    },
+                    subtitle = when {
+                        kind != null -> "Library · ${theme.name}"
+                        curPath() == null ->
+                            if (mode == "basic") "Storage, folders & library · ${theme.name}"
+                            else "Tabs & file operations · ${theme.name}"
+                        else -> buildString {
+                            if (dual) append("Dual pane · ")
+                            val counts = headerCounts
+                            if (counts != null) append("${counts.first} folders · ${counts.second} files")
+                            else append(theme.name)
+                            diskText(curPath()!!)?.let { append(" · Disk $it") }
+                        }
+                    },
+                    mode = mode,
+                    onBack = { vm.page = null },
+                    onMode = { k ->
+                        mode = k; prefs.saveCustom("fx.mode", k)
+                        if (k == "advanced" && path == null) go(tabs.getOrNull(tabIndex) ?: root)
+                    },
+                    onThemes = { showThemes = true }
+                )
+                if (access && curPath() != null && kind == null) {
+                    Row(
+                        Modifier.fillMaxWidth().padding(start = 10.dp, end = 4.dp, bottom = 9.dp, top = 2.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(7.dp)
+                    ) {
+                        Box(
+                            Modifier.size(38.dp).clip(RoundedCornerShape(13.dp))
+                                .background(theme.onHeader.copy(alpha = 0.12f))
+                                .clickable { goUp() },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(Icons.Rounded.ArrowUpward, "Up one folder",
+                                Modifier.size(18.dp), tint = theme.onHeader)
+                        }
+                        Box(
+                            Modifier.weight(1f).clip(RoundedCornerShape(14.dp))
+                                .background(theme.onHeader.copy(alpha = 0.12f))
+                                .border(1.dp, theme.onHeader.copy(alpha = 0.14f), RoundedCornerShape(14.dp))
+                        ) {
+                            if (searchQ != null) TextField(
+                                value = searchQ ?: "",
+                                onValueChange = { searchQ = it },
+                                singleLine = true,
+                                placeholder = {
+                                    Text("Search in ${dir.name.ifBlank { "storage" }} and below",
+                                        color = theme.onHeader.copy(alpha = 0.60f), fontSize = 13.5.sp)
+                                },
+                                leadingIcon = {
+                                    Icon(Icons.Rounded.Search, null, Modifier.size(18.dp),
+                                        tint = theme.onHeader.copy(alpha = 0.75f))
+                                },
+                                trailingIcon = {
+                                    if (!searchQ.isNullOrEmpty()) IconButton(onClick = { searchQ = "" }) {
+                                        Icon(Icons.Rounded.Close, "Clear search", Modifier.size(18.dp),
+                                            tint = theme.onHeader.copy(alpha = 0.75f))
+                                    }
+                                },
+                                textStyle = androidx.compose.ui.text.TextStyle(color = theme.onHeader, fontSize = 14.sp),
+                                colors = TextFieldDefaults.colors(
+                                    focusedContainerColor = Color.Transparent,
+                                    unfocusedContainerColor = Color.Transparent,
+                                    focusedIndicatorColor = Color.Transparent,
+                                    unfocusedIndicatorColor = Color.Transparent,
+                                    cursorColor = theme.accent
+                                ),
+                                modifier = Modifier.fillMaxWidth().height(44.dp)
+                            ) else BreadcrumbBar(
+                                dir.path, roots,
+                                Modifier.fillMaxWidth().padding(horizontal = 5.dp, vertical = 4.dp),
+                                theme = theme
+                            ) { go(it) }
+                        }
+                        Box(
+                            Modifier.size(38.dp).clip(RoundedCornerShape(13.dp))
+                                .background(if (searchQ != null) theme.accent else theme.onHeader.copy(alpha = 0.12f))
+                                .clickable { searchQ = if (searchQ == null) "" else null },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(Icons.Rounded.Search, "Search here", Modifier.size(19.dp),
+                                tint = if (searchQ != null) theme.onAccent else theme.onHeader)
+                        }
+                        Box {
+                            IconButton(onClick = { menu = true }, modifier = Modifier.size(38.dp)) {
+                                Icon(Icons.Rounded.MoreVert, "More", Modifier.size(20.dp), tint = theme.onHeader)
+                            }
+                            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) { menuItems() }
                         }
                     }
                 }
             }
             if (!access) {
-                Column(Modifier.fillMaxWidth().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Icon(Icons.Rounded.SdStorage, null, Modifier.size(64.dp), tint = theme.accent)
-                    Text("Allow access to all files", fontWeight = FontWeight.Bold, fontSize = 18.sp, color = theme.text, modifier = Modifier.padding(top = 12.dp))
-                    Text("LinkBin needs this to show every file and folder on your phone, like any file manager.", textAlign = TextAlign.Center, color = theme.subText)
-                    Button(onClick = {
-                        if (android.os.Build.VERSION.SDK_INT >= 30) FileOps.askAllFiles(ctx)
-                        else legacyAsk.launch(arrayOf(android.Manifest.permission.READ_EXTERNAL_STORAGE, android.Manifest.permission.WRITE_EXTERNAL_STORAGE))
-                    }, modifier = Modifier.padding(top = 16.dp)) { Text("Allow") }
+                Column(Modifier.fillMaxWidth().padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(30.dp))
+                        .background(Brush.linearGradient(listOf(theme.header, mix(theme.header, theme.accent, 0.55f), theme.accent)))
+                        .padding(horizontal = 24.dp, vertical = 30.dp), contentAlignment = Alignment.Center) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Box(Modifier.size(84.dp).clip(RoundedCornerShape(26.dp))
+                                .background(Color.White.copy(alpha = 0.18f))
+                                .border(1.dp, Color.White.copy(alpha = 0.30f), RoundedCornerShape(26.dp)),
+                                contentAlignment = Alignment.Center) {
+                                Icon(Icons.Rounded.SdStorage, null, Modifier.size(44.dp), tint = theme.onHeader)
+                            }
+                            Text("Allow access to all files", fontWeight = FontWeight.ExtraBold, fontSize = 21.sp,
+                                color = theme.onHeader, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 16.dp))
+                            Text("LinkBin needs this to show every file and folder on your phone, like any file manager.",
+                                textAlign = TextAlign.Center, color = theme.onHeader.copy(alpha = 0.85f),
+                                fontSize = 13.5.sp, lineHeight = 19.sp, modifier = Modifier.padding(top = 6.dp))
+                            Button(onClick = {
+                                if (android.os.Build.VERSION.SDK_INT >= 30) FileOps.askAllFiles(ctx)
+                                else legacyAsk.launch(arrayOf(android.Manifest.permission.READ_EXTERNAL_STORAGE, android.Manifest.permission.WRITE_EXTERNAL_STORAGE))
+                            }, modifier = Modifier.padding(top = 18.dp).fillMaxWidth().height(52.dp),
+                                shape = RoundedCornerShape(50)) { Text("Allow access", fontWeight = FontWeight.ExtraBold) }
+                        }
+                    }
                 }
                 return@Column
             }
@@ -330,15 +490,28 @@ fun ExplorerScreen(vm: VaultViewModel) {
 
             // ---------------- Basic home
             if (path == null && kind == null) {
-                BasicHome(vm, theme, bookmarks, onOpen = { go(it) }, onKind = { kind = it })
+                BasicHome(vm, theme, bookmarks, onOpen = { go(it) }, onKind = { kind = it },
+                    onFile = { f -> tapFile(f, false) }, onDual = { setDual(true) }, onThemes = { showThemes = true })
                 return@Column
             }
             // ---------------- Basic: one kind of file (images, videos…)
             kind?.let { k ->
                 val files by produceState<List<File>?>(null, k, refresh) { value = withContext(Dispatchers.IO) { FileOps.byKind(ctx, k) } }
-                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 8.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)) {
                     IconButton(onClick = { kind = null }) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back", tint = theme.text) }
-                    Text(kindLabel(k) + (files?.let { " · ${it.size}" } ?: ""), fontWeight = FontWeight.Bold, fontSize = 18.sp, color = theme.text)
+                    val kindArt = FxKinds.firstOrNull { it.key == k }
+                    if (kindArt != null) Box(Modifier.size(42.dp).clip(RoundedCornerShape(14.dp))
+                        .background(Brush.linearGradient(listOf(kindArt.color, mix(kindArt.color, Color.Black, 0.30f)))),
+                        contentAlignment = Alignment.Center) {
+                        Icon(kindArt.icon, null, tint = Color.White, modifier = Modifier.size(23.dp))
+                    }
+                    Column(Modifier.padding(start = 11.dp)) {
+                        Text(files?.let { "${it.size} files on this phone" } ?: "Counting files…",
+                            fontWeight = FontWeight.Bold, fontSize = 14.sp, color = theme.text)
+                        Text("Long-press to select · tap to open",
+                            fontSize = 11.5.sp, color = theme.subText)
+                    }
                 }
                 val list = files
                 if (list == null) Box(Modifier.fillMaxWidth().padding(40.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = theme.accent) }
@@ -349,81 +522,91 @@ fun ExplorerScreen(vm: VaultViewModel) {
                 return@Column
             }
 
-            val dir = File(curPath() ?: root)
-            // Shared overflow menu (header ⋮ and bottom-bar More show the same items).
-            val menuItems: @Composable () -> Unit = {
-                DropdownMenuItem(text = { Text("New folder") }, leadingIcon = { Icon(Icons.Rounded.CreateNewFolder, null) }, onClick = { menu = false; bottomMenu = false; ask = "newfolder" })
-                DropdownMenuItem(text = { Text("New file") }, leadingIcon = { Icon(Icons.Rounded.NoteAdd, null) }, onClick = { menu = false; bottomMenu = false; ask = "newfile" })
-                DropdownMenuItem(text = { Text("Search here") }, leadingIcon = { Icon(Icons.Rounded.Search, null) },
-                    onClick = { menu = false; bottomMenu = false; searchQ = if (searchQ == null) "" else null })
-                DropdownMenuItem(text = { Text((if (dual) "✓ " else "") + "Dual pane") }, leadingIcon = { Icon(Icons.Rounded.ViewColumn, null) },
-                    onClick = { menu = false; bottomMenu = false; setDual(!dual) })
-                if (dual) DropdownMenuItem(text = { Text("Swap panes") }, leadingIcon = { Icon(Icons.Rounded.SwapHoriz, null) },
-                    onClick = { menu = false; bottomMenu = false; swapPanes() })
-                DropdownMenuItem(text = { Text("Explorer themes…") }, leadingIcon = { Icon(Icons.Rounded.Palette, null) },
-                    onClick = { menu = false; bottomMenu = false; showThemes = true })
-                ViewModes.forEach { (k, l) ->
-                    DropdownMenuItem(text = { Text((if (view == k) "✓ " else "") + "$l view") },
-                        onClick = { menu = false; bottomMenu = false; view = k; prefs.saveCustom("fx.view", k) })
+            // Single toolbar row on the list background: Advanced tabs, places, view,
+            // sort and filters as one scrollable strip of theme chips.
+            Row(
+                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())
+                    .padding(horizontal = 10.dp, vertical = 7.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                if (mode == "advanced" && !dual) {
+                    tabs.forEachIndexed { i, tabPath ->
+                        Row(
+                            Modifier.height(34.dp).clip(RoundedCornerShape(50))
+                                .background(if (i == tabIndex) theme.accent else theme.surface)
+                                .border(1.dp, if (i == tabIndex) theme.accent else theme.subText.copy(alpha = 0.28f), RoundedCornerShape(50))
+                                .clickable { tabIndex = i; activeB = false; go(tabs[i]) }
+                                .padding(start = 11.dp, end = 5.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(Icons.Rounded.Folder, null, Modifier.size(15.dp),
+                                tint = if (i == tabIndex) theme.onAccent else theme.accent)
+                            Text(" " + (if (tabPath == root) "Internal" else File(tabPath).name).take(14),
+                                fontSize = 12.5.sp, maxLines = 1,
+                                fontWeight = if (i == tabIndex) FontWeight.ExtraBold else FontWeight.SemiBold,
+                                color = if (i == tabIndex) theme.onAccent else theme.text)
+                            if (tabs.size > 1) Box(
+                                Modifier.size(24.dp).clip(RoundedCornerShape(50)).clickable {
+                                    tabs.removeAt(i); tabIndex = tabIndex.coerceAtMost(tabs.lastIndex)
+                                    activeB = false; applyPath(tabs[tabIndex])
+                                },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(Icons.Rounded.Close, "Close tab", Modifier.size(13.dp),
+                                    tint = if (i == tabIndex) theme.onAccent else theme.subText)
+                            } else Spacer(Modifier.width(6.dp))
+                        }
+                    }
+                    FxChip(theme, false, "Tab", Icons.Rounded.Add) {
+                        tabs.add(root); tabIndex = tabs.lastIndex; activeB = false; applyPath(root)
+                    }
+                    FxChipDivider(theme)
                 }
-                SortModes.forEach { (k, l) ->
-                    DropdownMenuItem(text = { Text((if (sort == k) "✓ " else "") + "Sort by ${l.lowercase()}") }, onClick = { menu = false; bottomMenu = false; sort = k; prefs.saveCustom("fx.sort", k) })
+                places.forEach { (label, target) ->
+                    FxChip(theme, dir.path == target, label,
+                        if (target == root) Icons.Rounded.SdStorage else Icons.Rounded.Folder) { go(target) }
                 }
-                DropdownMenuItem(text = { Text((if (foldersFirst) "✓ " else "") + "Folders first") },
-                    onClick = { menu = false; bottomMenu = false; foldersFirst = !foldersFirst; prefs.saveCustom("fx.foldersFirst", if (foldersFirst) "1" else "") })
-                DropdownMenuItem(text = { Text((if (hidden) "✓ " else "") + "Show hidden files") }, onClick = { menu = false; bottomMenu = false; hidden = !hidden; prefs.saveCustom("fx.hidden", if (hidden) "1" else "") })
-                if (dir.isDirectory) DropdownMenuItem(text = { Text("Folder icon…") }, leadingIcon = { Icon(Icons.Rounded.Folder, null) },
-                    onClick = { menu = false; bottomMenu = false; iconForFolder = dir })
-                DropdownMenuItem(text = { Text(if (dir.path in bookmarks) "Remove bookmark" else "Bookmark this folder") }, leadingIcon = { Icon(Icons.Rounded.Bookmark, null) }, onClick = {
-                    menu = false; bottomMenu = false
-                    prefs.saveCustom("fx.bookmarks", (if (dir.path in bookmarks) bookmarks - dir.path else bookmarks + dir.path).joinToString("\n"))
-                })
-                DropdownMenuItem(text = { Text("Add folder to home screen") }, leadingIcon = { Icon(Icons.Rounded.AddToHomeScreen, null) }, onClick = {
-                    menu = false; bottomMenu = false; vm.pinAsk = com.blacklabs.linkbin.PinAsk("fx:" + dir.path, dir.name.ifBlank { "Storage" }, 0xFFF2B705)
-                })
-                DropdownMenuItem(text = { Text("Select all") }, onClick = {
-                    menu = false; bottomMenu = false; setSel(FileOps.list(dir, hidden).map { it.path }.toSet())
-                })
-            }
-            // tabs (Advanced, single pane)
-            if (mode == "advanced" && !dual) LazyRow(contentPadding = PaddingValues(horizontal = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                items(tabs.size) { i ->
-                    val p = tabs[i]
-                    Row(
-                        Modifier.clip(RoundedCornerShape(14.dp)).background(if (i == tabIndex) mix(theme.bg, theme.accent, 0.25f) else theme.surface)
-                            .clickable { tabIndex = i; activeB = false; go(tabs[i]) }.padding(start = 12.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        FxFolderShape(theme, 18.dp)
-                        Text(" " + (if (p == root) "Internal" else File(p).name).take(14), fontSize = 13.sp, color = theme.text)
-                        if (tabs.size > 1) IconButton(onClick = { tabs.removeAt(i); tabIndex = tabIndex.coerceAtMost(tabs.lastIndex); activeB = false; applyPath(tabs[tabIndex]) }, modifier = Modifier.size(24.dp)) {
-                            Icon(Icons.Rounded.Close, "Close tab", Modifier.size(14.dp), tint = theme.subText)
-                        } else Spacer(Modifier.width(8.dp))
+                FxChipDivider(theme)
+                ViewModes.forEach { (key, label) ->
+                    FxChip(theme, view == key, label, when (key) {
+                        "grid" -> Icons.Rounded.GridView
+                        "compact" -> Icons.Rounded.ViewCompact
+                        else -> Icons.Rounded.ViewList
+                    }) { view = key; prefs.saveCustom("fx.view", key) }
+                }
+                Box {
+                    FxChip(theme, false, "Sort: " + (SortModes.firstOrNull { it.first == sort }?.second ?: "Name"),
+                        Icons.Rounded.SwapVert) { sortMenu = true }
+                    DropdownMenu(expanded = sortMenu, onDismissRequest = { sortMenu = false }) {
+                        SortModes.forEach { (key, label) ->
+                            DropdownMenuItem(
+                                text = { Text(label) },
+                                leadingIcon = { if (sort == key) Icon(Icons.Rounded.Check, null, Modifier.size(18.dp)) },
+                                onClick = { sortMenu = false; sort = key; prefs.saveCustom("fx.sort", key) }
+                            )
+                        }
                     }
                 }
-                item {
-                    IconButton(onClick = { tabs.add(root); tabIndex = tabs.lastIndex; activeB = false; applyPath(root) }) { Icon(Icons.Rounded.Add, "New tab", tint = theme.text) }
+                FxChip(theme, foldersFirst, "Folders first") {
+                    foldersFirst = !foldersFirst
+                    prefs.saveCustom("fx.foldersFirst", if (foldersFirst) "1" else "")
                 }
-            }
-            // storage roots: internal, SD/USB volumes and the well-known folders
-            val places = remember {
-                FileOps.volumes(ctx).map { (if (it.path == root) "Internal" else it.name) to it.path } + FileOps.quickPlaces()
-            }
-            LazyRow(contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                items(places) { (label, target) ->
-                    ToolPill(selected = dir.path == target, onClick = { go(target) }, label = { Text(label) },
-                        leadingIcon = { Icon(if (target == root) Icons.Rounded.SdStorage else Icons.Rounded.Folder, null, Modifier.size(15.dp)) })
+                FxChip(theme, hidden, "Hidden") {
+                    hidden = !hidden; prefs.saveCustom("fx.hidden", if (hidden) "1" else "")
+                }
+                if (!dual) {
+                    FxChipDivider(theme)
+                    listOf("All", "Folders", "This week", "Large", "Archives").forEach { label ->
+                        FxChip(theme, filter == label, if (label == "Large") "100 MiB+" else label) {
+                            filter = label; setSel(emptySet())
+                        }
+                    }
                 }
             }
 
             if (dual) {
-                // ---------------- Dual pane (MT Manager): two independent panes
-                if (searchQ != null) Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    OutlinedTextField(searchQ ?: "", { searchQ = it }, singleLine = true,
-                        placeholder = { Text("Search in ${dir.name.ifBlank { "storage" }} and below") },
-                        trailingIcon = { IconButton(onClick = { searchQ = null }) { Icon(Icons.Rounded.Close, "Close search") } },
-                        modifier = Modifier.weight(1f))
-                }
+                // ---------------- Dual pane: two independent panes
                 Row(Modifier.weight(1f).fillMaxWidth()) {
                     PaneView(theme, path ?: root, selected, active = !activeB, dual = true,
                         view = if (view == "compact") "compact" else "list", prefs = prefs,
@@ -448,7 +631,7 @@ fun ExplorerScreen(vm: VaultViewModel) {
                 if (curSel().isNotEmpty()) CrossPaneBar(theme, count = curSel().size, toRight = !activeB,
                     onCopy = { crossPane(cut = false) }, onMove = { crossPane(cut = true) })
             } else {
-                // ---------------- Single pane: MT header + breadcrumb + dense list
+                // ---------------- Single pane: dense list under the merged header + toolbar
                 val q = searchQ
                 val files by produceState<List<File>?>(null, dir.path, refresh, hidden, sort, foldersFirst, q) {
                     value = withContext(Dispatchers.IO) {
@@ -456,7 +639,6 @@ fun ExplorerScreen(vm: VaultViewModel) {
                         else FileOps.sort(FileOps.list(dir, hidden), sort, foldersFirst)
                     }
                 }
-                var filter by remember(dir.path, q) { mutableStateOf("All") }
                 val list by produceState<List<File>?>(null, files, filter) {
                     val source = files
                     value = if (source == null || filter == "All") source else withContext(Dispatchers.IO) {
@@ -468,42 +650,6 @@ fun ExplorerScreen(vm: VaultViewModel) {
                             "Archives" -> isArchive(file)
                             else -> true
                         } }
-                    }
-                }
-                Column(Modifier.fillMaxWidth().background(theme.header)) {
-                    FxPaneHeader(theme, dir.path,
-                        folders = files?.count { it.isDirectory }, files = files?.count { it.isFile },
-                        diskText = diskText(dir.path), active = true, dual = false, onFocus = {})
-                    Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                        IconButton(onClick = { goUp() }) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Up", tint = theme.onHeader) }
-                        if (searchQ != null) OutlinedTextField(searchQ ?: "", { searchQ = it }, singleLine = true, placeholder = { Text("Search in ${dir.name.ifBlank { "storage" }} and below") },
-                            trailingIcon = { if (!searchQ.isNullOrEmpty()) IconButton(onClick = { searchQ = "" }) { Icon(Icons.Rounded.Close, "Clear search") } },
-                            modifier = Modifier.weight(1f))
-                        else BreadcrumbBar(
-                            dir.path,
-                            remember { FileOps.volumes(ctx).map { (if (it.path == root) "Internal" else it.name) to it.path } },
-                            Modifier.weight(1f), theme = theme
-                        ) { go(it) }
-                        IconButton(onClick = { searchQ = if (searchQ == null) "" else null }) { Icon(Icons.Rounded.Search, "Search", tint = theme.onHeader) }
-                        Box {
-                            IconButton(onClick = { menu = true }) { Icon(Icons.Rounded.MoreVert, "More", tint = theme.onHeader) }
-                            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) { menuItems() }
-                        }
-                    }
-                }
-                ViewOptionsRow(view, sort,
-                    onView = { view = it; prefs.saveCustom("fx.view", it) },
-                    onSort = { sort = it; prefs.saveCustom("fx.sort", it) }) {
-                    ToolPill(selected = foldersFirst, onClick = { foldersFirst = !foldersFirst; prefs.saveCustom("fx.foldersFirst", if (foldersFirst) "1" else "") },
-                        label = { Text("Folders first") })
-                    ToolPill(selected = hidden, onClick = { hidden = !hidden; prefs.saveCustom("fx.hidden", if (hidden) "1" else "") },
-                        label = { Text("Hidden") })
-                }
-                LazyRow(Modifier.fillMaxWidth(), contentPadding = PaddingValues(horizontal = 12.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf("All", "Folders", "This week", "Large", "Archives").forEach { label ->
-                        item { ToolPill(filter == label, { filter = label; setSel(emptySet()) },
-                            label = { Text(if (label == "Large") "100 MiB+" else label) }) }
                     }
                 }
                 val visible = list
@@ -558,7 +704,7 @@ fun ExplorerScreen(vm: VaultViewModel) {
                 count = list.size, cut = cut,
                 destination = curPath()?.let { if (it == root) "Internal" else File(it).name.ifBlank { "Internal" } },
                 modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding()
-                    .padding(start = 12.dp, end = 12.dp, bottom = 76.dp + (if (curSel().isNotEmpty()) 62.dp else 0.dp) + (if (dual && curSel().isNotEmpty()) 48.dp else 0.dp))
+                    .padding(start = 12.dp, end = 12.dp, bottom = 78.dp + (if (curSel().isNotEmpty()) 62.dp else 0.dp) + (if (dual && curSel().isNotEmpty()) 48.dp else 0.dp))
                     .fillMaxWidth(),
                 onCancel = { clip = null },
                 onPaste = { paste(null) }
@@ -614,8 +760,8 @@ fun ExplorerScreen(vm: VaultViewModel) {
                         OutlinedTextField(name, { name = it }, singleLine = true, label = { Text("Name") })
                         if (ask == "zip") Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(top = 8.dp).horizontalScroll(rememberScrollState())) {
                             com.blacklabs.linkbin.archive.Archives.makeFormats.forEach { (f, _) ->
-                                ToolPill(selected = fmt == f, onClick = { fmt = f },
-                                    label = { Text(when (f) { "zip" -> "ZIP"; "7z" -> "7z"; "tar" -> "TAR"; "tar.gz" -> "TAR.GZ"; else -> f.uppercase() }) })
+                                FxChip(theme, fmt == f,
+                                    when (f) { "zip" -> "ZIP"; "7z" -> "7z"; "tar" -> "TAR"; "tar.gz" -> "TAR.GZ"; else -> f.uppercase() }) { fmt = f }
                             }
                         }
                     }
@@ -735,7 +881,7 @@ private fun PaneView(
 /** One-tap MT transfer: copy/move the active pane's selection into the other pane. */
 @Composable
 private fun CrossPaneBar(theme: FxTheme, count: Int, toRight: Boolean, onCopy: () -> Unit, onMove: () -> Unit) {
-    Surface(color = mix(theme.bg, theme.accent, if (theme.dark) 0.30f else 0.16f), shadowElevation = 6.dp) {
+    Surface(color = mix(theme.bg, theme.accent, if (theme.dark) 0.34f else 0.18f), shadowElevation = 8.dp) {
         Row(
             Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -756,87 +902,445 @@ private fun CrossPaneBar(theme: FxTheme, count: Int, toRight: Boolean, onCopy: (
     }
 }
 
+// ---------------------------------------------------------------------------------------------
+// Basic home: premium storage dashboard. Hero storage card (animated ring + category
+// breakdown), dual-pane / themes entry cards, quick-access folder tiles, browse-by-type
+// grid with live counts + sizes, recent files and bookmarked folders. Every colour comes
+// from the active FxTheme, so all 256 explorer themes restyle this screen too.
+// ---------------------------------------------------------------------------------------------
+
+private data class FxKindStat(val count: Int, val bytes: Long)
+private data class FxHomeData(val stats: Map<String, FxKindStat>, val recents: List<File>, val loaded: Boolean)
+private data class FxQuick(val label: String, val path: String, val icon: ImageVector, val color: Color)
+private data class FxKind(val key: String, val label: String, val icon: ImageVector, val color: Color)
+
+private val FxKinds = listOf(
+    FxKind("image", "Images", Icons.Rounded.Image, Color(0xFFF2A60D)),
+    FxKind("video", "Videos", Icons.Rounded.VideoFile, Color(0xFFD6336C)),
+    FxKind("audio", "Audio", Icons.Rounded.AudioFile, Color(0xFF8259DC)),
+    FxKind("doc", "Documents", Icons.Rounded.Description, Color(0xFF2F6BD6)),
+    FxKind("apk", "APKs", Icons.Rounded.Android, Color(0xFF3DAA5C)),
+    FxKind("archive", "Archives", Icons.Rounded.FolderZip, Color(0xFFE8561A))
+)
+
 @Composable
-private fun BasicHome(vm: VaultViewModel, theme: FxTheme, bookmarks: List<String>, onOpen: (String) -> Unit, onKind: (String) -> Unit) {
+private fun FxHomeSection(theme: FxTheme, eyebrow: String, title: String, action: String? = null, onAction: (() -> Unit)? = null) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
+        Column(Modifier.weight(1f)) {
+            Text(eyebrow.uppercase(), fontSize = 10.sp, fontWeight = FontWeight.ExtraBold,
+                letterSpacing = 1.6.sp, color = theme.accent)
+            Text(title, fontSize = 20.sp, fontWeight = FontWeight.ExtraBold, color = theme.text)
+        }
+        if (action != null && onAction != null) {
+            Row(
+                Modifier.clip(RoundedCornerShape(50))
+                    .background(mix(theme.bg, theme.accent, if (theme.dark) 0.28f else 0.14f))
+                    .clickable { onAction() }.padding(horizontal = 11.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(action, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = theme.text)
+                Icon(Icons.Rounded.ChevronRight, null, Modifier.size(15.dp), tint = theme.accent)
+            }
+        }
+    }
+}
+
+/** Animated storage ring with a gradient sweep and a soft track. */
+@Composable
+private fun FxStorageRing(theme: FxTheme, fraction: Float, modifier: Modifier = Modifier) {
+    val animated by animateFloatAsState(fraction.coerceIn(0f, 1f), tween(900), label = "storageRing")
+    val onHero = theme.onHeader
+    Box(modifier, contentAlignment = Alignment.Center) {
+        Canvas(Modifier.fillMaxSize()) {
+            val stroke = size.minDimension * 0.115f
+            val inset = stroke / 2 + 2f
+            val arcSize = Size(size.width - inset * 2, size.height - inset * 2)
+            drawArc(onHero.copy(alpha = 0.20f), -90f, 360f, false,
+                topLeft = Offset(inset, inset), size = arcSize,
+                style = Stroke(stroke, cap = StrokeCap.Round))
+            if (animated > 0.004f) drawArc(
+                brush = Brush.sweepGradient(listOf(theme.accent, Color(0xFFFFC857), theme.accent)),
+                startAngle = -90f, sweepAngle = 360f * animated, useCenter = false,
+                topLeft = Offset(inset, inset), size = arcSize,
+                style = Stroke(stroke, cap = StrokeCap.Round))
+        }
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Text("${(fraction * 100).toInt()}%", fontSize = 30.sp, fontWeight = FontWeight.ExtraBold, color = onHero)
+            Text("used", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = onHero.copy(alpha = 0.72f))
+        }
+    }
+}
+
+@Composable
+private fun BasicHome(
+    vm: VaultViewModel, theme: FxTheme, bookmarks: List<String>,
+    onOpen: (String) -> Unit, onKind: (String) -> Unit,
+    onFile: (File) -> Unit, onDual: () -> Unit, onThemes: () -> Unit
+) {
     val ctx = LocalContext.current
     val vols = remember { FileOps.volumes(ctx) }
     val root = android.os.Environment.getExternalStorageDirectory().path
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        val last = vm.prefs.custom("fx.last", root)
-        if (last != root && File(last).isDirectory) {
-            Surface(onClick = { onOpen(last) }, shape = RoundedCornerShape(18.dp), color = mix(theme.bg, theme.accent, 0.18f)) {
-                Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Rounded.History, null, tint = theme.text)
-                    Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
-                        Text("Resume browsing", fontSize = 12.sp, color = theme.subText)
-                        Text(File(last).name, fontWeight = FontWeight.Bold, maxLines = 1, color = theme.text)
+    val mainVol = vols.firstOrNull()
+    val used = if (mainVol != null) (mainVol.total - mainVol.free).coerceAtLeast(0L) else 0L
+    val fraction = if (mainVol != null && mainVol.total > 0) used.toFloat() / mainVol.total else 0f
+
+    // Live per-kind counts/sizes + recent files from Android's media index (off the UI thread).
+    val home by produceState(FxHomeData(emptyMap(), emptyList(), false)) {
+        value = withContext(Dispatchers.IO) {
+            val stats = LinkedHashMap<String, FxKindStat>()
+            val recentPool = ArrayList<File>()
+            FxKinds.forEach { kind ->
+                val files = FileOps.byKind(ctx, kind.key)
+                stats[kind.key] = FxKindStat(files.size, files.sumOf { it.length() })
+                if (kind.key in setOf("image", "video", "audio", "doc")) recentPool.addAll(files.take(40))
+            }
+            val recents = recentPool.distinctBy { it.path }
+                .sortedByDescending { it.lastModified() }.take(10)
+            FxHomeData(stats, recents, true)
+        }
+    }
+
+    val quick = remember(root) {
+        listOf(
+            FxQuick("Downloads", "$root/Download", Icons.Rounded.Download, Color(0xFF2F6BD6)),
+            FxQuick("Camera", "$root/DCIM", Icons.Rounded.CameraAlt, Color(0xFFD6336C)),
+            FxQuick("Pictures", "$root/Pictures", Icons.Rounded.Image, Color(0xFFF2A60D)),
+            FxQuick("Documents", "$root/Documents", Icons.Rounded.Description, Color(0xFF0B7A75)),
+            FxQuick("Music", "$root/Music", Icons.Rounded.MusicNote, Color(0xFF8259DC)),
+            FxQuick("Movies", "$root/Movies", Icons.Rounded.Movie, Color(0xFFE5484D)),
+            FxQuick("WhatsApp", "$root/Android/media/com.whatsapp/WhatsApp/Media", Icons.Rounded.Forum, Color(0xFF25A35A)),
+            FxQuick("Internal", root, Icons.Rounded.SdStorage, Color(0xFF475569))
+        ).filter { File(it.path).isDirectory }
+    }
+    val quickCounts by produceState<Map<String, Int>>(emptyMap(), quick) {
+        value = withContext(Dispatchers.IO) { quick.associate { it.path to FileOps.countIn(File(it.path)) } }
+    }
+
+    // Category breakdown of the used space; whatever the index cannot see is "Other & system".
+    val segments = remember(home, used) {
+        val known = FxKinds.map { kind ->
+            Triple(kind.label, kind.color, home.stats[kind.key]?.bytes ?: 0L)
+        }.filter { it.third > 0L }
+        val other = (used - known.sumOf { it.third }).coerceAtLeast(0L)
+        if (other > 0L) known + Triple("Other & system", Color(0xFF94A3B8), other) else known
+    }
+
+    Column(
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState())
+            .padding(horizontal = 16.dp, vertical = 6.dp),
+        verticalArrangement = Arrangement.spacedBy(18.dp)
+    ) {
+        // ---------- Hero storage card ----------
+        if (mainVol != null) {
+            val onHero = theme.onHeader
+            Box(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(30.dp))
+                    .background(Brush.linearGradient(listOf(theme.header, mix(theme.header, theme.accent, 0.55f), theme.accent)))
+                    .clickable { onOpen(mainVol.path) }
+            ) {
+                Canvas(Modifier.matchParentSize()) {
+                    drawCircle(Color.White.copy(alpha = 0.10f), radius = size.width * 0.34f,
+                        center = Offset(size.width * 1.02f, -size.height * 0.18f))
+                    drawCircle(Color.White.copy(alpha = 0.07f), radius = size.width * 0.22f,
+                        center = Offset(size.width * 0.94f, size.height * 1.08f))
+                    drawCircle(Color(0xFFFFC857).copy(alpha = 0.20f), radius = 5f,
+                        center = Offset(size.width * 0.82f, size.height * 0.20f))
+                    drawCircle(Color.White.copy(alpha = 0.35f), radius = 3.5f,
+                        center = Offset(size.width * 0.90f, size.height * 0.38f))
+                }
+                Column(Modifier.padding(20.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(
+                            Modifier.size(40.dp).clip(RoundedCornerShape(13.dp))
+                                .background(Color.White.copy(alpha = 0.18f))
+                                .border(1.dp, Color.White.copy(alpha = 0.28f), RoundedCornerShape(13.dp)),
+                            contentAlignment = Alignment.Center
+                        ) { Icon(Icons.Rounded.SdStorage, null, Modifier.size(22.dp), tint = onHero) }
+                        Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
+                            Text(mainVol.name.uppercase(), fontSize = 10.sp, fontWeight = FontWeight.ExtraBold,
+                                letterSpacing = 1.6.sp, color = onHero.copy(alpha = 0.72f))
+                            Text("${sizeText(mainVol.free)} free", fontSize = 21.sp,
+                                fontWeight = FontWeight.ExtraBold, color = onHero, maxLines = 1)
+                        }
+                        Icon(Icons.Rounded.ChevronRight, "Browse storage", tint = onHero.copy(alpha = 0.85f))
                     }
+                    Spacer(Modifier.height(16.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        FxStorageRing(theme, fraction, Modifier.size(118.dp))
+                        Spacer(Modifier.width(18.dp))
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                            listOf(
+                                "Used" to sizeText(used),
+                                "Total" to sizeText(mainVol.total),
+                                "Free" to sizeText(mainVol.free)
+                            ).forEach { (label, value) ->
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text(label, fontSize = 12.sp, color = onHero.copy(alpha = 0.72f),
+                                        modifier = Modifier.weight(1f))
+                                    Text(value, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold, color = onHero)
+                                }
+                            }
+                            if (fraction >= 0.90f) Row(
+                                Modifier.clip(RoundedCornerShape(50))
+                                    .background(Color(0xFFFFC857).copy(alpha = 0.22f))
+                                    .padding(horizontal = 10.dp, vertical = 5.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(Icons.Rounded.WarningAmber, null, Modifier.size(14.dp), tint = Color(0xFFFFC857))
+                                Text("  Almost full", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = onHero)
+                            }
+                        }
+                    }
+                    Spacer(Modifier.height(16.dp))
+                    // Breakdown bar
+                    Row(
+                        Modifier.fillMaxWidth().height(11.dp).clip(RoundedCornerShape(50))
+                            .background(Color.White.copy(alpha = 0.20f))
+                    ) {
+                        if (segments.isEmpty() || used <= 0L) {
+                            Box(Modifier.fillMaxHeight().fillMaxWidth(fraction.coerceIn(0.02f, 1f))
+                                .background(theme.accent))
+                        } else segments.forEach { (_, color, bytes) ->
+                            val w = (bytes.toFloat() / used).coerceAtLeast(0.012f)
+                            Box(Modifier.fillMaxHeight().weight(w).background(color))
+                        }
+                    }
+                    Spacer(Modifier.height(10.dp))
+                    if (!home.loaded) Text("Counting your files…", fontSize = 12.sp, color = onHero.copy(alpha = 0.75f))
+                    else segments.chunked(3).forEach { row ->
+                        Row(Modifier.fillMaxWidth().padding(vertical = 2.dp)) {
+                            row.forEach { (label, color, bytes) ->
+                                Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+                                    Box(Modifier.size(8.dp).clip(RoundedCornerShape(3.dp)).background(color))
+                                    Text(" $label ${sizeText(bytes)}", fontSize = 10.5.sp,
+                                        color = onHero.copy(alpha = 0.88f), maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis)
+                                }
+                            }
+                            repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
+                        }
+                    }
+                    Spacer(Modifier.height(16.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Row(
+                            Modifier.weight(1f).clip(RoundedCornerShape(50)).background(Color.White)
+                                .clickable { onOpen(mainVol.path) }
+                                .padding(vertical = 12.dp),
+                            horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(Icons.Rounded.FolderOpen, null, Modifier.size(18.dp), tint = theme.header)
+                            Text("  Browse storage", fontWeight = FontWeight.ExtraBold, fontSize = 13.5.sp, color = theme.header)
+                        }
+                        Row(
+                            Modifier.weight(1f).clip(RoundedCornerShape(50))
+                                .background(Color.White.copy(alpha = 0.18f))
+                                .border(1.dp, Color.White.copy(alpha = 0.35f), RoundedCornerShape(50))
+                                .clickable { onDual() }
+                                .padding(vertical = 12.dp),
+                            horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(Icons.Rounded.ViewColumn, null, Modifier.size(18.dp), tint = onHero)
+                            Text("  Dual pane", fontWeight = FontWeight.ExtraBold, fontSize = 13.5.sp, color = onHero)
+                        }
+                    }
+                }
+            }
+        }
+
+        // Extra volumes (SD card / USB) as compact premium rows.
+        vols.drop(1).forEach { v ->
+            val f = if (v.total > 0) ((v.total - v.free).toFloat() / v.total).coerceIn(0f, 1f) else 0f
+            Surface(onClick = { onOpen(v.path) }, shape = RoundedCornerShape(22.dp), color = theme.surface,
+                shadowElevation = 2.dp, modifier = Modifier.fillMaxWidth()) {
+                Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.size(46.dp).clip(RoundedCornerShape(15.dp))
+                        .background(Brush.linearGradient(listOf(Color(0xFF0B7A75), Color(0xFF0B4F8A)))),
+                        contentAlignment = Alignment.Center) {
+                        Icon(Icons.Rounded.SdCard, null, tint = Color.White, modifier = Modifier.size(24.dp))
+                    }
+                    Column(Modifier.weight(1f).padding(horizontal = 13.dp)) {
+                        Text(v.name, fontWeight = FontWeight.Bold, color = theme.text)
+                        Text("${sizeText(v.free)} free of ${sizeText(v.total)}", fontSize = 12.sp, color = theme.subText)
+                        Spacer(Modifier.height(6.dp))
+                        Box(Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(50))
+                            .background(theme.subText.copy(alpha = 0.20f))) {
+                            Box(Modifier.fillMaxHeight().fillMaxWidth(f.coerceAtLeast(0.02f))
+                                .clip(RoundedCornerShape(50)).background(theme.accent))
+                        }
+                    }
+                    Text("${(f * 100).toInt()}%", fontWeight = FontWeight.ExtraBold, color = theme.accent)
                     Icon(Icons.Rounded.ChevronRight, null, tint = theme.subText)
                 }
             }
         }
-        vols.forEach { v ->
-            val fraction = if (v.total > 0) (1f - v.free.toFloat() / v.total).coerceIn(0f, 1f) else 0f
-            Surface(onClick = { onOpen(v.path) }, shape = RoundedCornerShape(24.dp),
-                color = theme.header, modifier = Modifier.fillMaxWidth()) {
-                Row(Modifier.padding(18.dp), verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                    Box(Modifier.size(78.dp), contentAlignment = Alignment.Center) {
-                        CircularProgressIndicator(progress = { fraction }, Modifier.fillMaxSize(), strokeWidth = 7.dp,
-                            color = theme.accent, trackColor = theme.onHeader.copy(alpha = 0.25f))
-                        Text("${(fraction*100).toInt()}%", color = theme.onHeader, fontWeight = FontWeight.Bold)
+
+        // ---------- Resume + power entries ----------
+        val last = vm.prefs.custom("fx.last", root)
+        if (last != root && File(last).isDirectory) {
+            Surface(onClick = { onOpen(last) }, shape = RoundedCornerShape(22.dp),
+                color = mix(theme.bg, theme.accent, if (theme.dark) 0.30f else 0.15f),
+                modifier = Modifier.fillMaxWidth()) {
+                Row(Modifier.padding(15.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.size(44.dp).clip(RoundedCornerShape(14.dp)).background(theme.accent),
+                        contentAlignment = Alignment.Center) {
+                        Icon(Icons.Rounded.History, null, tint = theme.onAccent, modifier = Modifier.size(23.dp))
                     }
-                    Column(Modifier.weight(1f)) {
-                        Text(v.name, color = theme.onHeader.copy(alpha = 0.75f), fontSize = 13.sp)
-                        Text("${sizeText(v.free)} free", color = theme.onHeader, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-                        Text("Disk: ${sizeText(v.total - v.free)}/${sizeText(v.total)}", color = theme.onHeader.copy(alpha = 0.75f), fontSize = 12.sp)
+                    Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
+                        Text("RESUME BROWSING", fontSize = 10.sp, fontWeight = FontWeight.ExtraBold,
+                            letterSpacing = 1.4.sp, color = theme.subText)
+                        Text(File(last).name.ifBlank { "Storage" }, fontWeight = FontWeight.ExtraBold,
+                            fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, color = theme.text)
+                        Text(last, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, color = theme.subText)
                     }
-                    Icon(Icons.Rounded.ChevronRight, "Browse", tint = theme.onHeader)
+                    Icon(Icons.Rounded.ArrowForward, null, tint = theme.accent)
                 }
             }
         }
-        Text("Jump to a folder", fontWeight = FontWeight.Bold, color = theme.text)
-        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            listOf("Download" to "Downloads", "DCIM" to "Camera", "Pictures" to "Pictures",
-                "Documents" to "Documents", "Music" to "Music", "Movies" to "Movies",
-                "Android/media/com.whatsapp/WhatsApp/Media" to "WhatsApp").filter { File(root, it.first).isDirectory }
-                .forEach { (path, label) ->
-                    Surface(onClick = { onOpen("$root/$path") }, color = mix(theme.bg, theme.accent, 0.16f), shape = RoundedCornerShape(16.dp)) {
-                        Text(label, Modifier.padding(horizontal = 16.dp, vertical = 12.dp), color = theme.text)
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Surface(onClick = onDual, shape = RoundedCornerShape(22.dp), color = theme.surface,
+                shadowElevation = 2.dp, modifier = Modifier.weight(1f)) {
+                Column(Modifier.padding(16.dp)) {
+                    Box(Modifier.size(44.dp).clip(RoundedCornerShape(14.dp))
+                        .background(Brush.linearGradient(listOf(theme.accent, mix(theme.accent, theme.header, 0.45f)))),
+                        contentAlignment = Alignment.Center) {
+                        Icon(Icons.Rounded.ViewColumn, null, tint = theme.onAccent, modifier = Modifier.size(24.dp))
                     }
+                    Spacer(Modifier.height(10.dp))
+                    Text("Dual pane", fontWeight = FontWeight.ExtraBold, fontSize = 15.5.sp, color = theme.text)
+                    Text("Two folders side by side · one-tap copy & move", fontSize = 11.5.sp,
+                        lineHeight = 15.sp, color = theme.subText)
                 }
+            }
+            Surface(onClick = onThemes, shape = RoundedCornerShape(22.dp), color = theme.surface,
+                shadowElevation = 2.dp, modifier = Modifier.weight(1f)) {
+                Column(Modifier.padding(16.dp)) {
+                    Box(Modifier.size(44.dp).clip(RoundedCornerShape(14.dp))
+                        .background(Brush.linearGradient(listOf(Color(0xFFD6336C), Color(0xFF8259DC)))),
+                        contentAlignment = Alignment.Center) {
+                        Icon(Icons.Rounded.Palette, null, tint = Color.White, modifier = Modifier.size(24.dp))
+                    }
+                    Spacer(Modifier.height(10.dp))
+                    Text("Explorer themes", fontWeight = FontWeight.ExtraBold, fontSize = 15.5.sp, color = theme.text)
+                    Text("256 looks · now: ${theme.name}", fontSize = 11.5.sp, lineHeight = 15.sp,
+                        color = theme.subText, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                }
+            }
         }
-        Text("Browse by type", fontWeight = FontWeight.Bold, color = theme.text)
-        val cats = listOf(
-            Triple("image", "Images", Icons.Rounded.Image to Color(0xFFF2A60D)), Triple("video", "Videos", Icons.Rounded.VideoFile to Color(0xFFD6336C)),
-            Triple("audio", "Audio", Icons.Rounded.AudioFile to Color(0xFF8259DC)), Triple("doc", "Documents", Icons.Rounded.Description to Color(0xFF2F6BD6)),
-            Triple("apk", "APKs", Icons.Rounded.Android to Color(0xFF3DAA5C)), Triple("archive", "Archives", Icons.Rounded.FolderZip to Color(0xFFE8561A))
-        )
-        Surface(shape = RoundedCornerShape(24.dp), color = theme.surface) {
-            Column {
-                cats.forEach { (key, label, art) ->
-                    Row(Modifier.fillMaxWidth().clickable { onKind(key) }.padding(horizontal = 16.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                        Box(Modifier.size(40.dp).clip(RoundedCornerShape(14.dp)).background(art.second.copy(alpha=.14f)), contentAlignment = Alignment.Center) {
-                            Icon(art.first, null, tint = art.second)
+
+        // ---------- Quick access ----------
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            FxHomeSection(theme, "Quick access", "Jump to a folder", "Internal", { onOpen(root) })
+            quick.chunked(4).forEach { row ->
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    row.forEach { place ->
+                        Surface(onClick = { onOpen(place.path) }, shape = RoundedCornerShape(20.dp),
+                            color = theme.surface, shadowElevation = 1.dp, modifier = Modifier.weight(1f)) {
+                            Column(Modifier.padding(vertical = 14.dp, horizontal = 4.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally) {
+                                Box(Modifier.size(48.dp).clip(RoundedCornerShape(16.dp))
+                                    .background(Brush.linearGradient(listOf(place.color, mix(place.color, Color.Black, 0.28f)))),
+                                    contentAlignment = Alignment.Center) {
+                                    Icon(place.icon, null, tint = Color.White, modifier = Modifier.size(25.dp))
+                                }
+                                Spacer(Modifier.height(8.dp))
+                                Text(place.label, fontSize = 12.sp, fontWeight = FontWeight.Bold,
+                                    color = theme.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(quickCounts[place.path]?.let { "$it items" } ?: "…",
+                                    fontSize = 10.5.sp, color = theme.subText, maxLines = 1)
+                            }
                         }
-                        Text(label, Modifier.weight(1f), fontWeight = FontWeight.SemiBold, color = theme.text)
-                        Icon(Icons.Rounded.ChevronRight, null, tint = theme.subText)
+                    }
+                    repeat(4 - row.size) { Spacer(Modifier.weight(1f)) }
+                }
+            }
+        }
+
+        // ---------- Browse by type ----------
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            FxHomeSection(theme, "Library", "Browse by type")
+            FxKinds.chunked(2).forEach { row ->
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    row.forEach { kind ->
+                        val stat = home.stats[kind.key]
+                        Surface(onClick = { onKind(kind.key) }, shape = RoundedCornerShape(22.dp),
+                            color = theme.surface, shadowElevation = 1.dp, modifier = Modifier.weight(1f)) {
+                            Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Box(Modifier.size(50.dp).clip(RoundedCornerShape(16.dp))
+                                    .background(Brush.linearGradient(listOf(kind.color, mix(kind.color, Color.Black, 0.30f)))),
+                                    contentAlignment = Alignment.Center) {
+                                    Icon(kind.icon, null, tint = Color.White, modifier = Modifier.size(26.dp))
+                                }
+                                Column(Modifier.weight(1f).padding(start = 11.dp)) {
+                                    Text(kind.label, fontWeight = FontWeight.ExtraBold, fontSize = 14.5.sp,
+                                        color = theme.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text(
+                                        when {
+                                            !home.loaded -> "Counting…"
+                                            stat == null -> "—"
+                                            else -> "${if (stat.count >= 500) "500+" else stat.count} files · ${sizeText(stat.bytes)}"
+                                        },
+                                        fontSize = 11.sp, color = theme.subText, maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                                Icon(Icons.Rounded.ChevronRight, null, Modifier.size(18.dp), tint = theme.subText)
+                            }
+                        }
+                    }
+                    repeat(2 - row.size) { Spacer(Modifier.weight(1f)) }
+                }
+            }
+        }
+
+        // ---------- Recent files ----------
+        if (home.recents.isNotEmpty()) {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                FxHomeSection(theme, "Just touched", "Recent files")
+                Row(Modifier.horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    home.recents.forEach { file ->
+                        Surface(onClick = { onFile(file) }, shape = RoundedCornerShape(20.dp),
+                            color = theme.surface, shadowElevation = 1.dp, modifier = Modifier.width(138.dp)) {
+                            Column(Modifier.padding(13.dp)) {
+                                FxFileArt(theme, file, 54.dp)
+                                Spacer(Modifier.height(9.dp))
+                                Text(file.name, fontSize = 12.sp, fontWeight = FontWeight.Bold,
+                                    color = theme.text, maxLines = 2, lineHeight = 15.sp,
+                                    overflow = TextOverflow.Ellipsis)
+                                Text("${sizeText(file.length())} · ${fxDate(file.lastModified()).substringBefore(' ')}",
+                                    fontSize = 10.5.sp, color = theme.subText, maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis)
+                            }
+                        }
                     }
                 }
             }
         }
+
+        // ---------- Bookmarks / favourites ----------
         if (bookmarks.isNotEmpty()) {
-            Text("Bookmarks", fontWeight = FontWeight.Bold, color = theme.text)
-            bookmarks.forEach { b ->
-                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(theme.surface).clickable { onOpen(b) }.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-                    FxFolderArt(theme, vm.prefs, File(b), 36.dp)
-                    Text("  " + File(b).name, Modifier.weight(1f), maxLines = 1, color = theme.text)
-                    Icon(Icons.Rounded.Bookmark, null, tint = theme.accent)
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                FxHomeSection(theme, "Favourites", "Bookmarked folders")
+                bookmarks.forEach { b ->
+                    Surface(onClick = { onOpen(b) }, shape = RoundedCornerShape(20.dp),
+                        color = theme.surface, shadowElevation = 1.dp, modifier = Modifier.fillMaxWidth()) {
+                        Row(Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically) {
+                            FxFolderArt(theme, vm.prefs, File(b), 42.dp)
+                            Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
+                                Text(File(b).name.ifBlank { "Storage" }, fontWeight = FontWeight.Bold,
+                                    color = theme.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(b, fontSize = 11.sp, color = theme.subText, maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis)
+                            }
+                            Icon(Icons.Rounded.Star, null, Modifier.size(19.dp), tint = Color(0xFFF2B705))
+                            Icon(Icons.Rounded.ChevronRight, null, tint = theme.subText)
+                        }
+                    }
                 }
             }
         }
-        Spacer(Modifier.height(24.dp))
+        Spacer(Modifier.height(10.dp))
     }
 }
 
@@ -856,9 +1360,13 @@ private fun FileList(
             val f = list[i]
             val sel = f.path in selected
             Column(
-                Modifier.clip(RoundedCornerShape(theme.corner))
+                Modifier.clip(RoundedCornerShape(theme.corner.coerceAtLeast(16.dp)))
                     .background(theme.rowColor(i, sel).let { if (it == Color.Transparent) theme.surface else it })
-                    .then(if (theme.rowStyle == FxRowStyle.OUTLINED) Modifier.border(1.dp, theme.subText.copy(alpha = 0.4f), RoundedCornerShape(theme.corner)) else Modifier)
+                    .then(when {
+                        sel -> Modifier.border(2.dp, theme.accent, RoundedCornerShape(theme.corner.coerceAtLeast(16.dp)))
+                        theme.rowStyle == FxRowStyle.OUTLINED -> Modifier.border(1.dp, theme.subText.copy(alpha = 0.4f), RoundedCornerShape(theme.corner.coerceAtLeast(16.dp)))
+                        else -> Modifier
+                    })
                     .combinedClickable(onClick = { onTap(f) }, onLongClick = { onLong(f) }).padding(8.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
@@ -903,7 +1411,11 @@ private fun FileList(
             Row(
                 Modifier.fillMaxWidth().clip(RoundedCornerShape(theme.corner))
                     .background(theme.rowColor(index, sel))
-                    .then(if (theme.rowStyle == FxRowStyle.OUTLINED) Modifier.border(1.dp, theme.subText.copy(alpha = 0.4f), RoundedCornerShape(theme.corner)) else Modifier)
+                    .then(when {
+                        sel -> Modifier.border(1.5.dp, theme.accent, RoundedCornerShape(theme.corner))
+                        theme.rowStyle == FxRowStyle.OUTLINED -> Modifier.border(1.dp, theme.subText.copy(alpha = 0.4f), RoundedCornerShape(theme.corner))
+                        else -> Modifier
+                    })
                     .combinedClickable(onClick = { onTap(f) }, onLongClick = { onLong(f) })
                     .padding(horizontal = 8.dp, vertical = if (compact) 3.dp else theme.density.rowPad),
                 verticalAlignment = Alignment.CenterVertically
@@ -941,8 +1453,8 @@ private fun FileList(
 private fun ActionBar(theme: FxTheme, ctx: android.content.Context, vm: VaultViewModel, selected: Set<String>, onClear: () -> Unit, onCopy: () -> Unit, onCut: () -> Unit, onDelete: () -> Unit, onSelectAll: () -> Unit, onMore: (String) -> Unit) {
     var more by remember { mutableStateOf(false) }
     val sel = selected.map { File(it) }
-    Surface(color = theme.surface, shadowElevation = 8.dp) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 4.dp), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
+    Surface(color = theme.surface, shadowElevation = 10.dp) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 6.dp), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
             Bar(theme, Icons.Rounded.Close, "${selected.size}") { onClear() }
             Bar(theme, Icons.Rounded.ContentCopy, "Copy") { onCopy() }
             Bar(theme, Icons.Rounded.ContentCut, "Cut") { onCut() }

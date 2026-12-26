@@ -1,5 +1,6 @@
 package com.blacklabs.linkbin.ui.explorer
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -10,7 +11,9 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -27,6 +30,7 @@ import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.ViewCompact
 import androidx.compose.material.icons.rounded.ViewList
 import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -36,15 +40,18 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -59,6 +66,8 @@ import com.blacklabs.linkbin.ui.common.Icon
 import com.blacklabs.linkbin.ui.common.ToolPill
 import com.blacklabs.linkbin.ui.common.sizeText
 import coil.compose.AsyncImage
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import com.blacklabs.linkbin.ui.theme.mix
 import java.io.File
 import java.text.SimpleDateFormat
@@ -118,33 +127,34 @@ fun BreadcrumbBar(path: String, roots: List<Pair<String, String>>, modifier: Mod
         val parts = path.trim('/').split('/').filter { it.isNotBlank() }
         parts.indices.map { i -> parts[i] to ("/" + parts.take(i + 1).joinToString("/")) }
     }
+    val ink = theme?.onHeader ?: MaterialTheme.colorScheme.onSurface
     Row(
         modifier.horizontalScroll(rememberScrollState()),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(1.dp)
     ) {
         crumbs.forEachIndexed { i, (label, target) ->
-            if (i > 0) Icon(Icons.Rounded.ChevronRight, null, Modifier.size(15.dp), tint = theme?.onHeader?.copy(alpha = 0.65f) ?: MaterialTheme.colorScheme.onSurfaceVariant)
+            val last = i == crumbs.lastIndex
+            if (i > 0) Icon(Icons.Rounded.ChevronRight, null, Modifier.size(14.dp), tint = ink.copy(alpha = 0.45f))
             Text(
                 label,
                 Modifier.clip(RoundedCornerShape(9.dp))
                     .background(
                         when {
-                            theme != null && i == crumbs.lastIndex -> theme.accent
-                            theme != null -> theme.onHeader.copy(alpha = 0.14f)
-                            i == crumbs.lastIndex -> MaterialTheme.colorScheme.primaryContainer
-                            else -> MaterialTheme.colorScheme.surfaceContainer
+                            theme != null && last -> theme.accent
+                            last -> MaterialTheme.colorScheme.primaryContainer
+                            else -> Color.Transparent
                         }
                     )
                     .clickable { onJump(target) }
-                    .padding(horizontal = 9.dp, vertical = 5.dp),
+                    .padding(horizontal = 8.dp, vertical = 5.dp),
                 fontSize = 13.sp,
                 color = when {
-                    theme != null && i == crumbs.lastIndex -> theme.onAccent
-                    theme != null -> theme.onHeader
-                    else -> MaterialTheme.colorScheme.onSurface
+                    theme != null && last -> theme.onAccent
+                    last -> MaterialTheme.colorScheme.onPrimaryContainer
+                    else -> ink.copy(alpha = 0.88f)
                 },
-                fontWeight = if (i == crumbs.lastIndex) FontWeight.Bold else FontWeight.Normal,
+                fontWeight = if (last) FontWeight.ExtraBold else FontWeight.SemiBold,
                 maxLines = 1
             )
         }
@@ -212,8 +222,8 @@ fun FxPasteBar(
     onCancel: () -> Unit,
     onPaste: () -> Unit
 ) {
-    Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.inverseSurface, shadowElevation = 10.dp, modifier = modifier) {
-        Row(Modifier.padding(start = 14.dp, end = 6.dp, top = 4.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+    Surface(shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.inverseSurface, shadowElevation = 14.dp, modifier = modifier) {
+        Row(Modifier.background(Brush.linearGradient(listOf(MaterialTheme.colorScheme.inverseSurface, MaterialTheme.colorScheme.primary.copy(alpha = 0.55f)))).padding(start = 16.dp, end = 6.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(
                 if (cut) Icons.Rounded.ContentCut else Icons.Rounded.ContentCopy, null,
                 tint = MaterialTheme.colorScheme.inverseOnSurface, modifier = Modifier.size(18.dp)
@@ -362,6 +372,9 @@ fun FxFolderShape(theme: FxTheme, size: Dp, glyph: ImageVector? = null, modifier
                 contentAlignment = Alignment.Center
             ) {
                 if (glyph != null) Icon(glyph, null, Modifier.size(size * 0.44f), tint = Color.White.copy(alpha = 0.92f))
+                // gloss highlight along the top edge of the folder body
+                Box(Modifier.align(Alignment.TopCenter).fillMaxWidth().height(size * 0.16f)
+                    .background(Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.28f), Color.Transparent))))
             }
         }
         FxFolderStyle.ROUNDED, FxFolderStyle.SQUARE -> {
@@ -383,19 +396,51 @@ fun FxFolderShape(theme: FxTheme, size: Dp, glyph: ImageVector? = null, modifier
     }
 }
 
-/** A real folder's art: the user's chosen pack icon wins, else the themed folder + glyph. */
+/** A real folder's art: the user's chosen pack icon wins, else the themed folder + glyph.
+ *  An installed app's own data/media/obb folder shows that app's launcher icon instead. */
 @Composable
 fun FxFolderArt(theme: FxTheme, prefs: Prefs, file: File, size: Dp, modifier: Modifier = Modifier) {
-    if (FolderIconStore.get(prefs, file.path) != null) FxFolderIcon(prefs, file.path, size, modifier)
-    else FxFolderShape(theme, size, fxFolderGlyph(file.name), modifier)
+    if (FolderIconStore.get(prefs, file.path) != null) {
+        FxFolderIcon(prefs, file.path, size, modifier)
+        return
+    }
+    val pkg = remember(file.path) { ApkIcons.packageOfFolder(file) }
+    if (pkg != null) {
+        val ctx = LocalContext.current
+        val icon by produceState(ApkIcons.cachedPackage(pkg), pkg) {
+            if (value == null) value = withContext(Dispatchers.IO) { ApkIcons.loadPackage(ctx, pkg) }
+        }
+        val loaded = icon
+        if (loaded != null) {
+            Image(loaded, file.name, modifier.size(size), contentScale = ContentScale.Fit)
+            return
+        }
+    }
+    FxFolderShape(theme, size, fxFolderGlyph(file.name), modifier)
 }
 
-/** A file's art in the theme's icon style; photos always show their thumbnail. */
+/**
+ * A file's art in the theme's icon style. Photos show their thumbnail; APK and split-bundle
+ * files show the app's own launcher icon (see [ApkIcons]), falling back to the generic
+ * Android badge while it loads or when the archive cannot be read.
+ */
 @Composable
 fun FxFileArt(theme: FxTheme, file: File, size: Dp, modifier: Modifier = Modifier) {
     val (icon, color) = fxIconFor(file)
-    val isPhoto = file.extension.lowercase() in setOf("jpg", "jpeg", "png", "gif", "webp", "bmp", "heic")
+    val ext = file.extension.lowercase()
+    val isPhoto = ext in setOf("jpg", "jpeg", "png", "gif", "webp", "bmp", "heic")
     val corner = RoundedCornerShape(theme.corner.coerceAtMost(size * 0.34f))
+    if (ApkIcons.isAppFile(file)) {
+        val ctx = LocalContext.current
+        val appIcon by produceState(ApkIcons.cached(file), file.path, file.length(), file.lastModified()) {
+            if (value == null) value = withContext(Dispatchers.IO) { ApkIcons.load(ctx, file) }
+        }
+        val loaded = appIcon
+        if (loaded != null) {
+            Image(loaded, file.name, modifier.size(size), contentScale = ContentScale.Fit)
+            return
+        }
+    }
     Box(
         modifier.size(size).clip(corner).then(
             when {
@@ -409,51 +454,159 @@ fun FxFileArt(theme: FxTheme, file: File, size: Dp, modifier: Modifier = Modifie
         contentAlignment = Alignment.Center
     ) {
         if (isPhoto) AsyncImage(file, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-        else Icon(
-            icon, null, Modifier.size(size * 0.56f),
-            tint = when (theme.iconStyle) {
-                FxIconStyle.BADGE -> Color.White
-                FxIconStyle.COLORED -> color
-                FxIconStyle.MONO -> theme.accent
-                FxIconStyle.PLAIN -> theme.subText
-            }
-        )
+        else {
+            if (theme.iconStyle == FxIconStyle.BADGE) Box(
+                Modifier.fillMaxSize().background(
+                    Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.30f), Color.Transparent, Color.Black.copy(alpha = 0.16f)))
+                )
+            )
+            Icon(
+                icon, null, Modifier.size(size * 0.56f),
+                tint = when (theme.iconStyle) {
+                    FxIconStyle.BADGE -> Color.White
+                    FxIconStyle.COLORED -> color
+                    FxIconStyle.MONO -> theme.accent
+                    FxIconStyle.PLAIN -> theme.subText
+                }
+            )
+        }
     }
 }
 
 // ---------------------------------------------------------------------------------------------
-// MT Manager chrome: per-pane header (path + folders/files/disk) and the bottom action toolbar.
+// Explorer chrome. One surface language for the whole screen, all from the active FxTheme:
+// the header colour carries the top bar, the path pill and the bottom toolbar; the accent
+// marks the current crumb, chip and action; the list sits on the theme background. No app
+// Material colours leak in, so all 256 themes restyle every bar together.
 // ---------------------------------------------------------------------------------------------
 
+/** The header surface shared by the top bar, path bar and bottom toolbar. */
+fun fxChromeBrush(theme: FxTheme): Brush =
+    Brush.horizontalGradient(listOf(theme.header, mix(theme.header, theme.accent, 0.28f)))
+
 /**
- * One pane's header strip: full path, then "Folders: X  Files: Y  Disk: used/total".
- * In dual mode the active pane gets an accent underline and full-strength text; tapping
- * anywhere on the header focuses the pane.
+ * Compact top bar: back, where you are, explorer themes, Basic/Advanced.
+ * Merged with the path bar below it into a single header block by the screen.
+ */
+@Composable
+fun FxTopBar(
+    theme: FxTheme, title: String, subtitle: String, mode: String,
+    onBack: () -> Unit, onMode: (String) -> Unit, onThemes: () -> Unit
+) {
+    Row(
+        Modifier.fillMaxWidth().padding(start = 2.dp, end = 10.dp, top = 4.dp, bottom = 2.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        IconButton(onClick = onBack, modifier = Modifier.size(38.dp)) {
+            Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back", Modifier.size(21.dp), tint = theme.onHeader)
+        }
+        Column(Modifier.weight(1f).padding(end = 4.dp)) {
+            Text(title, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold, color = theme.onHeader,
+                maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(subtitle, fontSize = 11.sp, color = theme.onHeader.copy(alpha = 0.72f),
+                maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        IconButton(onClick = onThemes, modifier = Modifier.size(38.dp)) {
+            Icon(Icons.Rounded.Palette, "Explorer themes", Modifier.size(20.dp), tint = theme.onHeader)
+        }
+        Row(
+            Modifier.clip(RoundedCornerShape(50)).background(theme.onHeader.copy(alpha = 0.14f)).padding(3.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            listOf("basic" to "Basic", "advanced" to "Advanced").forEach { (key, label) ->
+                Text(
+                    label,
+                    Modifier.clip(RoundedCornerShape(50))
+                        .background(if (mode == key) theme.accent else Color.Transparent)
+                        .clickable { onMode(key) }
+                        .padding(horizontal = 9.dp, vertical = 5.dp),
+                    color = if (mode == key) theme.onAccent else theme.onHeader.copy(alpha = 0.85f),
+                    fontSize = 12.sp,
+                    fontWeight = if (mode == key) FontWeight.ExtraBold else FontWeight.SemiBold,
+                    maxLines = 1
+                )
+            }
+        }
+    }
+}
+
+/** One chip in the single toolbar row (places, tabs, view, sort, filters). */
+@Composable
+fun FxChip(
+    theme: FxTheme, selected: Boolean, label: String,
+    icon: ImageVector? = null, onClick: () -> Unit
+) {
+    Row(
+        Modifier.height(34.dp).clip(RoundedCornerShape(50))
+            .background(if (selected) theme.accent else theme.surface)
+            .border(
+                1.dp,
+                if (selected) theme.accent else theme.subText.copy(alpha = 0.28f),
+                RoundedCornerShape(50)
+            )
+            .clickable(onClick = onClick)
+            .padding(horizontal = 11.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(5.dp)
+    ) {
+        if (icon != null) Icon(icon, null, Modifier.size(15.dp),
+            tint = if (selected) theme.onAccent else theme.accent)
+        Text(label, fontSize = 12.5.sp, maxLines = 1,
+            fontWeight = if (selected) FontWeight.ExtraBold else FontWeight.SemiBold,
+            color = if (selected) theme.onAccent else theme.text)
+    }
+}
+
+/** Hairline between chip groups in the toolbar row. */
+@Composable
+fun FxChipDivider(theme: FxTheme) {
+    Box(Modifier.width(1.dp).height(20.dp).background(theme.subText.copy(alpha = 0.30f)))
+}
+
+/**
+ * One dual pane's slim header: folder name, full path and counts on the shared chrome
+ * surface. The active pane is full strength with an accent underline; tapping focuses it.
  */
 @Composable
 fun FxPaneHeader(
     theme: FxTheme, path: String, folders: Int?, files: Int?, diskText: String?,
     active: Boolean, dual: Boolean, onFocus: () -> Unit
 ) {
+    val ink = theme.onHeader.copy(alpha = if (active || !dual) 1f else 0.55f)
     Column(
-        Modifier.fillMaxWidth().background(theme.header)
+        Modifier.fillMaxWidth().background(fxChromeBrush(theme))
             .clickable { onFocus() }
-            .padding(horizontal = 12.dp, vertical = 7.dp)
+            .padding(horizontal = 10.dp, vertical = 7.dp)
     ) {
-        Text(
-            if (path.endsWith("/")) path else "$path/",
-            color = theme.onHeader.copy(alpha = if (active || !dual) 1f else 0.55f),
-            fontSize = if (dual) 14.sp else 16.sp, fontWeight = FontWeight.Bold,
-            maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
-        )
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Rounded.FolderOpen, null, Modifier.size(17.dp), tint = ink)
+            Text(
+                " " + (File(path).name.ifBlank { "Internal" }),
+                color = ink, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold,
+                maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f)
+            )
+            if (dual) Row(
+                Modifier.clip(RoundedCornerShape(50))
+                    .background(if (active) theme.accent else theme.onHeader.copy(alpha = 0.14f))
+                    .padding(horizontal = 7.dp, vertical = 3.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(Modifier.size(6.dp).clip(RoundedCornerShape(50))
+                    .background(if (active) theme.onAccent else ink))
+                Text(if (active) "  Active" else "  Tap", fontSize = 10.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = if (active) theme.onAccent else ink)
+            }
+        }
         Text(
             buildString {
-                append("Folders: ${folders ?: "…"}   Files: ${files ?: "…"}")
-                if (diskText != null) append("   Disk: $diskText")
-                if (dual) append(if (active) "   ● active" else "   ○ tap to focus")
+                append(if (path.endsWith("/")) path else "$path/")
+                append("  ·  ${folders ?: "…"} folders · ${files ?: "…"} files")
+                if (diskText != null) append(" · $diskText")
             },
-            color = theme.onHeader.copy(alpha = if (active || !dual) 0.75f else 0.45f),
-            fontSize = 11.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+            color = ink.copy(alpha = 0.72f), fontSize = 10.5.sp,
+            maxLines = 1, overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(top = 2.dp)
         )
     }
     if (dual) Box(
@@ -463,8 +616,9 @@ fun FxPaneHeader(
 }
 
 /**
- * MT Manager's bottom toolbar: back · forward · new (+) · swap panes · up · more.
- * [moreMenu] is rendered anchored to the More button.
+ * Bottom toolbar on the same chrome surface as the header: back · forward · new ·
+ * dual/swap · up · more. Fixed height with equal-width buttons, so every label is
+ * always fully visible; the caller insets it above the system navigation bar.
  */
 @Composable
 fun FxBottomBar(
@@ -474,21 +628,35 @@ fun FxBottomBar(
     addMenu: @Composable () -> Unit = {},
     moreMenu: @Composable () -> Unit = {}
 ) {
-    Surface(color = theme.surface, shadowElevation = 8.dp) {
+    Column(Modifier.fillMaxWidth().background(fxChromeBrush(theme))) {
+        Box(Modifier.fillMaxWidth().height(1.dp).background(theme.onHeader.copy(alpha = 0.16f)))
         Row(
-            Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 2.dp),
-            horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically
+            Modifier.fillMaxWidth().height(66.dp).padding(horizontal = 4.dp),
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            FxBarButton(theme, Icons.AutoMirrored.Rounded.ArrowBack, "Back", canBack, onBack)
-            FxBarButton(theme, Icons.AutoMirrored.Rounded.ArrowForward, "Forward", canForward, onForward)
-            Box {
-                FxBarButton(theme, Icons.Rounded.Add, "New", true, onAdd)
+            FxBarButton(theme, Icons.AutoMirrored.Rounded.ArrowBack, "Back", canBack, Modifier.weight(1f), onBack)
+            FxBarButton(theme, Icons.AutoMirrored.Rounded.ArrowForward, "Forward", canForward, Modifier.weight(1f), onForward)
+            Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                Column(
+                    Modifier.clip(RoundedCornerShape(16.dp)).clickable(onClick = onAdd)
+                        .padding(horizontal = 6.dp, vertical = 3.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Box(
+                        Modifier.size(38.dp).shadow(6.dp, RoundedCornerShape(13.dp))
+                            .clip(RoundedCornerShape(13.dp))
+                            .background(Brush.linearGradient(listOf(theme.accent, mix(theme.accent, theme.header, 0.35f)))),
+                        contentAlignment = Alignment.Center
+                    ) { Icon(Icons.Rounded.Add, "New", Modifier.size(23.dp), tint = theme.onAccent) }
+                    Text("New", fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = theme.onHeader,
+                        maxLines = 1, modifier = Modifier.padding(top = 2.dp))
+                }
                 addMenu()
             }
-            FxBarButton(theme, Icons.Rounded.SwapHoriz, if (dual) "Swap" else "Dual", true, onSwap)
-            FxBarButton(theme, Icons.Rounded.ArrowUpward, "Up", true, onUp)
-            Box {
-                FxBarButton(theme, Icons.Rounded.MoreVert, "More", true, onMore)
+            FxBarButton(theme, Icons.Rounded.SwapHoriz, if (dual) "Swap" else "Dual", true, Modifier.weight(1f), onSwap)
+            FxBarButton(theme, Icons.Rounded.ArrowUpward, "Up", true, Modifier.weight(1f), onUp)
+            Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                FxBarButton(theme, Icons.Rounded.MoreVert, "More", true, Modifier.fillMaxWidth(), onMore)
                 moreMenu()
             }
         }
@@ -496,15 +664,24 @@ fun FxBottomBar(
 }
 
 @Composable
-private fun FxBarButton(theme: FxTheme, icon: ImageVector, label: String, enabled: Boolean, onClick: () -> Unit) {
+private fun FxBarButton(
+    theme: FxTheme, icon: ImageVector, label: String, enabled: Boolean,
+    modifier: Modifier, onClick: () -> Unit
+) {
+    val ink = theme.onHeader.copy(alpha = if (enabled) 1f else 0.38f)
     Column(
-        Modifier.clip(RoundedCornerShape(12.dp))
+        modifier.clip(RoundedCornerShape(14.dp))
             .then(if (enabled) Modifier.clickable(onClick = onClick) else Modifier)
-            .padding(horizontal = 10.dp, vertical = 5.dp),
+            .padding(vertical = 7.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Icon(icon, label, Modifier.size(22.dp),
-            tint = if (enabled) theme.text else theme.subText.copy(alpha = 0.35f))
-        Text(label, fontSize = 10.sp, color = if (enabled) theme.subText else theme.subText.copy(alpha = 0.35f))
+        Icon(icon, label, Modifier.size(22.dp), tint = ink)
+        Text(label, fontSize = 10.5.sp, fontWeight = FontWeight.SemiBold,
+            color = ink.copy(alpha = if (enabled) 0.82f else 0.38f),
+            maxLines = 1, overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(top = 2.dp))
     }
 }
+// ---------------------------------------------------------------------------------------------
+// MT Manager chrome: per-pane header (path + folders/files/disk) and the bottom action toolbar.
+// ---------------------------------------------------------------------------------------------

@@ -1,6 +1,7 @@
 package com.blacklabs.linkbin.ui.explorer
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -40,6 +41,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -244,9 +246,13 @@ fun ExplorerThemeSheet(
     ModalBottomSheet(onDismissRequest = onDismiss) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Rounded.Palette, null, tint = MaterialTheme.colorScheme.primary)
-                Column(Modifier.weight(1f).padding(horizontal = 10.dp)) {
-                    Text("Explorer themes", fontWeight = FontWeight.Bold, fontSize = 17.sp)
+                Box(Modifier.size(48.dp).clip(RoundedCornerShape(16.dp))
+                    .background(Brush.linearGradient(listOf(Color(0xFFD6336C), Color(0xFF8259DC), Color(0xFF2F6BD6)))),
+                    contentAlignment = Alignment.Center) {
+                    Icon(Icons.Rounded.Palette, null, tint = Color.White, modifier = Modifier.size(26.dp))
+                }
+                Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
+                    Text("Explorer themes", fontWeight = FontWeight.ExtraBold, fontSize = 20.sp)
                     Text(
                         "${ExplorerThemes.all.size} themes · now: ${current.name}",
                         fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1,
@@ -325,12 +331,12 @@ private fun ThemePreview(
     onPick: () -> Unit, onFavourite: () -> Unit
 ) {
     Column(
-        Modifier.clip(RoundedCornerShape(16.dp))
-            .border(if (selected) 2.5.dp else 1.dp, if (selected) theme.accent else theme.subText.copy(alpha = 0.35f), RoundedCornerShape(16.dp))
+        Modifier.clip(RoundedCornerShape(20.dp))
+            .border(if (selected) 2.5.dp else 1.dp, if (selected) theme.accent else theme.subText.copy(alpha = 0.35f), RoundedCornerShape(20.dp))
             .background(theme.bg).clickable(onClick = onPick)
     ) {
         Row(
-            Modifier.fillMaxWidth().background(theme.header).padding(horizontal = 10.dp, vertical = 7.dp),
+            Modifier.fillMaxWidth().background(Brush.linearGradient(listOf(theme.header, mix(theme.header, theme.accent, 0.45f)))).padding(horizontal = 10.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text("/storage/emulated/0/", color = theme.onHeader, fontSize = 10.sp, fontWeight = FontWeight.Bold,
@@ -365,7 +371,7 @@ private fun ThemePreview(
             Modifier.fillMaxWidth().padding(start = 10.dp, end = 2.dp, bottom = 4.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text(theme.name, color = theme.text, fontSize = 12.sp, fontWeight = FontWeight.Bold,
+            Text(theme.name, color = theme.text, fontSize = 12.5.sp, fontWeight = FontWeight.ExtraBold,
                 maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
             IconButton(onClick = onFavourite, modifier = Modifier.size(32.dp)) {
                 Icon(
