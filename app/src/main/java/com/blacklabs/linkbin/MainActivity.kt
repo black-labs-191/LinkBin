@@ -186,6 +186,10 @@ class MainActivity : FragmentActivity() {
     /** Files opened with or shared to LinkBin from other apps. */
     private fun handle(intent: Intent?) {
         if (intent == null) return
+        if (intent.getBooleanExtra("linkkeys_settings", false)) {
+            intent.removeExtra("linkkeys_settings")
+            vm.openTarget("page:LINKKEYS")
+        }
         intent.getStringExtra("cleaner_result")?.let {
             if (it.isNotBlank()) { vm.say(it); com.blacklabs.linkbin.notify.Inbox.add(this, "cleaner", it, "Finished just now", "page:CLEANER") }
             intent.removeExtra("cleaner_result")
@@ -197,6 +201,9 @@ class MainActivity : FragmentActivity() {
             "com.blacklabs.linkbin.OPEN_SPEED" -> vm.openTarget("page:NETWORK")
             "com.blacklabs.linkbin.OPEN_EXPLORER" -> vm.openTarget("page:FILEMANAGER")
             "com.blacklabs.linkbin.OPEN_CLEANER" -> vm.openTarget("page:CLEANER")
+            "com.blacklabs.linkbin.OPEN_LINKSHARE" -> vm.openTarget("page:LINKSHARE")
+            "com.blacklabs.linkbin.OPEN_LINKSOLUTION" -> vm.openTarget("page:LINKSOLUTION")
+            "com.blacklabs.linkbin.OPEN_KEYBOARD" -> vm.openTarget("page:LINKKEYS")
             "com.blacklabs.datashelf.OPEN", com.blacklabs.linkbin.services.HomeShortcuts.ACTION -> intent.getStringExtra(com.blacklabs.linkbin.services.HomeShortcuts.EXTRA)?.let { vm.openTarget(it) }
             Intent.ACTION_VIEW -> {
                 val uri = intent.data ?: return
@@ -670,6 +677,28 @@ private fun Shell(vm: VaultViewModel) {
                 Page.PASSWORDS -> com.blacklabs.linkbin.ui.vaultpass.PasswordsScreen(vm)
                 Page.HOMEEDIT -> com.blacklabs.linkbin.ui.settings.HomePageScreen(vm)
                 Page.NETWORK -> com.blacklabs.linkbin.ui.hub.NetworkScreen(vm)
+                Page.LINKSHARE -> com.blacklabs.linkbin.ui.share.LinkShareScreen(onBack = { vm.page = null })
+                Page.LINKKEYS -> com.blacklabs.linkbin.keyboard.LinkKeysSettingsScreen(onBack = { vm.page = null })
+                Page.LINKSOLUTION -> com.blacklabs.linkbin.ui.solution.LinkSolutionScreen(
+                    onBack = { vm.page = null },
+                    onOpenExistingTool = { key ->
+                        when (key) {
+                            "photo_editor" -> actions.editPhoto()
+                            "video_editor" -> actions.editVideo()
+                            "word_editor" -> vm.newOffice("doc")
+                            "excel_editor" -> vm.newOffice("sheet")
+                            "pdf_editor", "ppt_editor" -> actions.openDocs()
+                            "explorer" -> vm.page = Page.FILEMANAGER
+                            "speed_test" -> vm.page = Page.NETWORK
+                            "passwords" -> vm.page = Page.PASSWORDS
+                            "cleaner" -> vm.page = Page.CLEANER
+                            "browser" -> vm.openWeb("https://www.google.com")
+                            "app_clone" -> { vm.page = null; vm.tab = Tab.CLONE }
+                            "link_share" -> vm.page = Page.LINKSHARE
+                            else -> vm.say("That tool is not available yet")
+                        }
+                    }
+                )
                 null -> Spacer(Modifier.size(0.dp))
             }
             }
@@ -703,38 +732,15 @@ private fun Shell(vm: VaultViewModel) {
             }
         )
     }
-    // First run: offer home-screen shortcuts for the five everyday features.
+    // First run: offer home-screen shortcuts (everyday seven pre-picked, user can choose any tools).
     var shortcutDismissed by remember { mutableStateOf(prefs.custom("shortcuts.offered", "") == "1") }
     val shortcutOffer = prefs.onboarded && !shortcutDismissed
     if (shortcutOffer && vm.page == null && vm.overlay == null) {
-        val five = listOf(
-            Triple("tab:CLONE", "AppClone", 0xFF7B2FF7L),
-            Triple("page:PASSWORDS", "Passwords", 0xFF6C47E0L),
-            Triple("page:NETWORK", "Speed test", 0xFF00A8A8L),
-            Triple("page:FILEMANAGER", "File explorer", 0xFF0BA5C4L),
-            Triple("page:CLEANER", "Cleaner", 0xFF2E9E5BL)
-        )
-        AlertDialog(
-            onDismissRequest = { prefs.saveCustom("shortcuts.offered", "1"); shortcutDismissed = true },
-            title = { Text("Add shortcuts to your home screen?") },
-            text = {
-                Column {
-                    Text("One tap from your phone's home screen. Your launcher will ask you to confirm each one.")
-                    five.forEach { (target, label, color) ->
-                        TextButton(onClick = {
-                            val ok = com.blacklabs.linkbin.services.HomeShortcuts.pin(ctx, target, label, color)
-                            vm.say(if (ok) "$label shortcut sent to your home screen" else "Your launcher does not allow shortcuts")
-                        }) { Text("Add $label") }
-                    }
-                }
-            },
-            confirmButton = { TextButton(onClick = {
-                var sent = 0
-                five.forEach { (target, label, color) -> if (com.blacklabs.linkbin.services.HomeShortcuts.pin(ctx, target, label, color)) sent++ }
-                vm.say(if (sent > 0) "Confirm each shortcut on your home screen" else "Your launcher does not allow shortcuts")
-                prefs.saveCustom("shortcuts.offered", "1"); shortcutDismissed = true
-            }) { Text("Add all") } },
-            dismissButton = { TextButton(onClick = { prefs.saveCustom("shortcuts.offered", "1"); shortcutDismissed = true }) { Text("Later") } }
+        com.blacklabs.linkbin.services.ShortcutSheet(
+            savedSelection = prefs.custom("shortcuts.selected", ""),
+            onPersist = { prefs.saveCustom("shortcuts.selected", it) },
+            onMessage = { vm.say(it) },
+            onDismiss = { prefs.saveCustom("shortcuts.offered", "1"); shortcutDismissed = true }
         )
     }
     vm.pinAsk?.let { p ->

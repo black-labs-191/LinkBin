@@ -30,7 +30,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 enum class Tab { HOME, VAULT, CLONE, FILES, COLLECTIONS, TAGS, SETTINGS, APPS, TOOLS, OFFICE, MEDIA }
-enum class Page { RESTORE, AUTH, ACCOUNT, BACKUP, THEME, ABOUT, NAVBAR, LOOKS, CHROME, CUSTOMIZE, CUSTOMS, ICONS, TABS, HOMEPAGE, FONTS, POPUPS, SERVICES, CLEANER, CHATS, INBOX, FILEMANAGER, PASSWORDS, HOMEEDIT, NETWORK }
+enum class Page { RESTORE, AUTH, ACCOUNT, BACKUP, THEME, ABOUT, NAVBAR, LOOKS, CHROME, CUSTOMIZE, CUSTOMS, ICONS, TABS, HOMEPAGE, FONTS, POPUPS, SERVICES, CLEANER, CHATS, INBOX, FILEMANAGER, PASSWORDS, HOMEEDIT, NETWORK, LINKSHARE, LINKSOLUTION, LINKKEYS }
 /** Things being moved or copied: folders, links and library files (by id). */
 data class DragPayload(val folders: List<Long> = emptyList(), val links: List<Long> = emptyList(), val files: List<Long> = emptyList(), val label: String = "") {
     val count: Int get() = folders.size + links.size + files.size

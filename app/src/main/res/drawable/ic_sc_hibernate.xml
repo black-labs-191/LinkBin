@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- LinkBin shortcut logo: hibernate. Colourful tile, glyph only, no letters. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <path android:fillColor="#FF3D5AFE" android:pathData="M28,2 h52 a26,26 0 0 1 26,26 v52 a26,26 0 0 1 -26,26 h-52 a26,26 0 0 1 -26,-26 v-52 a26,26 0 0 1 26,-26 z" />
+    <path android:fillColor="#FFFFFF" android:fillAlpha="0.14" android:pathData="M58,14 a34,34 0 1 0 68,0 a34,34 0 1 0 -68,0 z" />
+    <path android:fillColor="#FFFFFF" android:fillAlpha="0.10" android:pathData="M-16,98 a26,26 0 1 0 52,0 a26,26 0 1 0 -52,0 z" />
+    <path android:fillColor="#FFFFE066" android:pathData="M70,22 a34,34 0 1 0 16,52 A27,27 0 0 1 70,22 z" />
+    <path android:fillColor="#FFFFFFFF" android:pathData="M78,25 Q79.98,32.02 87,34 Q79.98,35.98 78,43 Q76.02,35.98 69,34 Q76.02,32.02 78,25 z" />
+    <path android:fillColor="#FFFFFFFF" android:pathData="M88,50 Q89.32,54.68 94,56 Q89.32,57.32 88,62 Q86.68,57.32 82,56 Q86.68,54.68 88,50 z" />
+</vector>

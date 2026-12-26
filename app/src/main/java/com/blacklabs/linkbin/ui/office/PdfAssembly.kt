@@ -25,7 +25,12 @@ fun PdfAssembly(files: List<Uri>, merging: Boolean, change: (List<Uri>) -> Unit,
     }
     com.blacklabs.linkbin.ui.common.AlertDialog(
         onDismissRequest = { change(emptyList()) },
-        title = { Text(if (merging) "Merge PDFs" else "Images to PDF") },
+        title = {
+            Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                Icon(Icons.Rounded.PictureAsPdf, null, tint = OfficePalette.Pdf)
+                Text(if (merging) "  Merge PDFs" else "  Images to PDF")
+            }
+        },
         text = {
             Column {
                 Text("${files.size} selected · Saved in this order", style = MaterialTheme.typography.labelLarge)
@@ -60,6 +65,6 @@ fun PdfAssembly(files: List<Uri>, merging: Boolean, change: (List<Uri>) -> Unit,
             }
         },
         dismissButton = { TextButton({ change(emptyList()) }) { Text("Cancel") } },
-        confirmButton = { Button(create, enabled = !merging || files.size > 1) { Text("Create PDF") } }
+        confirmButton = { Button(create, enabled = !merging || files.size > 1, colors = ButtonDefaults.buttonColors(containerColor = OfficePalette.Pdf)) { Text("Create PDF") } }
     )
 }

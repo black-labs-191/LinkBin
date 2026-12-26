@@ -92,7 +92,7 @@ object AppIcons {
         all().filter { it != target }.forEach { cls ->
             val cn = ComponentName(ctx.packageName, cls)
             val state = try { pm.getComponentEnabledSetting(cn) } catch (e: Exception) { -1 }
-            if (state != PackageManager.COMPONENT_ENABLED_STATE_DISABLED && (state != PackageManager.COMPONENT_ENABLED_STATE_DEFAULT || cls.endsWith("IconSystemCream"))) {
+            if (state != PackageManager.COMPONENT_ENABLED_STATE_DISABLED && (state != PackageManager.COMPONENT_ENABLED_STATE_DEFAULT || (cls.endsWith("IconSystemCream") || cls.endsWith("IconSoftCream")))) {
                 pm.setComponentEnabledSetting(cn, PackageManager.COMPONENT_ENABLED_STATE_DISABLED, PackageManager.DONT_KILL_APP)
             }
         }
@@ -125,13 +125,13 @@ fun IconSample(shape: String, color: String, size: Dp, selected: Boolean = false
         contentAlignment = Alignment.Center
     ) {
         when (shape) {
-            "none", "nonelight" -> Image(painterResource(R.drawable.linkbin_logo), null, Modifier.size(size * 0.84f).then(glow))
+            "none", "nonelight" -> Image(painterResource(R.drawable.linkbin_logo), null, Modifier.size(size * 0.96f).then(glow))
             "system" -> Box(
                 Modifier.size(size).softShadow(RoundedCornerShape(30), 5.dp).clip(RoundedCornerShape(30)).background(AppIcons.brushOf(color))
                     .then(if (color == "white" || color == "cream") Modifier.border(0.5.dp, Color.Black.copy(alpha = 0.12f), RoundedCornerShape(30)) else Modifier),
                 contentAlignment = Alignment.Center
             ) {
-                Image(painterResource(R.drawable.linkbin_logo), null, Modifier.size(size * 0.76f).then(glow))
+                Image(painterResource(R.drawable.linkbin_logo), null, Modifier.size(size * 0.88f).then(glow))
             }
             else -> {
                 // the vector is 108 wide with the border inside 22..86, so draw it 108/64 times bigger
@@ -145,7 +145,7 @@ fun IconSample(shape: String, color: String, size: Dp, selected: Boolean = false
                         )
                         Image(painterResource(id), null, Modifier.fillMaxSize())
                     }
-                    Image(painterResource(R.drawable.linkbin_logo), null, Modifier.fillMaxSize(0.38f).then(glow))
+                    Image(painterResource(R.drawable.linkbin_logo), null, Modifier.fillMaxSize(0.45f).then(glow))
                 }
             }
         }
@@ -156,7 +156,7 @@ fun IconSample(shape: String, color: String, size: Dp, selected: Boolean = false
 fun AppIconScreen(vm: VaultViewModel) {
     val prefs = vm.prefs
     val ctx = LocalContext.current
-    var shape by remember { mutableStateOf(prefs.custom("app.icon.shape", "system")) }
+    var shape by remember { mutableStateOf(prefs.custom("app.icon.shape", "soft")) }
     var color by remember { mutableStateOf(prefs.custom("app.icon.color", "cream")) }
     var query by remember { mutableStateOf("") }
     var filter by remember { mutableStateOf("all") }
@@ -174,11 +174,11 @@ fun AppIconScreen(vm: VaultViewModel) {
                 (marked == null || marked.any { it.substringBefore(':') == k })
         }
     }
-    val applied = prefs.custom("app.icon.shape", "system") == shape && prefs.custom("app.icon.color", "cream") == color
+    val applied = prefs.custom("app.icon.shape", "soft") == shape && prefs.custom("app.icon.color", "cream") == color
     SettingsPage("App icon", "Shape and colour of the LinkBin icon", onBack = { vm.page = com.blacklabs.linkbin.Page.CUSTOMS }, preview = {
         Box(Modifier.fillMaxWidth().height(170.dp).clip(RoundedCornerShape(24.dp)).background(Brush.linearGradient(listOf(Color(0xFF3B3240), Color(0xFF1E2A2A)))), contentAlignment = Alignment.Center) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                IconSample(shape, color, 84.dp)
+                IconSample(shape, color, 98.dp)
                 Text("LinkBin", color = Color.White, fontSize = 14.sp, modifier = Modifier.padding(top = 4.dp))
             }
         }
@@ -204,14 +204,14 @@ fun AppIconScreen(vm: VaultViewModel) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
                     row.forEach { (k, label) ->
                         Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(4.dp)) {
-                            IconSample(k, color, 54.dp, selected = shape == k) { shape = k }
+                            IconSample(k, color, 58.dp, selected = shape == k) { shape = k }
                             Text(label, fontSize = 12.sp, textAlign = TextAlign.Center, fontWeight = if (shape == k) FontWeight.Bold else FontWeight.Normal)
                         }
                     }
                 }
             }
             Text(
-                "\"Phone's shape\" lets your launcher cut the icon (on Samsung that is a rounded square). The other shapes keep their own border on any phone. \"No border, light\" suits dark wallpapers.",
+                "\"Extra round\" is the default border. \"Phone's shape\" lets your launcher cut the icon (on Samsung that is a rounded square). The other shapes keep their own border on any phone. \"No border, light\" suits dark wallpapers.",
                 fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }

@@ -13,6 +13,8 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -65,9 +67,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -191,7 +195,7 @@ fun ChatsScreen(vm: VaultViewModel) {
                     else "Chat with other LinkBin users by Soul ID. No phone number needed.",
                     onBack = { vm.page = null }
                 ) {
-                    ChatMark(Modifier.size(68.dp, 60.dp), "LinkSouls")
+                    ChatMark(Modifier.size(64.dp), "LinkSouls")
                     IconButton(onClick = { searching = !searching; if (!searching) query = "" }) {
                         Icon(Icons.Rounded.Search, "Search chats")
                     }
@@ -222,11 +226,31 @@ fun ChatsScreen(vm: VaultViewModel) {
                     }
                 }
                 when {
-                    !ready -> SoulNotice("LinkSouls needs Firebase", "Firebase is not set up in this build. Add google-services.json and turn on Firestore Database in the Firebase console.")
-                    uid == null -> {
-                        SoulNotice("Sign in to LinkSouls", "People find you by your Soul ID, @username or email, so you need to sign in once. No phone number needed.")
-                        Button(onClick = { vm.page = Page.AUTH }, modifier = Modifier.padding(horizontal = 16.dp)) { Text("Sign in") }
-                    }
+                    !ready -> SoulSetupCard(
+                        title = "LinkSouls is almost ready",
+                        body = "LinkSouls chat and your Soul ID live online, and this copy of LinkBin was built " +
+                            "without the online service — so chat can't connect yet. Nothing is wrong with your " +
+                            "phone, and the rest of LinkBin works fully offline.",
+                        steps = listOf(
+                            "Install the official LinkBin build — it includes the online service.",
+                            "Sign in once with Google or your email.",
+                            "Your Soul ID appears here, and friends can find you by it — no phone number needed."
+                        ),
+                        primaryLabel = "Back to LinkBin",
+                        onPrimary = { vm.page = null }
+                    )
+                    uid == null -> SoulSetupCard(
+                        title = "Sign in to LinkSouls",
+                        body = "People find you by your Soul ID, @username or email, so you sign in once to claim " +
+                            "yours. No phone number needed, and everything else in LinkBin keeps working offline.",
+                        steps = listOf(
+                            "Sign in with Google or your email.",
+                            "Pick your @username — your Soul ID is created for you.",
+                            "Share your Soul ID or QR so friends can start a chat."
+                        ),
+                        primaryLabel = "Sign in",
+                        onPrimary = { vm.page = Page.AUTH }
+                    )
                     else -> {
                         if (!onboarded) {
                             Surface(
@@ -679,4 +703,60 @@ private fun JoinCodeDialog(vm: VaultViewModel, onClose: () -> Unit, onJoin: (Str
         },
         dismissButton = { TextButton(onClick = onClose) { Text("Cancel") } }
     )
+}
+
+
+/**
+ * Friendly LinkSouls setup / sign-in card: big mark, plain explanation, clear steps
+ * and one obvious way forward — never a dead end or a raw setup error.
+ */
+@Composable
+private fun SoulSetupCard(
+    title: String,
+    body: String,
+    steps: List<String>,
+    primaryLabel: String,
+    onPrimary: () -> Unit
+) {
+    val cs = MaterialTheme.colorScheme
+    val teal = Color(0xFF00A99A)
+    val coral = Color(0xFFFF5C7A)
+    val shape = RoundedCornerShape(28.dp)
+    Column(
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp).clip(shape)
+            .background(Brush.linearGradient(listOf(teal.copy(alpha = 0.16f), coral.copy(alpha = 0.12f), cs.surface)))
+            .padding(20.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        ChatMark(Modifier.size(104.dp), "LinkSouls")
+        Text(title, fontWeight = FontWeight.ExtraBold, fontSize = 22.sp, color = cs.onSurface, textAlign = TextAlign.Center)
+        Text(body, fontSize = 14.sp, lineHeight = 20.sp, color = cs.onSurfaceVariant, textAlign = TextAlign.Center)
+        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            steps.forEachIndexed { i, step ->
+                Row(verticalAlignment = Alignment.Top) {
+                    Box(
+                        Modifier.size(26.dp).clip(CircleShape)
+                            .background(Brush.linearGradient(listOf(teal, coral))),
+                        contentAlignment = Alignment.Center
+                    ) { Text("${i + 1}", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 14.sp) }
+                    Text(
+                        step, fontSize = 14.sp, lineHeight = 20.sp, color = cs.onSurface,
+                        modifier = Modifier.padding(start = 11.dp, top = 2.dp)
+                    )
+                }
+            }
+        }
+        Spacer(Modifier.height(2.dp))
+        Box(
+            Modifier.fillMaxWidth().height(54.dp).clip(RoundedCornerShape(18.dp))
+                .background(Brush.horizontalGradient(listOf(teal, coral)))
+                .clickable { onPrimary() },
+            contentAlignment = Alignment.Center
+        ) { Text(primaryLabel, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 16.sp) }
+        Text(
+            "Links, files, AppClone and themes keep working offline meanwhile.",
+            fontSize = 12.sp, color = cs.onSurfaceVariant, textAlign = TextAlign.Center
+        )
+    }
 }

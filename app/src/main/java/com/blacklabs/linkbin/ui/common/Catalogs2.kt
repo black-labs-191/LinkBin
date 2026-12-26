@@ -35,6 +35,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -53,6 +54,11 @@ import com.blacklabs.linkbin.ui.theme.ThemeSpec
 import com.blacklabs.linkbin.ui.theme.mix
 import com.blacklabs.linkbin.ui.theme.onColor
 import com.blacklabs.linkbin.ui.theme.ornament
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.floor
+import kotlin.math.sin
+import kotlin.math.sqrt
 
 // ---------------------------------------------------------------------------------------------
 // Shared catalog behaviour: search, favourites, recently used and shuffle for every picker.
@@ -160,14 +166,41 @@ fun CatalogFavButton(prefs: Prefs, kind: String, id: String, modifier: Modifier 
 data class Surface2(val id: String, val label: String, val shapeIndex: Int, val finish: Int, val bubble: Boolean)
 
 object SurfaceStyles2 {
-    /** Finish = decoration + material pairing. Index is part of the saved id; append only. */
+    /**
+     * Finish = decoration + material pairing. Index is part of the saved id; append only.
+     * 0-11 are the original corner ornaments. 12+ are full-surface procedural patterns
+     * (22 families, each in a fine and a Bold variant) so popup / tile / bubble previews
+     * genuinely differ instead of repeating the same few corner accents.
+     */
     val finishes = listOf(
         "Theme Rail", "Paper Seam", "Glass Orbit", "Gradient Corner", "Outline Inset", "Royal Crown",
-        "Playful Rays", "Neon Dotted", "Duotone Underline", "Minimal Ribbon", "Frost Sparkle", "AMOLED Wave"
+        "Playful Rays", "Neon Dotted", "Duotone Underline", "Minimal Ribbon", "Frost Sparkle", "AMOLED Wave",
+        "Dot Grid", "Dot Grid Bold", "Polka Rings", "Polka Rings Bold",
+        "Diagonal Stripes", "Diagonal Stripes Bold", "Crosshatch", "Crosshatch Bold",
+        "Checker", "Checker Bold", "Diamond Grid", "Diamond Grid Bold",
+        "Wave Rows", "Wave Rows Bold", "Chevron", "Chevron Bold",
+        "Hexagons", "Hexagons Bold", "Triangles", "Triangles Bold",
+        "Star Field", "Star Field Bold", "Confetti", "Confetti Bold",
+        "Circuit", "Circuit Bold", "Topo Rings", "Topo Rings Bold",
+        "Sunburst", "Sunburst Bold", "Scales", "Scales Bold",
+        "Leaves", "Leaves Bold", "Mesh Grid", "Mesh Grid Bold",
+        "Brickwork", "Brickwork Bold", "Bubbles", "Bubbles Bold",
+        "Plaid", "Plaid Bold", "Hearts", "Hearts Bold"
     )
     val materials = listOf(
         "theme", "paper", "glass", "gradient", "outline", "royal",
-        "playful", "neon", "duotone", "minimal", "frost", "amoled"
+        "playful", "neon", "duotone", "minimal", "frost", "amoled",
+        "theme", "frost", "glass", "outline",
+        "minimal", "duotone", "paper", "theme",
+        "frost", "playful", "outline", "gradient",
+        "glass", "duotone", "theme", "playful",
+        "neon", "outline", "minimal", "frost",
+        "royal", "playful", "playful", "paper",
+        "neon", "amoled", "frost", "glass",
+        "gradient", "royal", "glass", "theme",
+        "paper", "minimal", "outline", "neon",
+        "theme", "minimal", "frost", "glass",
+        "paper", "duotone", "playful", "gradient"
     )
 
     private fun r(tl: Int, tr: Int, br: Int, bl: Int) =
@@ -348,7 +381,7 @@ object SurfaceStyles2 {
                         }
                         drawPath(path, ink.copy(alpha = 0.5f))
                     }
-                    else -> repeat(3) { row ->
+                    11 -> repeat(3) { row ->
                         val y = h - (8 + row * 7) * u
                         val path = Path().apply {
                             moveTo(0f, y)
@@ -356,7 +389,287 @@ object SurfaceStyles2 {
                         }
                         drawPath(path, ink.copy(alpha = 0.4f), style = Stroke(1.6f * u))
                     }
+                    else -> drawPattern(s.finish - 12, ink, w, h, u)
                 }
+            }
+        }
+    }
+
+    /** Deterministic 0..1 hash, so a pattern looks the same on every redraw. */
+    private fun hash(n: Int): Float {
+        val x = sin(n * 127.1f) * 43758.5453f
+        return x - floor(x)
+    }
+
+    /**
+     * Full-surface procedural patterns for finishes 12+ (index = finish - 12).
+     * Even indices are the fine variant, odd indices the Bold one (bigger cells,
+     * stronger ink, shifted phase), so each family reads as two distinct styles.
+     * Drawn inside an already-clipped surface; ink alpha stays low enough for text.
+     */
+    private fun DrawScope.drawPattern(idx: Int, ink: Color, w: Float, h: Float, u: Float) {
+        val family = idx / 2
+        val bold = idx % 2 == 1
+        val a = if (bold) 0.30f else 0.17f
+        val inkA = ink.copy(alpha = a)
+        val inkB = ink.copy(alpha = a * 0.55f)
+        val inkC = ink.copy(alpha = (a * 1.6f).coerceAtMost(0.55f))
+        var c = (if (bold) 27f else 18f) * u
+        val cols = (w / c).toInt().coerceIn(2, 24)
+        c = w / cols
+        val rows = ((h / c).toInt() + 2).coerceAtMost(36)
+        val phase = if (bold) c * 0.5f else 0f
+        fun cx(col: Int, row: Int) = (col + 0.5f) * c + if (row % 2 == 1) c * 0.5f else 0f
+        when (family) {
+            0 -> for (row in 0 until rows) for (col in -1..cols)
+                drawCircle(if ((row + col) % 2 == 0) inkA else inkB, c * if (bold) 0.17f else 0.11f, Offset(cx(col, row), (row + 0.5f) * c))
+            1 -> for (row in 0 until rows) for (col in -1..cols)
+                drawCircle(if ((row + col) % 2 == 0) inkA else inkB, c * 0.32f, Offset(cx(col, row), (row + 0.5f) * c), style = Stroke((if (bold) 2.4f else 1.5f) * u))
+            2 -> {
+                val step = c * 0.8f
+                var i = -rows - 2
+                while (i < cols + rows + 2) {
+                    drawLine(inkA, Offset(i * step + phase, -2f), Offset(i * step + phase - h, h + 2f), (if (bold) 5f else 2.4f) * u)
+                    if (bold) drawLine(inkB, Offset(i * step + step * 0.45f, -2f), Offset(i * step + step * 0.45f - h, h + 2f), 1.6f * u)
+                    i++
+                }
+            }
+            3 -> {
+                val step = c * 0.75f
+                var i = -rows - 2
+                while (i < cols + rows + 2) {
+                    drawLine(inkB, Offset(i * step, -2f), Offset(i * step - h, h + 2f), (if (bold) 2f else 1.3f) * u)
+                    drawLine(inkB, Offset(i * step, -2f), Offset(i * step + h, h + 2f), (if (bold) 2f else 1.3f) * u)
+                    i++
+                }
+            }
+            4 -> for (row in 0 until rows) for (col in 0 until cols)
+                if ((row + col) % 2 == 0) drawRect(if (bold) inkA else inkB, Offset(col * c, row * c), Size(c, c))
+            5 -> for (row in 0 until rows) for (col in -1..cols) {
+                val x = cx(col, row); val y = (row + 0.5f) * c; val r = c * 0.42f
+                val path = Path().apply { moveTo(x, y - r); lineTo(x + r, y); lineTo(x, y + r); lineTo(x - r, y); close() }
+                if ((row + col) % 2 == 0) drawPath(path, inkB) else drawPath(path, inkA, style = Stroke(1.5f * u))
+            }
+            6 -> for (row in 0 until rows) {
+                val y = (row + 0.5f) * c
+                val path = Path()
+                var x = 0f
+                while (x <= w) {
+                    val yy = y + sin((x / c) * PI.toFloat() + if (bold) PI.toFloat() else 0f) * c * 0.22f
+                    if (x == 0f) path.moveTo(x, yy) else path.lineTo(x, yy)
+                    x += c * 0.25f
+                }
+                drawPath(path, if (row % 2 == 0) inkA else inkB, style = Stroke((if (bold) 2.6f else 1.7f) * u))
+            }
+            7 -> for (row in 0 until rows) {
+                val y = row * c + phase * 0.4f
+                val path = Path()
+                var i = 0
+                while (i <= cols * 2) {
+                    val x = i * c * 0.5f
+                    val yy = y + if (i % 2 == 0) c * 0.15f else c * 0.55f
+                    if (i == 0) path.moveTo(x, yy) else path.lineTo(x, yy)
+                    i++
+                }
+                drawPath(path, if (row % 2 == 0) inkA else inkB, style = Stroke((if (bold) 3f else 2f) * u))
+            }
+            8 -> {
+                val r = c * 0.5f
+                val dx = r * 1.5f
+                val dy = r * 1.732f
+                var col = 0
+                while (col * dx < w + dx) {
+                    var row = 0
+                    while (row * dy < h + dy) {
+                        val x = col * dx
+                        val y = row * dy + if (col % 2 == 1) dy * 0.5f else 0f
+                        val path = Path()
+                        for (k in 0 until 6) {
+                            val ang = PI.toFloat() / 3f * k
+                            val px = x + r * cos(ang); val py = y + r * sin(ang)
+                            if (k == 0) path.moveTo(px, py) else path.lineTo(px, py)
+                        }
+                        path.close()
+                        if ((row + col) % 3 == 0) drawPath(path, inkB)
+                        drawPath(path, inkA, style = Stroke((if (bold) 2f else 1.3f) * u))
+                        row++
+                    }
+                    col++
+                }
+            }
+            9 -> for (row in 0 until rows) for (col in -1..cols) {
+                val x = col * c; val y = row * c * 0.87f
+                val up = (row + col) % 2 == 0
+                val path = Path().apply {
+                    if (up) { moveTo(x, y + c * 0.87f); lineTo(x + c * 0.5f, y); lineTo(x + c, y + c * 0.87f) }
+                    else { moveTo(x, y); lineTo(x + c, y); lineTo(x + c * 0.5f, y + c * 0.87f) }
+                    close()
+                }
+                if (up) drawPath(path, inkB) else drawPath(path, inkA, style = Stroke(1.4f * u))
+            }
+            10 -> for (row in 0 until rows) for (col in 0 until cols) {
+                val n = row * 31 + col * 7 + if (bold) 500 else 0
+                val x = (col + 0.2f + hash(n) * 0.6f) * c
+                val y = (row + 0.2f + hash(n + 1) * 0.6f) * c
+                val r = c * (0.16f + hash(n + 2) * 0.22f)
+                val path = Path().apply {
+                    moveTo(x, y - r); lineTo(x + r * 0.28f, y - r * 0.28f); lineTo(x + r, y)
+                    lineTo(x + r * 0.28f, y + r * 0.28f); lineTo(x, y + r); lineTo(x - r * 0.28f, y + r * 0.28f)
+                    lineTo(x - r, y); lineTo(x - r * 0.28f, y - r * 0.28f); close()
+                }
+                drawPath(path, ink.copy(alpha = a * (0.6f + hash(n + 3) * 0.9f)))
+            }
+            11 -> for (row in 0 until rows) for (col in 0 until cols) {
+                val n = row * 41 + col * 13 + if (bold) 900 else 0
+                val x = (col + 0.15f + hash(n) * 0.7f) * c
+                val y = (row + 0.15f + hash(n + 1) * 0.7f) * c
+                val colr = ink.copy(alpha = a * (0.7f + hash(n + 2) * 1.1f))
+                when ((hash(n + 3) * 3).toInt()) {
+                    0 -> {
+                        val ang = hash(n + 4) * PI.toFloat()
+                        val len = c * 0.34f; val wid = c * 0.13f
+                        val ca = cos(ang); val sa = sin(ang)
+                        val path = Path()
+                        listOf(-1f to -1f, 1f to -1f, 1f to 1f, -1f to 1f).forEachIndexed { i, (sx, sy) ->
+                            val px = x + (sx * len * ca - sy * wid * sa)
+                            val py = y + (sx * len * sa + sy * wid * ca)
+                            if (i == 0) path.moveTo(px, py) else path.lineTo(px, py)
+                        }
+                        path.close(); drawPath(path, colr)
+                    }
+                    1 -> drawCircle(colr, c * 0.13f, Offset(x, y))
+                    else -> {
+                        val r = c * 0.2f
+                        val path = Path().apply { moveTo(x, y - r); lineTo(x + r, y + r * 0.8f); lineTo(x - r, y + r * 0.8f); close() }
+                        drawPath(path, colr)
+                    }
+                }
+            }
+            12 -> for (row in 0 until rows) {
+                val y = (row + 0.5f) * c
+                var x = -c * hash(row * 3 + if (bold) 77 else 0)
+                var seg = 0
+                while (x < w) {
+                    val len = c * (0.8f + hash(row * 17 + seg) * 1.6f)
+                    val jog = (hash(row * 23 + seg) - 0.5f) * c * 0.7f
+                    val path = Path().apply {
+                        moveTo(x, y); lineTo(x + len * 0.6f, y); lineTo(x + len * 0.6f, y + jog); lineTo(x + len, y + jog)
+                    }
+                    drawPath(path, inkA, style = Stroke((if (bold) 2.2f else 1.5f) * u))
+                    drawCircle(inkC, 2.6f * u, Offset(x + len, y + jog))
+                    drawCircle(inkB, 4.6f * u, Offset(x, y), style = Stroke(1.3f * u))
+                    x += len + c * 0.35f; seg++
+                }
+            }
+            13 -> {
+                val centers = if (bold) listOf(Offset(w * 0.16f, h * 0.9f), Offset(w * 0.9f, h * 0.05f))
+                    else listOf(Offset(w * 0.82f, h * 0.14f), Offset(w * 0.05f, h * 1.02f))
+                val diag = sqrt(w * w + h * h)
+                centers.forEachIndexed { ci, center ->
+                    var r = c * 0.55f
+                    var ring = 0
+                    while (r < diag) {
+                        drawCircle(if (ring % 2 == 0) inkA else inkB, r, center, style = Stroke((if (bold) 2.2f else 1.4f) * u))
+                        r += c * (0.62f + 0.14f * sin(ring * 1.7f + ci * 2f)); ring++
+                    }
+                }
+            }
+            14 -> {
+                val origin = if (bold) Offset(w * 1.02f, -h * 0.05f) else Offset(-w * 0.02f, h * 1.05f)
+                val diag = sqrt(w * w + h * h) * 1.1f
+                val rays = if (bold) 18 else 26
+                for (i in 0..rays) {
+                    val ang = PI.toFloat() * i / rays + if (bold) PI.toFloat() * 0.5f else -PI.toFloat() * 0.5f
+                    drawLine(
+                        if (i % 2 == 0) inkA else inkB, origin,
+                        Offset(origin.x + diag * cos(ang), origin.y + diag * sin(ang)),
+                        (if (bold) 5f else 2.6f) * u
+                    )
+                }
+            }
+            15 -> for (row in 0 until rows + 1) for (col in -1..cols) {
+                val x = cx(col, row); val y = row * c * 0.52f
+                drawArc(
+                    if ((row + col) % 2 == 0) inkA else inkB, 0f, 180f, false,
+                    Offset(x - c * 0.5f, y - c * 0.5f), Size(c, c),
+                    style = Stroke((if (bold) 2.4f else 1.6f) * u)
+                )
+            }
+            16 -> for (row in 0 until rows) for (col in -1..cols) {
+                val x = cx(col, row); val y = (row + 0.5f) * c
+                val ang = (if ((row + col) % 2 == 0) -0.65f else 0.65f) + if (bold) 0.35f else 0f
+                val len = c * 0.46f; val wid = c * 0.2f
+                val ca = cos(ang); val sa = sin(ang)
+                fun pt(lx: Float, ly: Float) = Offset(x + lx * ca - ly * sa, y + lx * sa + ly * ca)
+                val tip = pt(0f, -len); val base = pt(0f, len)
+                val left = pt(-wid, 0f); val right = pt(wid, 0f)
+                val path = Path().apply {
+                    moveTo(base.x, base.y)
+                    quadraticBezierTo(left.x, left.y, tip.x, tip.y)
+                    quadraticBezierTo(right.x, right.y, base.x, base.y)
+                    close()
+                }
+                drawPath(path, if ((row + col) % 2 == 0) inkA else inkB)
+                drawLine(inkC, base, tip, 1.2f * u)
+            }
+            17 -> {
+                val step = c * 0.62f
+                var x = phase * 0.5f
+                while (x < w + step) { drawLine(inkB, Offset(x, 0f), Offset(x, h), 1.2f * u); x += step }
+                var y = 0f
+                while (y < h + step) { drawLine(inkB, Offset(0f, y), Offset(w, y), 1.2f * u); y += step }
+                var gy = 0
+                while (gy * step < h + step) {
+                    var gx = 0
+                    while (gx * step < w + step) {
+                        if ((gx + gy) % 2 == 0) drawCircle(inkA, (if (bold) 2.6f else 1.9f) * u, Offset(gx * step + phase * 0.5f, gy * step))
+                        gx++
+                    }
+                    gy++
+                }
+            }
+            18 -> {
+                val bh = c * 0.55f; val bw2 = c * 1.45f
+                var row = 0
+                while (row * bh < h + bh) {
+                    var x = if (row % 2 == 1) -bw2 * 0.5f else 0f
+                    var col = 0
+                    while (x < w + bw2) {
+                        if ((row + col) % 3 == 0) drawRect(inkB, Offset(x, row * bh), Size(bw2, bh))
+                        drawRect(inkA, Offset(x, row * bh), Size(bw2, bh), style = Stroke((if (bold) 2f else 1.3f) * u))
+                        x += bw2; col++
+                    }
+                    row++
+                }
+            }
+            19 -> for (row in 0 until rows) for (col in 0 until cols) {
+                val n = row * 53 + col * 19 + if (bold) 300 else 0
+                val x = (col + 0.15f + hash(n) * 0.7f) * c
+                val y = (row + 0.15f + hash(n + 1) * 0.7f) * c
+                val r = c * (0.13f + hash(n + 2) * 0.3f)
+                drawCircle(inkA, r, Offset(x, y), style = Stroke((if (bold) 2.2f else 1.5f) * u))
+                drawCircle(inkC, r * 0.22f, Offset(x - r * 0.38f, y - r * 0.38f))
+            }
+            20 -> {
+                var x = phase
+                while (x < w) { drawRect(inkB, Offset(x, 0f), Size(c * 0.45f, h)); x += c * 1.15f }
+                var y = 0f
+                while (y < h) { drawRect(inkB, Offset(0f, y), Size(w, c * 0.45f)); y += c * 1.15f }
+                var lx = phase
+                while (lx < w) { drawLine(inkA, Offset(lx + c * 0.45f, 0f), Offset(lx + c * 0.45f, h), 1.4f * u); lx += c * 1.15f }
+            }
+            else -> for (row in 0 until rows) for (col in -1..cols) {
+                val x = cx(col, row); val y = (row + 0.5f) * c
+                val r = c * if (bold) 0.34f else 0.27f
+                val path = Path().apply {
+                    moveTo(x, y + r * 0.95f)
+                    cubicTo(x - r * 1.25f, y + r * 0.1f, x - r * 0.95f, y - r * 0.95f, x - r * 0.42f, y - r * 0.95f)
+                    cubicTo(x - r * 0.14f, y - r * 0.95f, x, y - r * 0.62f, x, y - r * 0.4f)
+                    cubicTo(x, y - r * 0.62f, x + r * 0.14f, y - r * 0.95f, x + r * 0.42f, y - r * 0.95f)
+                    cubicTo(x + r * 0.95f, y - r * 0.95f, x + r * 1.25f, y + r * 0.1f, x, y + r * 0.95f)
+                    close()
+                }
+                drawPath(path, if ((row + col) % 2 == 0) inkA else inkB)
             }
         }
     }

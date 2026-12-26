@@ -19,10 +19,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.detectDragGestures
-import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -47,8 +44,27 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.Archive
+import androidx.compose.material.icons.rounded.Bookmark
+import androidx.compose.material.icons.rounded.BookmarkAdd
+import androidx.compose.material.icons.rounded.Bookmarks
+import androidx.compose.material.icons.rounded.Brush
+import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.FolderOpen
+import androidx.compose.material.icons.rounded.History
+import androidx.compose.material.icons.rounded.Image
+import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.KeyboardArrowUp
+import androidx.compose.material.icons.rounded.PictureAsPdf
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Save
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material.icons.rounded.ViewList
+import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.MenuBook
 import androidx.compose.material.icons.rounded.MoreVert
@@ -82,6 +98,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
@@ -93,7 +111,6 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.blacklabs.linkbin.VaultViewModel
@@ -147,7 +164,6 @@ private class PageItem(val index: Int, val rotation: Int = 0, val overlay: Bitma
 fun PdfViewer(vm: VaultViewModel, file: FileEntity, onClose: () -> Unit) {
     val ctx = LocalContext.current
     val co = rememberCoroutineScope()
-    val cs = MaterialTheme.colorScheme
     var src by remember { mutableStateOf<PdfSource?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
     var mode by remember { mutableStateOf("read") }
@@ -162,7 +178,9 @@ fun PdfViewer(vm: VaultViewModel, file: FileEntity, onClose: () -> Unit) {
     var confirmExit by remember { mutableStateOf(false) }
     val listState = rememberLazyListState()
     var night by remember { mutableStateOf(false) }
-    var showThumbs by remember { mutableStateOf(false) }
+    var showThumbs by remember { mutableStateOf(true) }
+    var ribbonTab by remember { mutableStateOf("Home") }
+    var ribbonCollapsed by remember { mutableStateOf(false) }
     var bookmarksDialog by remember { mutableStateOf(false) }
     var searchDialog by remember { mutableStateOf(false) }
     var signatureDialog by remember { mutableStateOf(false) }
@@ -282,262 +300,398 @@ fun PdfViewer(vm: VaultViewModel, file: FileEntity, onClose: () -> Unit) {
         .split(',').mapNotNull { it.trim().toIntOrNull() }.filter { it in pages.indices }.sorted()
     fun saveBookmarks(list: List<Int>) = vm.prefs.saveCustom("pdf.bookmarks.${file.id}", list.distinct().sorted().joinToString(","))
 
+
+    fun currentIdx(): Int =
+        (if (mode == "read") listState.firstVisibleItemIndex else selectedPage.coerceAtLeast(0))
+            .coerceIn(0, maxOf(0, pages.size - 1))
+    fun drawCurrent() { annotate = pages.getOrNull(currentIdx()) }
+    fun printCurrent() {
+        val pm = ctx.getSystemService(android.content.Context.PRINT_SERVICE) as PrintManager
+        pm.print(file.name, FilePrintAdapter(File(file.path), file.name), PrintAttributes.Builder().build())
+    }
+    fun saveAllPictures() {
+        val s = src ?: return
+        co.launch {
+            busy = "Saving pictures…"
+            val folder = withContext(Dispatchers.IO) { vm.repo.findOrCreateFolder(file.name.substringBeforeLast('.') + " pages") }
+            for (i in 0 until s.count) {
+                val b = s.bitmap(i, 1654)
+                val f = File(ctx.cacheDir, "page_${i + 1}.jpg")
+                withContext(Dispatchers.IO) { FileOutputStream(f).use { b.compress(Bitmap.CompressFormat.JPEG, 92, it) } }
+                vm.addToLibraryNow(f, file.name.substringBeforeLast('.') + " page ${i + 1}.jpg", "image/jpeg", folder, move = true)
+            }
+            busy = null
+            vm.say("Saved ${s.count} pictures in the bin \"${file.name.substringBeforeLast('.')} pages\"")
+        }
+    }
+    fun extractCurrent() {
+        if (pages.isEmpty()) return
+        val idx = currentIdx()
+        val item = pages[idx]
+        rebuildTo(listOf(OfficePdf.PageOp(File(file.path), item.index, item.rotation, item.overlay)),
+            file.name.substringBeforeLast('.') + " page ${idx + 1}.pdf", done = "Page saved as a PDF in LinkBin")
+    }
+    fun splitCurrent() {
+        if (pages.isEmpty()) return
+        val idx = currentIdx()
+        if (idx >= pages.size - 1) vm.say("Nothing after this page to split off")
+        else {
+            val base = file.name.substringBeforeLast('.')
+            rebuildTo(pages.take(idx + 1).map { OfficePdf.PageOp(File(file.path), it.index, it.rotation, it.overlay) },
+                "$base part 1.pdf", done = "Split part 1 saved in LinkBin")
+            rebuildTo(pages.drop(idx + 1).map { OfficePdf.PageOp(File(file.path), it.index, it.rotation, it.overlay) },
+                "$base part 2.pdf", done = "Split part 2 saved in LinkBin")
+        }
+    }
+    fun compressCurrent() {
+        rebuildTo(pages.map { OfficePdf.PageOp(File(file.path), it.index, it.rotation, it.overlay) },
+            file.name.substringBeforeLast('.') + " (compressed).pdf", renderWidth = 900,
+            done = "Compressed PDF saved in LinkBin")
+    }
+    fun saveText() {
+        co.launch {
+            busy = "Reading text…"
+            val text = withContext(Dispatchers.IO) { PdfText.extract(File(file.path)) }
+            busy = null
+            if (text.isBlank()) vm.say("No readable text found — this PDF may be scanned pictures or use encoded fonts")
+            else {
+                val out = File(ctx.cacheDir, file.name.substringBeforeLast('.') + ".txt")
+                withContext(Dispatchers.IO) { out.writeText(text) }
+                vm.addToLibrary(out, out.name, "text/plain", file.folderId, move = true, message = "Text saved in LinkBin")
+            }
+        }
+    }
+    fun addBookmarkCurrent() {
+        val idx = currentIdx()
+        saveBookmarks(bookmarks() + idx)
+        vm.say("Bookmarked page ${idx + 1}")
+    }
+    fun fitPageZoom(): Float {
+        if (pages.isEmpty()) return 1f
+        val idx = currentIdx()
+        val ratio = src?.ratio(pages[idx].index) ?: 0.707f
+        val pageHAtFitWidth = viewWdp / ratio
+        return (viewHdp / pageHAtFitWidth).coerceIn(0.3f, 3f)
+    }
+    fun goToPage(i: Int) {
+        if (pages.isEmpty()) return
+        mode = "read"
+        co.launch { listState.scrollToItem(i.coerceIn(pages.indices)) }
+    }
+
     BackHandler { if (annotate != null) annotate = null else if (edited) confirmExit = true else onClose() }
 
-    Column(Modifier.fillMaxSize().background(Color(0xFF2B2F38)).statusBarsPadding().navigationBarsPadding()) {
-        if (pages.isNotEmpty() && mode == "read") {
-            val key = "pdf.mark.${file.id}"
-            val mark = vm.prefs.custom(key, "").toIntOrNull()?.takeIf { it in pages.indices }
-            val page = listState.firstVisibleItemIndex.coerceIn(pages.indices)
-            com.blacklabs.linkbin.ui.common.ToolControls("Page ${page + 1} / ${pages.size}", listOf("Mark page") +
-                (if (mark != null) listOf("Go to ${mark + 1}", "Clear mark") else emptyList()) + "Fit width") {
-                when (it) {
-                    "Mark page" -> vm.prefs.saveCustom(key, page.toString())
-                    "Clear mark" -> vm.prefs.saveCustom(key, "")
-                    "Fit width" -> zoom = 1f
-                    else -> if (mark != null) co.launch { listState.scrollToItem(mark) }
+    val accent = OfficePalette.Pdf
+    val curPage = if (pages.isEmpty()) 0 else listState.firstVisibleItemIndex.coerceIn(pages.indices)
+    val mark = vm.prefs.custom("pdf.mark.${file.id}", "").toIntOrNull()?.takeIf { it in pages.indices }
+
+    Column(Modifier.fillMaxSize().background(OfficePalette.CanvasDark).statusBarsPadding().navigationBarsPadding()) {
+        OfficeTitleBar(
+            accent, Icons.Rounded.PictureAsPdf, file.name,
+            "${pages.size} pages" + if (edited) " · edited, not saved" else " · saved",
+            onBack = { if (edited) confirmExit = true else onClose() }
+        ) {
+            IconButton(onClick = { showThumbs = !showThumbs }) {
+                Icon(Icons.Rounded.ViewList, "Page thumbnails", tint = if (showThumbs) Color(0xFFFFE066) else Color.White)
+            }
+            IconButton(onClick = { mode = if (mode == "read") "pages" else "read" }) {
+                Icon(if (mode == "read") Icons.Rounded.GridView else Icons.Rounded.MenuBook, "Switch view", tint = Color.White)
+            }
+            IconButton(onClick = { searchDialog = true }) { Icon(Icons.Rounded.Search, "Search text", tint = Color.White) }
+            Box {
+                IconButton(onClick = { menu = true }) { Icon(Icons.Rounded.MoreVert, "More", tint = Color.White) }
+                DropdownMenu(menu, { menu = false }) {
+                    DropdownMenuItem(text = { Text("Draw or write on current page") }, onClick = { menu = false; drawCurrent() })
+                    DropdownMenuItem(text = { Text("Go to page…") }, onClick = { menu = false; gotoDialog = true })
+                    DropdownMenuItem(text = { Text("Merge with other PDFs…") }, onClick = { menu = false; mergePicker.launch(arrayOf("application/pdf")) })
+                    DropdownMenuItem(text = { Text("Save all pages as pictures") }, onClick = { menu = false; saveAllPictures() })
+                    DropdownMenuItem(text = { Text("Search text…") }, onClick = { menu = false; searchDialog = true })
+                    DropdownMenuItem(text = { Text(if (night) "Night mode off" else "Night mode") }, onClick = { menu = false; night = !night })
+                    DropdownMenuItem(text = { Text(if (showThumbs) "Hide page thumbnails" else "Show page thumbnails") }, onClick = { menu = false; showThumbs = !showThumbs })
+                    DropdownMenuItem(text = { Text("Bookmarks") }, onClick = { menu = false; bookmarksDialog = true })
+                    DropdownMenuItem(text = { Text("Add bookmark on this page") }, onClick = { menu = false; addBookmarkCurrent() })
+                    DropdownMenuItem(text = { Text("Sign this page…") }, onClick = { menu = false; signatureDialog = true })
+                    DropdownMenuItem(text = { Text("Extract current page as PDF") }, onClick = { menu = false; extractCurrent() })
+                    DropdownMenuItem(text = { Text("Split after current page") }, onClick = { menu = false; splitCurrent() })
+                    DropdownMenuItem(text = { Text("Compress (smaller file)") }, onClick = { menu = false; compressCurrent() })
+                    DropdownMenuItem(text = { Text("Pictures to PDF…") }, onClick = { menu = false; imagesPicker.launch(arrayOf("image/*")) })
+                    DropdownMenuItem(text = { Text("Save text of this PDF (.txt)") }, onClick = { menu = false; saveText() })
+                    DropdownMenuItem(text = { Text("Recent documents") }, onClick = { menu = false; recentsDialog = true })
+                    DropdownMenuItem(text = { Text("About PDF limits (outline, forms, password)") }, onClick = { menu = false; limitsDialog = true })
+                    DropdownMenuItem(text = { Text("Print or save as PDF") }, onClick = { menu = false; printCurrent() })
+                    DropdownMenuItem(text = { Text("Save to phone…") }, onClick = { menu = false; exportTarget.value = File(file.path); saver.launch(file.name) })
+                    DropdownMenuItem(text = { Text("Share") }, onClick = { menu = false; vm.shareFile(ctx, file) })
+                    DropdownMenuItem(text = { Text("Open in another app") }, onClick = { menu = false; vm.openExternally(ctx, file) })
                 }
             }
         }
-        Surface(color = cs.surface) {
-            Row(Modifier.fillMaxWidth().background(androidx.compose.ui.graphics.Brush.horizontalGradient(listOf(cs.primaryContainer, cs.surface))).padding(horizontal = 4.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = { if (edited) confirmExit = true else onClose() }) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back") }
-                Column(Modifier.weight(1f)) {
-                    Text(file.name, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text("${pages.size} pages" + if (edited) " · edited" else "", fontSize = 11.sp, color = cs.onSurfaceVariant)
+
+        Ribbon(listOf("Home", "View", "Annotate", "Organize"), ribbonTab, { ribbonTab = it }, accent, ribbonCollapsed, { ribbonCollapsed = it }) {
+            when (ribbonTab) {
+                "Home" -> {
+                    RibbonGroup("File") {
+                        RibbonButton("Save", accent, icon = Icons.Rounded.Save, enabled = edited) { saveEdited(true) }
+                        RibbonStack {
+                            RibbonSmallButton("Save as new", accent, glyph = "＋") { saveEdited(false) }
+                            RibbonSmallButton("Save to phone", accent, icon = Icons.Rounded.FolderOpen) { exportTarget.value = File(file.path); saver.launch(file.name) }
+                            RibbonSmallButton("Share", accent, icon = Icons.Rounded.Share) { vm.shareFile(ctx, file) }
+                        }
+                        RibbonStack {
+                            RibbonSmallButton("Print", accent, glyph = "⎙") { printCurrent() }
+                            RibbonSmallButton("Recent", accent, icon = Icons.Rounded.History) { recentsDialog = true }
+                            RibbonSmallButton("Other app", accent, icon = Icons.Rounded.FolderOpen) { vm.openExternally(ctx, file) }
+                        }
+                    }
+                    RibbonGroup("Find") {
+                        RibbonButton("Search", accent, icon = Icons.Rounded.Search) { searchDialog = true }
+                        RibbonStack {
+                            RibbonSmallButton("Go to page", accent, glyph = "#") { gotoDialog = true }
+                            RibbonSmallButton("Bookmarks", accent, icon = Icons.Rounded.Bookmarks) { bookmarksDialog = true }
+                            RibbonSmallButton("Add bookmark", accent, icon = Icons.Rounded.BookmarkAdd) { addBookmarkCurrent() }
+                        }
+                    }
+                    RibbonGroup("Page") {
+                        RibbonButton("Draw", accent, icon = Icons.Rounded.Brush) { drawCurrent() }
+                        RibbonButton("Sign", accent, icon = Icons.Rounded.Edit) { signatureDialog = true }
+                    }
                 }
-                IconButton(onClick = { mode = if (mode == "read") "pages" else "read" }) { Icon(if (mode == "read") Icons.Rounded.GridView else Icons.Rounded.MenuBook, "Switch view") }
-                if (mode == "read") {
-                    IconButton(onClick = { zoom = (zoom - 0.5f).coerceAtLeast(1f) }) { Icon(Icons.Rounded.ZoomOut, "Zoom out") }
-                    IconButton(onClick = { zoom = (zoom + 0.5f).coerceAtMost(4f) }) { Icon(Icons.Rounded.ZoomIn, "Zoom in") }
+                "View" -> {
+                    RibbonGroup("Zoom") {
+                        RibbonButton("Fit page", accent, icon = Icons.Rounded.PictureAsPdf) { setZoomAnchored(fitPageZoom()) }
+                        RibbonStack {
+                            RibbonSmallButton("Fit width", accent, glyph = "↔") { setZoomAnchored(1f) }
+                            RibbonSmallButton("100%", accent, glyph = "%") { setZoomAnchored(1.6f) }
+                        }
+                        RibbonStack {
+                            RibbonSmallButton("Zoom in", accent, icon = Icons.Rounded.ZoomIn) { setZoomAnchored(zoom * 1.25f) }
+                            RibbonSmallButton("Zoom out", accent, icon = Icons.Rounded.ZoomOut) { setZoomAnchored(zoom / 1.25f) }
+                        }
+                    }
+                    RibbonGroup("Show") {
+                        RibbonButton("Thumbnails", accent, icon = Icons.Rounded.ViewList, active = showThumbs) { showThumbs = !showThumbs }
+                        RibbonStack {
+                            RibbonSmallButton(if (mode == "read") "Organize pages" else "Read", accent, icon = if (mode == "read") Icons.Rounded.GridView else Icons.Rounded.MenuBook) { mode = if (mode == "read") "pages" else "read" }
+                            RibbonSmallButton("Night mode", accent, icon = Icons.Rounded.Visibility, active = night) { night = !night }
+                            RibbonSmallButton("Hide ribbon", accent, glyph = "⌃") { ribbonCollapsed = true }
+                        }
+                    }
+                    RibbonGroup("Navigate") {
+                        RibbonStack {
+                            RibbonSmallButton("Previous page", accent, icon = Icons.Rounded.KeyboardArrowUp) { goToPage(curPage - 1) }
+                            RibbonSmallButton("Next page", accent, icon = Icons.Rounded.KeyboardArrowDown) { goToPage(curPage + 1) }
+                            RibbonSmallButton("Go to page", accent, glyph = "#") { gotoDialog = true }
+                        }
+                        RibbonStack {
+                            RibbonSmallButton("Mark page", accent, icon = Icons.Rounded.Bookmark) { vm.prefs.saveCustom("pdf.mark.${file.id}", curPage.toString()); vm.say("Marked page ${curPage + 1}") }
+                            if (mark != null) RibbonSmallButton("Go to mark ${mark + 1}", accent, glyph = "⚑") { goToPage(mark) }
+                            if (mark != null) RibbonSmallButton("Clear mark", accent, glyph = "∅") { vm.prefs.saveCustom("pdf.mark.${file.id}", "") }
+                        }
+                    }
                 }
-                Box {
-                    IconButton(onClick = { menu = true }) { Icon(Icons.Rounded.MoreVert, "More") }
-                    DropdownMenu(menu, { menu = false }) {
-                        DropdownMenuItem(text = { Text("Draw or write on current page") }, onClick = {
-                            menu = false
-                            val idx = if (mode == "read") listState.firstVisibleItemIndex else selectedPage.coerceAtLeast(0)
-                            annotate = pages.getOrNull(idx)
-                        })
-                        DropdownMenuItem(text = { Text("Go to page…") }, onClick = { menu = false; gotoDialog = true })
-                        DropdownMenuItem(text = { Text("Merge with other PDFs…") }, onClick = { menu = false; mergePicker.launch(arrayOf("application/pdf")) })
-                        DropdownMenuItem(text = { Text("Save all pages as pictures") }, onClick = {
-                            menu = false
-                            val s = src ?: return@DropdownMenuItem
-                            co.launch {
-                                busy = "Saving pictures…"
-                                val folder = withContext(Dispatchers.IO) { vm.repo.findOrCreateFolder(file.name.substringBeforeLast('.') + " pages") }
-                                for (i in 0 until s.count) {
-                                    val b = s.bitmap(i, 1654)
-                                    val f = File(ctx.cacheDir, "page_${i + 1}.jpg")
-                                    withContext(Dispatchers.IO) { FileOutputStream(f).use { b.compress(Bitmap.CompressFormat.JPEG, 92, it) } }
-                                    vm.addToLibraryNow(f, file.name.substringBeforeLast('.') + " page ${i + 1}.jpg", "image/jpeg", folder, move = true)
-                                }
-                                busy = null
-                                vm.say("Saved ${s.count} pictures in the bin \"${file.name.substringBeforeLast('.')} pages\"")
+                "Annotate" -> {
+                    RibbonGroup("Draw") {
+                        RibbonButton("Draw on page", accent, icon = Icons.Rounded.Brush) { drawCurrent() }
+                        RibbonButton("Sign", accent, icon = Icons.Rounded.Edit) { signatureDialog = true }
+                    }
+                    RibbonGroup("Notes") {
+                        RibbonStack {
+                            RibbonSmallButton("Add bookmark", accent, icon = Icons.Rounded.BookmarkAdd) { addBookmarkCurrent() }
+                            RibbonSmallButton("Bookmarks", accent, icon = Icons.Rounded.Bookmarks) { bookmarksDialog = true }
+                            RibbonSmallButton("Search text", accent, icon = Icons.Rounded.Search) { searchDialog = true }
+                        }
+                    }
+                    RibbonGroup("Save") {
+                        RibbonButton("Save", accent, icon = Icons.Rounded.Save, enabled = edited) { saveEdited(true) }
+                        RibbonStack {
+                            RibbonSmallButton("Save as new", accent, glyph = "＋") { saveEdited(false) }
+                        }
+                    }
+                }
+                else -> { // Organize
+                    RibbonGroup("Pages") {
+                        RibbonButton(if (mode == "read") "Organize" else "Read", accent, icon = Icons.Rounded.GridView, active = mode != "read") { mode = if (mode == "read") "pages" else "read" }
+                        RibbonStack {
+                            RibbonSmallButton("Rotate page", accent, icon = Icons.Rounded.Refresh) {
+                                if (pages.isNotEmpty()) { val i = currentIdx(); pages[i] = pages[i].with(rotation = (pages[i].rotation + 90) % 360); edited = true }
                             }
-                        })
-                        DropdownMenuItem(text = { Text("Search text…") }, onClick = { menu = false; searchDialog = true })
-                        DropdownMenuItem(text = { Text(if (night) "Night mode off" else "Night mode") }, onClick = { menu = false; night = !night })
-                        DropdownMenuItem(text = { Text(if (showThumbs) "Hide page thumbnails" else "Show page thumbnails") }, onClick = { menu = false; showThumbs = !showThumbs })
-                        DropdownMenuItem(text = { Text("Bookmarks") }, onClick = { menu = false; bookmarksDialog = true })
-                        DropdownMenuItem(text = { Text("Add bookmark on this page") }, onClick = {
-                            menu = false
-                            val idx = if (mode == "read") listState.firstVisibleItemIndex else selectedPage.coerceAtLeast(0)
-                            saveBookmarks(bookmarks() + idx)
-                            vm.say("Bookmarked page ${idx + 1}")
-                        })
-                        DropdownMenuItem(text = { Text("Sign this page…") }, onClick = { menu = false; signatureDialog = true })
-                        DropdownMenuItem(text = { Text("Extract current page as PDF") }, onClick = {
-                            menu = false
-                            val idx = (if (mode == "read") listState.firstVisibleItemIndex else selectedPage.coerceAtLeast(0)).coerceIn(0, pages.size - 1)
-                            val item = pages[idx]
-                            rebuildTo(listOf(OfficePdf.PageOp(File(file.path), item.index, item.rotation, item.overlay)),
-                                file.name.substringBeforeLast('.') + " page ${idx + 1}.pdf", done = "Page saved as a PDF in LinkBin")
-                        })
-                        DropdownMenuItem(text = { Text("Split after current page") }, onClick = {
-                            menu = false
-                            val idx = (if (mode == "read") listState.firstVisibleItemIndex else selectedPage.coerceAtLeast(0)).coerceIn(0, pages.size - 1)
-                            if (idx >= pages.size - 1) vm.say("Nothing after this page to split off")
-                            else {
-                                val base = file.name.substringBeforeLast('.')
-                                rebuildTo(pages.take(idx + 1).map { OfficePdf.PageOp(File(file.path), it.index, it.rotation, it.overlay) },
-                                    "$base part 1.pdf", done = "Split part 1 saved in LinkBin")
-                                rebuildTo(pages.drop(idx + 1).map { OfficePdf.PageOp(File(file.path), it.index, it.rotation, it.overlay) },
-                                    "$base part 2.pdf", done = "Split part 2 saved in LinkBin")
+                            RibbonSmallButton("Duplicate page", accent, icon = Icons.Rounded.ContentCopy) {
+                                if (pages.isNotEmpty()) { val i = currentIdx(); pages.add(i + 1, PageItem(pages[i].index, pages[i].rotation, pages[i].overlay)); edited = true }
                             }
-                        })
-                        DropdownMenuItem(text = { Text("Compress (smaller file)") }, onClick = {
-                            menu = false
-                            rebuildTo(pages.map { OfficePdf.PageOp(File(file.path), it.index, it.rotation, it.overlay) },
-                                file.name.substringBeforeLast('.') + " (compressed).pdf", renderWidth = 900,
-                                done = "Compressed PDF saved in LinkBin")
-                        })
-                        DropdownMenuItem(text = { Text("Pictures to PDF…") }, onClick = { menu = false; imagesPicker.launch(arrayOf("image/*")) })
-                        DropdownMenuItem(text = { Text("Save text of this PDF (.txt)") }, onClick = {
-                            menu = false
-                            co.launch {
-                                busy = "Reading text…"
-                                val text = withContext(Dispatchers.IO) { PdfText.extract(File(file.path)) }
-                                busy = null
-                                if (text.isBlank()) vm.say("No readable text found — this PDF may be scanned pictures or use encoded fonts")
-                                else {
-                                    val out = File(ctx.cacheDir, file.name.substringBeforeLast('.') + ".txt")
-                                    withContext(Dispatchers.IO) { out.writeText(text) }
-                                    vm.addToLibrary(out, out.name, "text/plain", file.folderId, move = true, message = "Text saved in LinkBin")
-                                }
+                            RibbonSmallButton("Delete page", accent, icon = Icons.Rounded.Delete) {
+                                if (pages.size > 1) { pages.removeAt(currentIdx()); edited = true } else vm.say("A PDF needs at least one page")
                             }
-                        })
-                        DropdownMenuItem(text = { Text("Recent documents") }, onClick = { menu = false; recentsDialog = true })
-                        DropdownMenuItem(text = { Text("About PDF limits (outline, forms, password)") }, onClick = { menu = false; limitsDialog = true })
-                        DropdownMenuItem(text = { Text("Print or save as PDF") }, onClick = {
-                            menu = false
-                            val pm = ctx.getSystemService(android.content.Context.PRINT_SERVICE) as PrintManager
-                            pm.print(file.name, FilePrintAdapter(File(file.path), file.name), PrintAttributes.Builder().build())
-                        })
-                        DropdownMenuItem(text = { Text("Save to phone…") }, onClick = { menu = false; exportTarget.value = File(file.path); saver.launch(file.name) })
-                        DropdownMenuItem(text = { Text("Share") }, onClick = { menu = false; vm.shareFile(ctx, file) })
-                        DropdownMenuItem(text = { Text("Open in another app") }, onClick = { menu = false; vm.openExternally(ctx, file) })
+                        }
+                        RibbonStack {
+                            RibbonSmallButton("Reverse order", accent, glyph = "⇅") { pages.reverse(); edited = true }
+                            RibbonSmallButton("Rotate all", accent, glyph = "⟳") {
+                                pages.indices.forEach { i -> pages[i] = pages[i].with(rotation = (pages[i].rotation + 90) % 360) }
+                                edited = true
+                            }
+                        }
+                    }
+                    RibbonGroup("Tools") {
+                        RibbonStack {
+                            RibbonSmallButton("Merge PDFs", accent, glyph = "⊕") { mergePicker.launch(arrayOf("application/pdf")) }
+                            RibbonSmallButton("Pictures to PDF", accent, icon = Icons.Rounded.Image) { imagesPicker.launch(arrayOf("image/*")) }
+                            RibbonSmallButton("Extract page", accent, glyph = "⤴") { extractCurrent() }
+                        }
+                        RibbonStack {
+                            RibbonSmallButton("Split here", accent, glyph = "✂") { splitCurrent() }
+                            RibbonSmallButton("Compress", accent, icon = Icons.Rounded.Archive) { compressCurrent() }
+                            RibbonSmallButton("Save pictures", accent, icon = Icons.Rounded.Image) { saveAllPictures() }
+                        }
+                        RibbonStack {
+                            RibbonSmallButton("Save text", accent, glyph = "Tx") { saveText() }
+                            RibbonSmallButton("PDF limits", accent, icon = Icons.Rounded.Info) { limitsDialog = true }
+                        }
                     }
                 }
             }
         }
-        busy?.let { Text(it, Modifier.fillMaxWidth().background(cs.primaryContainer).padding(8.dp), color = cs.onPrimaryContainer, fontSize = 13.sp) }
+        busy?.let { Text(it, Modifier.fillMaxWidth().background(accent.copy(alpha = 0.16f)).padding(8.dp), color = Color.White, fontSize = 13.sp) }
         if (edited) {
-            Row(Modifier.fillMaxWidth().background(cs.secondaryContainer).padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("Pages changed", Modifier.weight(1f), color = cs.onSecondaryContainer, fontWeight = FontWeight.Medium)
+            Row(Modifier.fillMaxWidth().background(Color(0xFFFFF3CD)).padding(horizontal = 12.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("Pages changed", Modifier.weight(1f), color = Color(0xFF664D03), fontWeight = FontWeight.Medium, fontSize = 13.sp)
                 TextButton(onClick = { saveEdited(false) }) { Text("Save as new") }
                 TextButton(onClick = { saveEdited(true) }) { Text("Save") }
             }
         }
 
         val s = src
-        Box(Modifier.weight(1f).fillMaxWidth()) {
-            when {
-                error != null -> Column(Modifier.align(Alignment.Center).padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(error!!, color = Color.White)
-                    TextButton(onClick = { vm.openExternally(ctx, file) }) { Text("Open in another app") }
-                }
-                s == null -> CircularProgressIndicator(Modifier.align(Alignment.Center))
-                mode == "read" -> BoxWithConstraints(
-                    Modifier.fillMaxSize()
-                        .pinchZoom { factor, centroid -> setZoomAnchored(zoom * factor, centroid) }
-                        .observeDoubleTap { pos -> setZoomAnchored(toggledZoom(zoom, 2.2f), pos) }
+        Row(Modifier.weight(1f).fillMaxWidth()) {
+            // left page-thumbnails sidebar, toggleable from the title bar / View tab
+            if (showThumbs && mode == "read" && s != null && pages.isNotEmpty()) {
+                val marks = bookmarks()
+                LazyColumn(
+                    Modifier.width(80.dp).fillMaxSize().background(Color(0xFF3A3E46)),
+                    contentPadding = PaddingValues(vertical = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
                 ) {
-                    viewWdp = maxWidth.value; viewHdp = maxHeight.value
-                    val density = LocalDensity.current
-                    val viewW = maxWidth
-                    val pageW = viewW * zoom
-                    val renderW = with(density) { (viewW * (Math.round(zoom * 2) / 2f)).toPx() }.toInt().coerceIn(400, 2600)
-                    Box(Modifier.fillMaxSize().horizontalScroll(hs, enabled = zoom > 1f).background(if (night) Color.Black else Color(0xFF2B2F38))) {
-                        LazyColumn(state = listState, modifier = Modifier.width(pageW).fillMaxSize(), contentPadding = PaddingValues(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(pages.size, key = { pages[it].key }) { i ->
+                        val img by produceState<ImageBitmap?>(null, pages[i].index) { value = s.page(pages[i].index, 160) }
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Box(
+                                Modifier.width(56.dp).aspectRatio(0.72f)
+                                    .drawBehind { drawRect(Color.Black.copy(alpha = 0.35f), Offset(2f, 3f), size) }
+                                    .background(Color.White)
+                                    .border(if (i == curPage) 2.dp else 0.dp, accent)
+                                    .clickable { goToPage(i) }
+                            ) {
+                                img?.let { Image(it, null, Modifier.fillMaxSize(), contentScale = ContentScale.Fit) }
+                                if (i in marks) Text("★", Modifier.align(Alignment.TopEnd).padding(2.dp), color = accent, fontSize = 11.sp)
+                                if (pages[i].overlay != null) Text("✎", Modifier.align(Alignment.TopStart).padding(2.dp), color = accent, fontSize = 11.sp)
+                            }
+                            Text("${i + 1}", color = if (i == curPage) Color.White else Color(0xFFB9BEC7), fontSize = 11.sp,
+                                fontWeight = if (i == curPage) FontWeight.Bold else FontWeight.Normal, modifier = Modifier.padding(top = 2.dp))
+                        }
+                    }
+                }
+                Box(Modifier.width(1.dp).fillMaxSize().background(Color(0xFF2B2F38)))
+            }
+            Box(Modifier.weight(1f).fillMaxSize()) {
+                when {
+                    error != null -> Column(Modifier.align(Alignment.Center).padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(error!!, color = Color.White)
+                        TextButton(onClick = { vm.openExternally(ctx, file) }) { Text("Open in another app") }
+                    }
+                    s == null -> CircularProgressIndicator(Modifier.align(Alignment.Center))
+                    mode == "read" -> BoxWithConstraints(
+                        Modifier.fillMaxSize()
+                            .pinchZoom { factor, centroid -> setZoomAnchored(zoom * factor, centroid) }
+                            .observeDoubleTap { pos -> setZoomAnchored(toggledZoom(zoom, 2.2f), pos) }
+                    ) {
+                        viewWdp = maxWidth.value; viewHdp = maxHeight.value
+                        val density = LocalDensity.current
+                        val viewW = maxWidth
+                        val pageW = viewW * zoom
+                        val renderW = with(density) { (viewW * (Math.round(zoom * 2) / 2f)).toPx() }.toInt().coerceIn(400, 2600)
+                        Box(Modifier.fillMaxSize().horizontalScroll(hs, enabled = zoom > 1f).background(if (night) Color.Black else OfficePalette.CanvasDark)) {
+                            LazyColumn(state = listState, modifier = Modifier.width(pageW).fillMaxSize(), contentPadding = PaddingValues(vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                                items(pages.size, key = { pages[it].key }) { i ->
+                                    val item = pages[i]
+                                    val ratio = remember(item.index) { s.ratio(item.index) }
+                                    val img by produceState<ImageBitmap?>(null, item.index, renderW) { value = s.page(item.index, renderW) }
+                                    Box(
+                                        Modifier.fillMaxWidth().padding(horizontal = 10.dp)
+                                            .aspectRatio(if (item.rotation % 180 != 0) 1f / ratio else ratio)
+                                            .drawBehind { drawRect(Color.Black.copy(alpha = 0.4f), Offset(4f, 6f), size) }
+                                            .background(Color.White)
+                                    ) {
+                                        img?.let { Image(it, "Page ${i + 1}", Modifier.fillMaxSize().graphicsLayer { rotationZ = item.rotation.toFloat() }, contentScale = ContentScale.Fit,
+                                            colorFilter = if (night) ColorFilter.colorMatrix(ColorMatrix(floatArrayOf(-1f,0f,0f,0f,255f, 0f,-1f,0f,0f,255f, 0f,0f,-1f,0f,255f, 0f,0f,0f,1f,0f))) else null) }
+                                        item.overlay?.let { ov -> Image(ov.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.FillBounds) }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    else -> Column(Modifier.fillMaxSize().background(OfficePalette.CanvasDark)) {
+                        LazyVerticalGrid(GridCells.Adaptive(110.dp), Modifier.weight(1f), contentPadding = PaddingValues(10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             items(pages.size, key = { pages[it].key }) { i ->
                                 val item = pages[i]
-                                val ratio = remember(item.index) { s.ratio(item.index) }
-                                val img by produceState<ImageBitmap?>(null, item.index, renderW) { value = s.page(item.index, renderW) }
-                                Box(
-                                    Modifier.fillMaxWidth().padding(horizontal = 8.dp)
-                                        .aspectRatio(if (item.rotation % 180 != 0) 1f / ratio else ratio)
-                                        .background(Color.White)
-                                ) {
-                                    img?.let { Image(it, "Page ${i + 1}", Modifier.fillMaxSize().graphicsLayer { rotationZ = item.rotation.toFloat() }, contentScale = ContentScale.Fit,
-                                        colorFilter = if (night) ColorFilter.colorMatrix(ColorMatrix(floatArrayOf(-1f,0f,0f,0f,255f, 0f,-1f,0f,0f,255f, 0f,0f,-1f,0f,255f, 0f,0f,0f,1f,0f))) else null) }
-                                    item.overlay?.let { ov -> Image(ov.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.FillBounds) }
-                                    Text("${i + 1}", Modifier.align(Alignment.BottomEnd).padding(6.dp).clip(RoundedCornerShape(8.dp)).background(Color(0x99000000)).padding(horizontal = 8.dp, vertical = 2.dp), color = Color.White, fontSize = 11.sp)
-                                }
-                            }
-                        }
-                    }
-                    Text(
-                        "${(listState.firstVisibleItemIndex + 1).coerceAtMost(pages.size)} / ${pages.size}",
-                        Modifier.align(Alignment.TopCenter).padding(top = 10.dp).clip(RoundedCornerShape(12.dp)).background(Color(0xAA000000)).padding(horizontal = 12.dp, vertical = 4.dp),
-                        color = Color.White, fontSize = 12.sp
-                    )
-                }
-                else -> Column(Modifier.fillMaxSize()) {
-                    LazyVerticalGrid(GridCells.Adaptive(110.dp), Modifier.weight(1f), contentPadding = PaddingValues(10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        items(pages.size, key = { pages[it].key }) { i ->
-                            val item = pages[i]
-                            val img by produceState<ImageBitmap?>(null, item.index) { value = s.page(item.index, 300) }
-                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                Box(
-                                    Modifier.fillMaxWidth().aspectRatio(0.72f).clip(RoundedCornerShape(8.dp)).background(Color.White)
-                                        .border(if (selectedPage == i) 3.dp else 0.dp, cs.primary, RoundedCornerShape(8.dp))
-                                        .clickable { selectedPage = if (selectedPage == i) -1 else i },
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    img?.let { Image(it, null, Modifier.fillMaxSize().padding(4.dp).graphicsLayer { rotationZ = item.rotation.toFloat() }, contentScale = ContentScale.Fit) }
-                                    if (item.overlay != null) Text("✎", Modifier.align(Alignment.TopEnd).padding(4.dp), color = cs.primary)
-                                }
-                                Text("Page ${i + 1}", color = Color.White, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp))
-                            }
-                        }
-                    }
-                    if (selectedPage in pages.indices) {
-                        LazyRow(Modifier.fillMaxWidth().background(cs.surface), contentPadding = PaddingValues(8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            item { OutlinedButton(onClick = { val p = pages[selectedPage]; pages[selectedPage] = p.with(rotation = (p.rotation + 90) % 360); edited = true }) { Text("Rotate ⟳") } }
-                            item { OutlinedButton(onClick = { if (selectedPage > 0) { val p = pages.removeAt(selectedPage); pages.add(selectedPage - 1, p); selectedPage--; edited = true } }) { Text("◀ Move") } }
-                            item { OutlinedButton(onClick = { if (selectedPage < pages.size - 1) { val p = pages.removeAt(selectedPage); pages.add(selectedPage + 1, p); selectedPage++; edited = true } }) { Text("Move ▶") } }
-                            item { OutlinedButton(onClick = { pages.add(selectedPage + 1, PageItem(pages[selectedPage].index, pages[selectedPage].rotation, pages[selectedPage].overlay)); edited = true }) { Text("Duplicate") } }
-                            item { OutlinedButton(onClick = {
-                                pages.reverse()
-                                selectedPage = pages.lastIndex - selectedPage
-                                edited = true
-                            }) { Text("Reverse order") } }
-                            item { OutlinedButton(onClick = {
-                                pages.indices.forEach { i -> pages[i] = pages[i].with(rotation = (pages[i].rotation + 90) % 360) }
-                                edited = true
-                            }) { Text("Rotate all") } }
-                            item { OutlinedButton(onClick = { annotate = pages[selectedPage] }) { Icon(Icons.Rounded.Edit, null, Modifier.size(16.dp)); Text(" Draw") } }
-                            item {
-                                OutlinedButton(onClick = {
-                                    val p = pages[selectedPage]
-                                    co.launch {
-                                        val b = s.bitmap(p.index, 1654)
-                                        val f = File(ctx.cacheDir, "page.jpg")
-                                        withContext(Dispatchers.IO) { FileOutputStream(f).use { b.compress(Bitmap.CompressFormat.JPEG, 92, it) } }
-                                        vm.addToLibrary(f, file.name.substringBeforeLast('.') + " page ${selectedPage + 1}.jpg", "image/jpeg", file.folderId, move = true, message = "Page saved as a picture")
+                                val img by produceState<ImageBitmap?>(null, item.index) { value = s.page(item.index, 300) }
+                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                    Box(
+                                        Modifier.fillMaxWidth().aspectRatio(0.72f)
+                                            .drawBehind { drawRect(Color.Black.copy(alpha = 0.35f), Offset(3f, 4f), size) }
+                                            .background(Color.White)
+                                            .border(if (selectedPage == i) 3.dp else 0.dp, accent)
+                                            .clickable { selectedPage = if (selectedPage == i) -1 else i },
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        img?.let { Image(it, null, Modifier.fillMaxSize().padding(4.dp).graphicsLayer { rotationZ = item.rotation.toFloat() }, contentScale = ContentScale.Fit) }
+                                        if (item.overlay != null) Text("✎", Modifier.align(Alignment.TopEnd).padding(4.dp), color = accent)
                                     }
-                                }) { Text("Save as picture") }
+                                    Text("Page ${i + 1}", color = Color.White, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp))
+                                }
                             }
-                            item { Button(onClick = { if (pages.size > 1) { pages.removeAt(selectedPage); selectedPage = -1; edited = true } else vm.say("A PDF needs at least one page") }) { Text("Delete") } }
                         }
-                    } else {
-                        Text("Tap a page to rotate, move, duplicate, draw on, save or delete it.", Modifier.fillMaxWidth().background(cs.surface).padding(12.dp), fontSize = 13.sp, color = cs.onSurfaceVariant)
+                        if (selectedPage in pages.indices) {
+                            LazyRow(Modifier.fillMaxWidth().background(OfficePalette.Chrome), contentPadding = PaddingValues(8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                item { OutlinedButton(onClick = { val p = pages[selectedPage]; pages[selectedPage] = p.with(rotation = (p.rotation + 90) % 360); edited = true }) { Text("Rotate ⟳") } }
+                                item { OutlinedButton(onClick = { if (selectedPage > 0) { val p = pages.removeAt(selectedPage); pages.add(selectedPage - 1, p); selectedPage--; edited = true } }) { Text("◀ Move") } }
+                                item { OutlinedButton(onClick = { if (selectedPage < pages.size - 1) { val p = pages.removeAt(selectedPage); pages.add(selectedPage + 1, p); selectedPage++; edited = true } }) { Text("Move ▶") } }
+                                item { OutlinedButton(onClick = { pages.add(selectedPage + 1, PageItem(pages[selectedPage].index, pages[selectedPage].rotation, pages[selectedPage].overlay)); edited = true }) { Text("Duplicate") } }
+                                item { OutlinedButton(onClick = {
+                                    pages.reverse()
+                                    selectedPage = pages.lastIndex - selectedPage
+                                    edited = true
+                                }) { Text("Reverse order") } }
+                                item { OutlinedButton(onClick = {
+                                    pages.indices.forEach { i -> pages[i] = pages[i].with(rotation = (pages[i].rotation + 90) % 360) }
+                                    edited = true
+                                }) { Text("Rotate all") } }
+                                item { OutlinedButton(onClick = { annotate = pages[selectedPage] }) { Icon(Icons.Rounded.Edit, null, Modifier.size(16.dp)); Text(" Draw") } }
+                                item {
+                                    OutlinedButton(onClick = {
+                                        val p = pages[selectedPage]
+                                        co.launch {
+                                            val b = s.bitmap(p.index, 1654)
+                                            val f = File(ctx.cacheDir, "page.jpg")
+                                            withContext(Dispatchers.IO) { FileOutputStream(f).use { b.compress(Bitmap.CompressFormat.JPEG, 92, it) } }
+                                            vm.addToLibrary(f, file.name.substringBeforeLast('.') + " page ${selectedPage + 1}.jpg", "image/jpeg", file.folderId, move = true, message = "Page saved as a picture")
+                                        }
+                                    }) { Text("Save as picture") }
+                                }
+                                item { Button(onClick = { if (pages.size > 1) { pages.removeAt(selectedPage); selectedPage = -1; edited = true } else vm.say("A PDF needs at least one page") }) { Text("Delete") } }
+                            }
+                        } else {
+                            Text("Tap a page to rotate, move, duplicate, draw on, save or delete it.", Modifier.fillMaxWidth().background(OfficePalette.Chrome).padding(12.dp), fontSize = 13.sp, color = OfficePalette.Muted)
+                        }
                     }
                 }
             }
         }
-        if (mode == "read" && pages.isNotEmpty()) {
-            val s2 = src
-            if (showThumbs && s2 != null) {
-                LazyRow(
-                    Modifier.fillMaxWidth().background(Color(0xFF1E2128)),
-                    contentPadding = PaddingValues(6.dp),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    items(pages.size, key = { pages[it].key }) { i ->
-                        val img by produceState<ImageBitmap?>(null, pages[i].index) { value = s2.page(pages[i].index, 160) }
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Box(
-                                Modifier.width(52.dp).aspectRatio(0.72f).clip(RoundedCornerShape(6.dp)).background(Color.White)
-                                    .border(if (i == listState.firstVisibleItemIndex) 2.dp else 0.dp, cs.primary, RoundedCornerShape(6.dp))
-                                    .clickable { co.launch { listState.scrollToItem(i) } }
-                            ) { img?.let { Image(it, null, Modifier.fillMaxSize(), contentScale = ContentScale.Fit) } }
-                            Text("${i + 1}", color = Color.White, fontSize = 10.sp)
-                        }
-                    }
-                }
-            }
-            ZoomBar(zoom, 0.5f, 5f, onZoom = { setZoomAnchored(it) },
-                onFitPage = {
-                    val idx = listState.firstVisibleItemIndex.coerceIn(pages.indices)
-                    val ratio = src?.ratio(pages[idx].index) ?: 0.707f
-                    val pageHAtFitWidth = viewWdp / ratio
-                    setZoomAnchored((viewHdp / pageHAtFitWidth).coerceIn(0.3f, 3f))
-                },
-                onFitWidth = { setZoomAnchored(1f) },
-                onActualSize = { setZoomAnchored(1.6f) })
+        OfficeStatusBar(
+            accent, zoom, 0.5f, 5f, onZoom = { setZoomAnchored(it) },
+            onFitPage = { setZoomAnchored(fitPageZoom()) },
+            onFitWidth = { setZoomAnchored(1f) },
+            onActualSize = { setZoomAnchored(1.6f) }
+        ) {
+            StatusText("Page ${if (pages.isEmpty()) 0 else curPage + 1} of ${pages.size}") { gotoDialog = true }
+            if (edited) StatusText("● Edited")
+            if (night) StatusText("Night")
         }
     }
 
@@ -705,9 +859,9 @@ private fun AnnotatePage(src: PdfSource, item: PageItem, onCancel: () -> Unit, o
     val cs = MaterialTheme.colorScheme
     BackHandler { onCancel() }
     Column(Modifier.fillMaxSize().background(Color(0xFF1E2128)).statusBarsPadding().navigationBarsPadding()) {
-        Row(Modifier.fillMaxWidth().background(cs.surface).padding(horizontal = 8.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            TextButton(onClick = onCancel) { Text("Cancel") }
-            Text("Draw on page", Modifier.weight(1f), fontWeight = FontWeight.SemiBold)
+        Row(Modifier.fillMaxWidth().background(OfficePalette.Pdf).padding(horizontal = 8.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            TextButton(onClick = onCancel) { Text("Cancel", color = Color.White) }
+            Text("Draw on page", Modifier.weight(1f), fontWeight = FontWeight.SemiBold, color = Color.White)
             Button(onClick = {
                 val base = img ?: return@Button
                 val ov = Bitmap.createBitmap(base.width, base.height, Bitmap.Config.ARGB_8888)

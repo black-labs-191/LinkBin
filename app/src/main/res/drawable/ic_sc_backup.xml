@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- LinkBin shortcut logo: backup. Colourful tile, glyph only, no letters. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <path android:fillColor="#FF3D5AFE" android:pathData="M28,2 h52 a26,26 0 0 1 26,26 v52 a26,26 0 0 1 -26,26 h-52 a26,26 0 0 1 -26,-26 v-52 a26,26 0 0 1 26,-26 z" />
+    <path android:fillColor="#FFFFFF" android:fillAlpha="0.14" android:pathData="M58,14 a34,34 0 1 0 68,0 a34,34 0 1 0 -68,0 z" />
+    <path android:fillColor="#FFFFFF" android:fillAlpha="0.10" android:pathData="M-16,98 a26,26 0 1 0 52,0 a26,26 0 1 0 -52,0 z" />
+    <path android:fillColor="#FFFFFFFF" android:pathData="M36,78 a16,16 0 0 1 -2,-31.8 A22,22 0 0 1 76,40 a15,15 0 0 1 4,29.6 A13,13 0 0 1 72,78 Z" />
+    <path android:fillColor="#00000000" android:strokeColor="#FF3D5AFE" android:strokeWidth="7" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M54,74 V52 M44,61 l10,-10 l10,10" />
+</vector>

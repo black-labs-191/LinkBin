@@ -14,6 +14,6 @@ Get the newest APK from the [Releases page](../../releases/latest). Open it on y
 
 ## What's new
 
-**[LinkBin 1.0.2](docs/releases/v1.0.2.md)** is the big upgrade: AppClone with microG, LinkFiles, LinkSouls, new editors, Office suite, split-APK installer and a safer cleaner. (Earlier releases 0.1.0/0.1.1 are now numbered 1.0.0/1.0.1; version numbers keep the middle number at zero.)
+**[LinkBin 1.0.2](docs/releases/v1.0.2.md)** is the big upgrade, now with a polish round: Windows-Office-class documents, guided AppClone with microG, dual-pane explorer with 200+ themes, LinkShare, LinkSolution and premium tools: AppClone with microG, LinkFiles, LinkSouls, new editors, Office suite, split-APK installer and a safer cleaner. (Earlier releases 0.1.0/0.1.1 are now numbered 1.0.0/1.0.1; version numbers keep the middle number at zero.)
 
 See [CHANGELOG.md](CHANGELOG.md) and the notes for each version in [docs/releases/](docs/releases/).

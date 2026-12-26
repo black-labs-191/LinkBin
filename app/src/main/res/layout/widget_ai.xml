@@ -1,40 +1,43 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- LinkBin AI &amp; video: logo, Gemini, ChatGPT, Claude, YouTube, LinkSouls. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent" android:layout_height="match_parent"
-    android:orientation="horizontal" android:gravity="center_vertical" android:background="@drawable/widget_bg" android:padding="6dp">
+    android:orientation="horizontal" android:gravity="center_vertical" android:background="@drawable/widget_bg" android:padding="8dp">
+    <ImageView android:id="@+id/w_logo" android:layout_width="50dp" android:layout_height="50dp"
+        android:src="@drawable/ic_widget_logo" android:contentDescription="LinkBin" android:layout_marginEnd="2dp" />
         <LinearLayout android:id="@+id/w_a1" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1"
-            android:orientation="vertical" android:gravity="center" android:background="?android:attr/selectableItemBackground">
-            <ImageView android:layout_width="40dp" android:layout_height="40dp" android:padding="9dp" android:src="@drawable/ic_ww_ai"
-                android:background="@drawable/bg_w_blue" android:contentDescription="Gemini" />
+            android:orientation="vertical" android:gravity="center" android:background="?android:attr/selectableItemBackgroundBorderless">
+            <ImageView android:layout_width="44dp" android:layout_height="44dp" android:src="@drawable/ic_sc_gemini"
+                android:contentDescription="Gemini" />
             <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Gemini" android:textSize="11sp"
-                android:textColor="#FF2B3446" android:maxLines="1" android:layout_marginTop="3dp" />
+                android:textStyle="bold" android:textColor="#FF1E2A38" android:maxLines="1" android:ellipsize="end" android:layout_marginTop="4dp" />
         </LinearLayout>
         <LinearLayout android:id="@+id/w_a2" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1"
-            android:orientation="vertical" android:gravity="center" android:background="?android:attr/selectableItemBackground">
-            <ImageView android:layout_width="40dp" android:layout_height="40dp" android:padding="9dp" android:src="@drawable/ic_ww_bubble"
-                android:background="@drawable/bg_w_green" android:contentDescription="ChatGPT" />
+            android:orientation="vertical" android:gravity="center" android:background="?android:attr/selectableItemBackgroundBorderless">
+            <ImageView android:layout_width="44dp" android:layout_height="44dp" android:src="@drawable/ic_sc_chatgpt"
+                android:contentDescription="ChatGPT" />
             <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="ChatGPT" android:textSize="11sp"
-                android:textColor="#FF2B3446" android:maxLines="1" android:layout_marginTop="3dp" />
+                android:textStyle="bold" android:textColor="#FF1E2A38" android:maxLines="1" android:ellipsize="end" android:layout_marginTop="4dp" />
         </LinearLayout>
         <LinearLayout android:id="@+id/w_a3" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1"
-            android:orientation="vertical" android:gravity="center" android:background="?android:attr/selectableItemBackground">
-            <ImageView android:layout_width="40dp" android:layout_height="40dp" android:padding="9dp" android:src="@drawable/ic_ww_ai"
-                android:background="@drawable/bg_w_orange" android:contentDescription="Claude" />
+            android:orientation="vertical" android:gravity="center" android:background="?android:attr/selectableItemBackgroundBorderless">
+            <ImageView android:layout_width="44dp" android:layout_height="44dp" android:src="@drawable/ic_sc_claude"
+                android:contentDescription="Claude" />
             <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Claude" android:textSize="11sp"
-                android:textColor="#FF2B3446" android:maxLines="1" android:layout_marginTop="3dp" />
+                android:textStyle="bold" android:textColor="#FF1E2A38" android:maxLines="1" android:ellipsize="end" android:layout_marginTop="4dp" />
         </LinearLayout>
         <LinearLayout android:id="@+id/w_a4" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1"
-            android:orientation="vertical" android:gravity="center" android:background="?android:attr/selectableItemBackground">
-            <ImageView android:layout_width="40dp" android:layout_height="40dp" android:padding="9dp" android:src="@drawable/ic_ww_play"
-                android:background="@drawable/bg_w_red" android:contentDescription="YouTube" />
+            android:orientation="vertical" android:gravity="center" android:background="?android:attr/selectableItemBackgroundBorderless">
+            <ImageView android:layout_width="44dp" android:layout_height="44dp" android:src="@drawable/ic_sc_youtube"
+                android:contentDescription="YouTube" />
             <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="YouTube" android:textSize="11sp"
-                android:textColor="#FF2B3446" android:maxLines="1" android:layout_marginTop="3dp" />
+                android:textStyle="bold" android:textColor="#FF1E2A38" android:maxLines="1" android:ellipsize="end" android:layout_marginTop="4dp" />
         </LinearLayout>
         <LinearLayout android:id="@+id/w_a5" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1"
-            android:orientation="vertical" android:gravity="center" android:background="?android:attr/selectableItemBackground">
-            <ImageView android:layout_width="40dp" android:layout_height="40dp" android:src="@drawable/chat_mark"
-                android:contentDescription="Chat" />
-            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Chat" android:textSize="11sp"
-                android:textColor="#FF2B3446" android:maxLines="1" android:layout_marginTop="3dp" />
+            android:orientation="vertical" android:gravity="center" android:background="?android:attr/selectableItemBackgroundBorderless">
+            <ImageView android:layout_width="44dp" android:layout_height="44dp" android:src="@drawable/ic_sc_souls"
+                android:contentDescription="LinkSouls" />
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="LinkSouls" android:textSize="11sp"
+                android:textStyle="bold" android:textColor="#FF1E2A38" android:maxLines="1" android:ellipsize="end" android:layout_marginTop="4dp" />
         </LinearLayout>
 </LinearLayout>

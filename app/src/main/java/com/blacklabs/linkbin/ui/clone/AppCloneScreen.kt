@@ -1,47 +1,50 @@
 package com.blacklabs.linkbin.ui.clone
 
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
-import androidx.compose.material.icons.rounded.AccountCircle
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Delete
-import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.InstallMobile
+import androidx.compose.material.icons.rounded.Layers
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Storage
+import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -51,10 +54,12 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -82,6 +87,7 @@ import com.blacklabs.linkbin.ui.common.IconPickerDialog
 import com.blacklabs.linkbin.ui.common.SingleInputDialog
 import com.blacklabs.linkbin.ui.common.sizeText
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -89,17 +95,31 @@ import java.util.Locale
 
 private val cloneDateFmt = SimpleDateFormat("dd MMM yyyy", Locale.US)
 
+/** Apps people most often clone for a second login, shown first when installed. */
+private val POPULAR_PACKAGES = listOf(
+    "com.whatsapp", "com.whatsapp.w4b", "org.telegram.messenger",
+    "com.instagram.android", "com.facebook.katana", "com.facebook.orca",
+    "org.thoughtcrime.securesms", "com.snapchat.android", "com.zhiliaoapp.musically"
+)
+
+private const val GOOGLE_READY_KEY = "clone.googleReady"
+private const val RESTORE_READY_KEY = "clone.restoreReady"
+
 /**
- * Clone Space: make real second copies of installed apps (own package name,
- * own data, own login) and the microG center that gives those clones Google
- * services and account sign-in where the phone allows it.
+ * Clone Space: a guided setup (services → Google sign-in → clone an app →
+ * restore a backup) around real second copies of installed apps — own
+ * package name, own data, own login. Steps only show "Done" for things
+ * LinkBin can see, or that the user explicitly confirmed.
  */
 @Composable
 fun AppCloneScreen(vm: VaultViewModel, padding: PaddingValues) {
     val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val listState = rememberLazyListState()
     var apps by remember { mutableStateOf<List<AppInfo>>(emptyList()) }
     var reasons by remember { mutableStateOf<Map<String, String?>>(emptyMap()) }
     var micro by remember { mutableStateOf<MicroG.Status?>(null) }
+    var accountVisible by remember { mutableStateOf(false) }
     var loading by remember { mutableStateOf(true) }
     var refreshTick by remember { mutableStateOf(0) }
     var query by remember { mutableStateOf("") }
@@ -108,6 +128,10 @@ fun AppCloneScreen(vm: VaultViewModel, padding: PaddingValues) {
     var renameTarget by remember { mutableStateOf<CloneRecord?>(null) }
     var deleteTarget by remember { mutableStateOf<CloneRecord?>(null) }
     var infoTarget by remember { mutableStateOf<Pair<AppInfo, String>?>(null) }
+    // null = follow the step's status (open while to-do, closed once done)
+    var step1Open by remember { mutableStateOf<Boolean?>(null) }
+    var step2Open by remember { mutableStateOf<Boolean?>(null) }
+    var step4Open by remember { mutableStateOf<Boolean?>(null) }
 
     // Reading the registry through prefs subscribes to its snapshot state,
     // so the list updates as soon as the engine saves a new clone.
@@ -121,17 +145,21 @@ fun AppCloneScreen(vm: VaultViewModel, padding: PaddingValues) {
     val canInstall = remember(refreshTick) { InstallQueue.canInstall(ctx) }
     val jobs = CloneEngine.jobs
 
+    val googleConfirmed = vm.prefs.custom(GOOGLE_READY_KEY, "") == "1"
+    val restoreConfirmed = vm.prefs.custom(RESTORE_READY_KEY, "") == "1"
+
     LaunchedEffect(refreshTick) {
         loading = true
-        val (list, reasonMap, status) = withContext(Dispatchers.IO) {
+        val scanned = withContext(Dispatchers.IO) {
             IconCatalog.load(ctx)
-            val scanned = AppScanner.list(ctx).sortedBy { it.label.lowercase() }
-            val map = scanned.associate { it.pkg to CloneEngine.blockedReason(ctx, it) }
-            Triple(scanned, map, MicroG.status(ctx))
+            val list = AppScanner.list(ctx).sortedBy { it.label.lowercase() }
+            val map = list.associate { it.pkg to CloneEngine.blockedReason(ctx, it) }
+            ScanResult(list, map, MicroG.status(ctx), MicroG.visibleGoogleAccountCount(ctx) > 0)
         }
-        apps = list
-        reasons = reasonMap
-        micro = status
+        apps = scanned.apps
+        reasons = scanned.reasons
+        micro = scanned.micro
+        accountVisible = scanned.accountVisible
         loading = false
     }
 
@@ -144,87 +172,251 @@ fun AppCloneScreen(vm: VaultViewModel, padding: PaddingValues) {
                 else -> true
             }
             val q = query.trim().lowercase()
-            matchesFilter && (q.isEmpty() || app.label.lowercase().contains(q) || app.pkg.lowercase().contains(q))
+            matchesFilter && (q.isEmpty() || app.label.lowercase().contains(q) ||
+                app.pkg.lowercase().contains(q))
         }
+    }
+    val popular = remember(apps, query, filter) {
+        if (query.isNotBlank() || filter != "all") emptyList()
+        else POPULAR_PACKAGES.mapNotNull { pkg -> apps.firstOrNull { it.pkg == pkg } }
+    }
+
+    // ---- wizard status: only what LinkBin can see, or the user confirmed ----
+    val step1Status = when {
+        micro == null -> StepStatus.CHECKING
+        micro!!.hasGoogleServices -> StepStatus.DONE
+        else -> StepStatus.TODO
+    }
+    val step2Done = accountVisible || googleConfirmed
+    val step2Status = when {
+        micro == null -> StepStatus.CHECKING
+        step2Done -> StepStatus.DONE
+        else -> StepStatus.TODO
+    }
+    val step3Status = if (clones.isNotEmpty()) StepStatus.DONE else StepStatus.TODO
+    val step4Status = if (restoreConfirmed) StepStatus.DONE else StepStatus.OPTIONAL
+    val doneCount = listOf(step1Status, step2Status, step3Status, step4Status)
+        .count { it == StepStatus.DONE }
+
+    val whatsapp = apps.firstOrNull { it.pkg == "com.whatsapp" }
+    val whatsappClone = clones.firstOrNull {
+        it.sourcePackage == "com.whatsapp" || it.sourcePackage == "com.whatsapp.w4b"
+    }
+
+    // ---- item indices, so step chips / CTAs can scroll to their section ----
+    var cursor = 1 // hero is 0
+    if (!canInstall) cursor++
+    val jobsIndex = cursor
+    if (jobs.isNotEmpty()) cursor += 1 + jobs.size
+    cursor++ // setup summary
+    val step1Index = cursor++
+    val step2Index = cursor++
+    cursor++ // My clones header
+    cursor += if (clones.isEmpty()) 1 else clones.size
+    val step3Index = cursor
+    fun scrollTo(index: Int) {
+        scope.launch { listState.animateScrollToItem(index) }
     }
 
     LazyColumn(
-        Modifier.fillMaxSize().padding(top = padding.calculateTopPadding()),
+        state = listState,
+        modifier = Modifier.fillMaxSize().padding(top = padding.calculateTopPadding()),
         contentPadding = PaddingValues(
-            start = 12.dp, end = 12.dp,
-            bottom = padding.calculateBottomPadding() + 24.dp
+            start = 14.dp, end = 14.dp,
+            bottom = padding.calculateBottomPadding() + 28.dp
         ),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        item { CloneHeader(clones.size, cloneStorage) { refreshTick++ } }
+        item(key = "hero") {
+            CloneHero(
+                cloneCount = clones.size,
+                storage = cloneStorage,
+                servicesLabel = when {
+                    micro == null -> "Checking Google services…"
+                    micro!!.hasMicroGCore -> "Google sign-in via microG"
+                    micro!!.hasGoogleCore -> "Google sign-in via Play services"
+                    else -> "Google services not set up yet"
+                },
+                onRefresh = { refreshTick++ }
+            )
+        }
 
         if (!canInstall) {
-            item {
+            item(key = "install-permission") {
                 Surface(
-                    shape = RoundedCornerShape(20.dp),
+                    shape = RoundedCornerShape(24.dp),
                     color = MaterialTheme.colorScheme.errorContainer,
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Column(Modifier.padding(16.dp)) {
+                    Column(Modifier.padding(18.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(
+                                Icons.Rounded.Warning, null,
+                                tint = MaterialTheme.colorScheme.onErrorContainer,
+                                modifier = Modifier.size(24.dp)
+                            )
+                            Text(
+                                "  LinkBin can't install apps yet",
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 16.sp,
+                                color = MaterialTheme.colorScheme.onErrorContainer
+                            )
+                        }
                         Text(
-                            "LinkBin can't install apps yet",
-                            fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.onErrorContainer
-                        )
-                        Text(
-                            "Clones are built on the phone and installed through Android, which needs " +
-                                "\"Install unknown apps\" allowed for LinkBin.",
+                            "Clones are built on the phone and installed through Android, " +
+                                "which needs \"Install unknown apps\" allowed for LinkBin. " +
+                                "Without it, clones can be built but not installed.",
                             fontSize = 13.sp,
                             color = MaterialTheme.colorScheme.onErrorContainer,
-                            modifier = Modifier.padding(top = 4.dp)
+                            modifier = Modifier.padding(top = 6.dp)
                         )
                         Button(
                             onClick = { InstallQueue.askPermission(ctx) },
-                            modifier = Modifier.padding(top = 10.dp)
+                            modifier = Modifier.padding(top = 12.dp)
                         ) { Text("Open setting") }
                     }
                 }
             }
         }
 
-        item {
-            MicroGCard(
-                status = micro,
-                onDownload = { if (!MicroG.openDownloadPage(ctx)) vm.say("No browser found to open microg.org") },
-                onAurora = {
-                    val opened = if (micro?.hasAurora == true) MicroG.openAuroraApp(ctx) else MicroG.openAuroraPage(ctx)
-                    if (!opened) vm.say("Could not open Aurora Store")
-                },
-                onAuroraFdroid = { if (!MicroG.openAuroraFdroid(ctx)) vm.say("No browser found to open F-Droid") },
-                onSettings = { if (!MicroG.openMicroGSettings(ctx)) vm.say("microG core is not installed") },
-                onAddAccount = {
-                    if (!MicroG.openAddGoogleAccount(ctx)) {
-                        vm.say("Open microG settings and sign in there")
+        if (jobs.isNotEmpty()) {
+            item(key = "jobs-header") { SectionTitle("Cloning now") }
+            items(jobs, key = { "job-" + it.id }) { job ->
+                JobCard(job) { CloneEngine.dismissJob(job) }
+            }
+        }
+
+        item(key = "summary") {
+            SetupSummary(
+                statuses = listOf(step1Status, step2Status, step3Status, step4Status),
+                doneCount = doneCount,
+                onStepTap = { step ->
+                    when (step) {
+                        1 -> { step1Open = true; scrollTo(step1Index) }
+                        2 -> { step2Open = true; scrollTo(step2Index) }
+                        3 -> scrollTo(step3Index)
+                        else -> {
+                            step4Open = true
+                            // Step 4 sits after the app list; scroll to the end.
+                            scope.launch {
+                                listState.animateScrollToItem(
+                                    listState.layoutInfo.totalItemsCount - 2
+                                )
+                            }
+                        }
                     }
                 }
             )
         }
 
-        if (jobs.isNotEmpty()) {
-            item { SectionTitle("Clone jobs") }
-            items(jobs, key = { it.id }) { job ->
-                JobCard(job) { CloneEngine.dismissJob(job) }
+        item(key = "step1") {
+            StepShell(
+                number = 1,
+                title = "Install microG services",
+                subtitle = "So clones can use Google sign-in and Drive restore",
+                status = step1Status,
+                statusText = if (micro?.hasGoogleCore == true) "Already covered" else null,
+                expanded = step1Open ?: (step1Status == StepStatus.TODO),
+                onToggle = {
+                    step1Open = !(step1Open ?: (step1Status == StepStatus.TODO))
+                }
+            ) {
+                Step1Services(
+                    status = micro,
+                    onDownload = {
+                        if (!MicroG.openDownloadPage(ctx)) {
+                            vm.say("No browser found to open microg.org")
+                        }
+                    },
+                    onAurora = {
+                        val opened = if (micro?.hasAurora == true) {
+                            MicroG.openAuroraApp(ctx)
+                        } else {
+                            MicroG.openAuroraPage(ctx)
+                        }
+                        if (!opened) vm.say("Could not open Aurora Store")
+                    },
+                    onAuroraFdroid = {
+                        if (!MicroG.openAuroraFdroid(ctx)) {
+                            vm.say("No browser found to open F-Droid")
+                        }
+                    },
+                    onSettings = {
+                        if (!MicroG.openMicroGSettings(ctx)) {
+                            vm.say("microG core is not installed")
+                        }
+                    },
+                    onRefresh = { refreshTick++ }
+                )
             }
         }
 
-        item { SectionTitle("My clones (${clones.size})") }
-        if (clones.isEmpty()) {
-            item {
-                Text(
-                    "No clones yet. Pick an app below and tap Clone — each clone gets its own " +
-                        "package name, data and login, and you can make as many as you like.",
-                    fontSize = 13.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = 6.dp)
+        item(key = "step2") {
+            StepShell(
+                number = 2,
+                title = "Sign in to Google for your clones",
+                subtitle = "The account clones use for Google login and backups",
+                status = step2Status,
+                expanded = step2Open ?: (step2Status == StepStatus.TODO),
+                onToggle = {
+                    step2Open = !(step2Open ?: (step2Status == StepStatus.TODO))
+                }
+            ) {
+                Step2GoogleSignIn(
+                    status = micro,
+                    accountVisible = accountVisible,
+                    confirmed = googleConfirmed,
+                    onSignIn = {
+                        if (!MicroG.openAddGoogleAccount(ctx)) {
+                            if (micro?.hasMicroGCore == true &&
+                                MicroG.openMicroGSettings(ctx)
+                            ) {
+                                vm.say("Sign in inside microG settings")
+                            } else {
+                                vm.say("Could not open the Google sign-in screen")
+                            }
+                        }
+                    },
+                    onSettings = {
+                        if (!MicroG.openMicroGSettings(ctx)) {
+                            vm.say("microG core is not installed")
+                        }
+                    },
+                    onToggleConfirmed = {
+                        vm.prefs.saveCustom(
+                            GOOGLE_READY_KEY, if (googleConfirmed) "" else "1"
+                        )
+                    }
                 )
             }
+        }
+
+        item(key = "my-clones-header") {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.padding(start = 6.dp, top = 10.dp)
+            ) {
+                Text(
+                    "My clones",
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.weight(1f)
+                )
+                if (clones.isNotEmpty()) {
+                    Text(
+                        "${clones.size} · ${sizeText(cloneStorage)}",
+                        fontSize = 13.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+        }
+        if (clones.isEmpty()) {
+            item(key = "my-clones-empty") {
+                EmptyClones { scrollTo(step3Index) }
+            }
         } else {
-            items(clones, key = { it.id }) { record ->
+            items(clones, key = { "clone-" + it.id }) { record ->
                 CloneRecordCard(
                     record = record,
                     installed = cloneInstalled[record.id] == true,
@@ -246,63 +438,153 @@ fun AppCloneScreen(vm: VaultViewModel, padding: PaddingValues) {
             }
         }
 
-        item { SectionTitle("Installed apps") }
-        item {
-            OutlinedTextField(
-                value = query,
-                onValueChange = { query = it },
-                singleLine = true,
-                placeholder = { Text("App name or package") },
-                leadingIcon = { Icon(Icons.Rounded.Search, null) },
-                shape = RoundedCornerShape(24.dp),
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp)
-            )
-        }
-        item {
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                items(
-                    listOf(
-                        "all" to "All",
-                        "user" to "User",
-                        "system" to "System",
-                        "cloneable" to "Cloneable"
-                    )
-                ) { (key, label) ->
-                    val selected = filter == key
-                    Surface(
-                        onClick = { filter = key },
-                        shape = RoundedCornerShape(22.dp),
-                        color = if (selected) MaterialTheme.colorScheme.primary
-                        else MaterialTheme.colorScheme.surfaceContainer
-                    ) {
-                        Text(
-                            if (selected) "✓  $label" else label,
-                            Modifier.padding(horizontal = 15.dp, vertical = 10.dp),
-                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-                            color = if (selected) MaterialTheme.colorScheme.onPrimary
-                            else MaterialTheme.colorScheme.onSurface
+        item(key = "step3") {
+            StepShell(
+                number = 3,
+                title = "Clone an app",
+                subtitle = "Pick an app — the clone gets its own login and data",
+                status = step3Status,
+                statusText = if (clones.isNotEmpty()) "${clones.size} made" else null,
+                expanded = true,
+                onToggle = null
+            ) {
+                OutlinedTextField(
+                    value = query,
+                    onValueChange = { query = it },
+                    singleLine = true,
+                    placeholder = { Text("Search apps, e.g. WhatsApp") },
+                    leadingIcon = { Icon(Icons.Rounded.Search, null) },
+                    trailingIcon = if (query.isNotEmpty()) {
+                        {
+                            IconButton(onClick = { query = "" }) {
+                                Icon(Icons.Rounded.Close, "Clear search")
+                            }
+                        }
+                    } else {
+                        null
+                    },
+                    shape = RoundedCornerShape(24.dp),
+                    modifier = Modifier.fillMaxWidth()
+                )
+                LazyRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.padding(top = 10.dp)
+                ) {
+                    items(
+                        listOf(
+                            "all" to "All apps",
+                            "cloneable" to "Can be cloned",
+                            "user" to "My apps",
+                            "system" to "System"
                         )
+                    ) { (key, label) ->
+                        val selected = filter == key
+                        Surface(
+                            onClick = { filter = key },
+                            shape = RoundedCornerShape(50),
+                            color = if (selected) MaterialTheme.colorScheme.primary
+                            else MaterialTheme.colorScheme.surfaceContainerHigh
+                        ) {
+                            Text(
+                                if (selected) "✓  $label" else label,
+                                Modifier.padding(horizontal = 15.dp, vertical = 9.dp),
+                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+                                fontSize = 13.sp,
+                                color = if (selected) MaterialTheme.colorScheme.onPrimary
+                                else MaterialTheme.colorScheme.onSurface
+                            )
+                        }
+                    }
+                }
+                if (popular.isNotEmpty()) {
+                    Text(
+                        "Often cloned for a second login",
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(top = 14.dp, bottom = 8.dp)
+                    )
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        items(popular, key = { "pop-" + it.pkg }) { app ->
+                            val reason = reasons[app.pkg]
+                            Surface(
+                                onClick = {
+                                    if (reason == null) cloneTarget = app
+                                    else infoTarget = app to reason
+                                },
+                                shape = RoundedCornerShape(20.dp),
+                                color = MaterialTheme.colorScheme.surfaceContainerHigh
+                            ) {
+                                Column(
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    modifier = Modifier.padding(
+                                        horizontal = 14.dp, vertical = 12.dp
+                                    )
+                                ) {
+                                    AppIcon(app.pkg, null, 46.dp)
+                                    Text(
+                                        app.label,
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.padding(top = 6.dp)
+                                    )
+                                    Text(
+                                        if (reason == null) "Tap to clone" else "Can't clone",
+                                        fontSize = 11.sp,
+                                        color = if (reason == null) {
+                                            MaterialTheme.colorScheme.primary
+                                        } else {
+                                            MaterialTheme.colorScheme.error
+                                        }
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
             }
         }
 
         if (loading && apps.isEmpty()) {
-            item {
-                Box(Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) {
+            item(key = "apps-loading") {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    modifier = Modifier.fillMaxWidth().padding(32.dp)
+                ) {
                     CircularProgressIndicator()
+                    Text(
+                        "Looking at your installed apps…",
+                        fontSize = 13.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(top = 12.dp)
+                    )
                 }
             }
         } else if (shown.isEmpty()) {
-            item {
-                Text(
-                    "No apps match.",
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(16.dp)
-                )
+            item(key = "apps-empty") {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    modifier = Modifier.fillMaxWidth().padding(28.dp)
+                ) {
+                    Icon(
+                        Icons.Rounded.Search, null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(40.dp)
+                    )
+                    Text(
+                        "No apps match \"$query\".",
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.padding(top = 10.dp)
+                    )
+                    TextButton(onClick = { query = ""; filter = "all" }) {
+                        Text("Show all apps")
+                    }
+                }
             }
         } else {
-            items(shown, key = { it.pkg }) { app ->
+            items(shown, key = { "app-" + it.pkg }) { app ->
                 AppCloneRow(
                     app = app,
                     cloneCount = cloneCounts[app.pkg] ?: 0,
@@ -314,7 +596,48 @@ fun AppCloneScreen(vm: VaultViewModel, padding: PaddingValues) {
             }
         }
 
-        item { CloneNotesCard() }
+        item(key = "step4") {
+            StepShell(
+                number = 4,
+                title = "Restore your backup",
+                subtitle = "WhatsApp chats, step by step — only if you need it",
+                status = step4Status,
+                expanded = step4Open ?: (whatsappClone != null && !restoreConfirmed),
+                onToggle = {
+                    step4Open = !(step4Open ?: (whatsappClone != null && !restoreConfirmed))
+                }
+            ) {
+                WhatsAppRestoreGuide(
+                    whatsapp = whatsapp,
+                    whatsappReason = whatsapp?.let { reasons[it.pkg] },
+                    whatsappClone = whatsappClone,
+                    cloneInstalled = whatsappClone?.let {
+                        cloneInstalled[it.id] == true
+                    } == true,
+                    restoredConfirmed = restoreConfirmed,
+                    onCloneWhatsApp = { whatsapp?.let { cloneTarget = it } },
+                    onFindWhatsApp = {
+                        query = "WhatsApp"
+                        filter = "all"
+                        scrollTo(step3Index)
+                    },
+                    onOpenClone = {
+                        whatsappClone?.let { record ->
+                            if (!AppActions.launch(ctx, record.clonePackage)) {
+                                vm.say("This clone has no screen to open")
+                            }
+                        }
+                    },
+                    onToggleRestored = {
+                        vm.prefs.saveCustom(
+                            RESTORE_READY_KEY, if (restoreConfirmed) "" else "1"
+                        )
+                    }
+                )
+            }
+        }
+
+        item(key = "honest-limits") { HonestLimitsCard() }
     }
 
     cloneTarget?.let { app ->
@@ -328,7 +651,8 @@ fun AppCloneScreen(vm: VaultViewModel, padding: PaddingValues) {
                     vm.say(message)
                     refreshTick++
                 }
-                vm.say("Building clone of ${app.label}…")
+                vm.say("Building your clone of ${app.label}…")
+                scrollTo(jobsIndex)
             }
         )
     }
@@ -351,9 +675,10 @@ fun AppCloneScreen(vm: VaultViewModel, padding: PaddingValues) {
 
     deleteTarget?.let { record ->
         ConfirmDialog(
-            title = "Delete clone record?",
-            message = "This removes \"${record.name}\" from My Clones and deletes its built APK " +
-                "(${sizeText(record.apkSize)}). The installed clone itself is not uninstalled.",
+            title = "Delete this clone record?",
+            message = "This removes \"${record.name}\" from My clones and deletes its " +
+                "built APK (${sizeText(record.apkSize)}). The installed clone itself " +
+                "is not uninstalled, and its data is not touched.",
             confirm = "Delete",
             onDismiss = { deleteTarget = null },
             onConfirm = {
@@ -369,234 +694,224 @@ fun AppCloneScreen(vm: VaultViewModel, padding: PaddingValues) {
             title = { Text("Why ${app.label} can't be cloned") },
             text = { Text(reason) },
             confirmButton = {
-                TextButton(onClick = { infoTarget = null }) { Text("OK") }
+                TextButton(onClick = { infoTarget = null }) { Text("Got it") }
             }
         )
     }
 }
+
+private data class ScanResult(
+    val apps: List<AppInfo>,
+    val reasons: Map<String, String?>,
+    val micro: MicroG.Status,
+    val accountVisible: Boolean
+)
 
 @Composable
 private fun SectionTitle(text: String) {
     Text(
         text,
-        style = MaterialTheme.typography.titleMedium,
-        fontWeight = FontWeight.SemiBold,
-        modifier = Modifier.padding(start = 6.dp, top = 8.dp)
+        style = MaterialTheme.typography.titleLarge,
+        fontWeight = FontWeight.Bold,
+        modifier = Modifier.padding(start = 6.dp, top = 10.dp)
     )
 }
 
+// ---------- hero + setup summary ----------
+
 @Composable
-private fun CloneHeader(cloneCount: Int, storage: Long, onRefresh: () -> Unit) {
-    Surface(
-        shape = RoundedCornerShape(24.dp),
-        color = MaterialTheme.colorScheme.primaryContainer,
-        modifier = Modifier.fillMaxWidth()
+private fun CloneHero(
+    cloneCount: Int,
+    storage: Long,
+    servicesLabel: String,
+    onRefresh: () -> Unit
+) {
+    val cs = MaterialTheme.colorScheme
+    Box(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(30.dp)).background(
+            Brush.linearGradient(listOf(cs.primaryContainer, cs.secondaryContainer))
+        )
     ) {
-        Row(Modifier.padding(18.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(
-                Modifier.size(52.dp).clip(RoundedCornerShape(16.dp))
-                    .background(MaterialTheme.colorScheme.primary),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    Icons.Rounded.ContentCopy, null,
-                    tint = MaterialTheme.colorScheme.onPrimary,
-                    modifier = Modifier.size(28.dp)
-                )
-            }
-            Column(Modifier.weight(1f).padding(start = 14.dp)) {
-                Text(
-                    "Clone Space",
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onPrimaryContainer
-                )
-                Text(
-                    "Real second copies of your apps, each with its own login and data.",
-                    fontSize = 13.sp,
-                    color = MaterialTheme.colorScheme.onPrimaryContainer
-                )
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.padding(top = 6.dp)
-                ) {
-                    Icon(
-                        Icons.Rounded.Storage, null,
-                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                        modifier = Modifier.size(15.dp)
+        // soft decorative circles
+        Box(
+            Modifier.size(190.dp).offset(x = 250.dp, y = (-70).dp)
+                .clip(CircleShape).background(cs.primary.copy(alpha = 0.13f))
+        )
+        Box(
+            Modifier.size(120.dp).offset(x = 300.dp, y = 60.dp)
+                .clip(CircleShape).background(cs.secondary.copy(alpha = 0.16f))
+        )
+        Column(Modifier.padding(20.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                // two overlapping tiles: original + its clone
+                Box(Modifier.size(width = 74.dp, height = 58.dp)) {
+                    Box(
+                        Modifier.size(52.dp).clip(RoundedCornerShape(16.dp))
+                            .background(cs.surfaceContainerHigh),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            Icons.Rounded.Layers, null,
+                            tint = cs.onSurfaceVariant, modifier = Modifier.size(27.dp)
+                        )
+                    }
+                    Box(
+                        Modifier.size(52.dp).offset(x = 22.dp, y = 6.dp)
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(Brush.linearGradient(listOf(cs.primary, cs.secondary))),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            Icons.Rounded.ContentCopy, null,
+                            tint = cs.onPrimary, modifier = Modifier.size(27.dp)
+                        )
+                    }
+                }
+                Column(Modifier.weight(1f).padding(start = 14.dp)) {
+                    Text(
+                        "Clone Space",
+                        style = MaterialTheme.typography.headlineSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = cs.onPrimaryContainer
                     )
                     Text(
-                        "  $cloneCount clone(s) · ${sizeText(storage)} of built APKs",
-                        fontSize = 12.sp,
-                        color = MaterialTheme.colorScheme.onPrimaryContainer
+                        "A second copy of any app, with its own login, chats and " +
+                            "data — right next to the original.",
+                        fontSize = 14.sp,
+                        color = cs.onPrimaryContainer
                     )
                 }
+                IconButton(onClick = onRefresh) {
+                    Icon(Icons.Rounded.Refresh, "Refresh", tint = cs.onPrimaryContainer)
+                }
             }
-            IconButton(onClick = onRefresh) {
-                Icon(
-                    Icons.Rounded.Refresh, "Refresh",
-                    tint = MaterialTheme.colorScheme.onPrimaryContainer
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.padding(top = 16.dp)
+            ) {
+                HeroChip(
+                    if (cloneCount == 0) "No clones yet"
+                    else "$cloneCount clone${if (cloneCount == 1) "" else "s"}"
                 )
+                if (cloneCount > 0) {
+                    HeroChip("${sizeText(storage)} of clone APKs")
+                }
+                HeroChip(servicesLabel)
             }
         }
     }
 }
 
-// ---------- microG center ----------
+@Composable
+private fun HeroChip(text: String) {
+    Surface(
+        shape = RoundedCornerShape(50),
+        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.55f)
+    ) {
+        Text(
+            text,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.onPrimaryContainer,
+            modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp)
+        )
+    }
+}
 
 @Composable
-private fun MicroGCard(
-    status: MicroG.Status?,
-    onDownload: () -> Unit,
-    onAurora: () -> Unit,
-    onAuroraFdroid: () -> Unit,
-    onSettings: () -> Unit,
-    onAddAccount: () -> Unit
+private fun SetupSummary(
+    statuses: List<StepStatus>,
+    doneCount: Int,
+    onStepTap: (Int) -> Unit
 ) {
-    var showInfo by remember { mutableStateOf(false) }
+    val labels = listOf("Services", "Google sign-in", "Clone an app", "Restore")
+    val fraction by animateFloatAsState(
+        targetValue = doneCount / 4f,
+        label = "clone-setup-progress"
+    )
     Surface(
-        shape = RoundedCornerShape(24.dp),
+        shape = RoundedCornerShape(28.dp),
         color = MaterialTheme.colorScheme.surfaceContainer,
         modifier = Modifier.fillMaxWidth()
     ) {
-        Column(Modifier.padding(16.dp)) {
+        Column(Modifier.padding(18.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Rounded.AccountCircle, null, tint = MaterialTheme.colorScheme.primary)
                 Text(
-                    "Google services for clones (microG)",
+                    "Set up Clone Space",
                     style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.padding(start = 10.dp)
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.weight(1f)
                 )
-            }
-            Spacer(Modifier.height(10.dp))
-            if (status == null) {
-                Text("Checking what's installed…", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            } else {
-                StatusRow(
-                    title = "microG core",
-                    detail = when (status.core.kind) {
-                        MicroG.Kind.MICROG ->
-                            "Installed · ${status.core.label} ${status.core.versionName}".trim()
-                        MicroG.Kind.GOOGLE ->
-                            "Google Play services is installed instead (${status.core.versionName}). " +
-                                "Clones use it like any app, signed with LinkBin's key."
-                        MicroG.Kind.MISSING ->
-                            "Not installed. Apps that need Play services may not sign in inside clones."
-                        MicroG.Kind.UNKNOWN ->
-                            "Something is in the Play services slot (${status.core.label} ${status.core.versionName}) " +
-                                "but it does not identify as microG or Google."
-                    },
-                    good = status.hasMicroGCore,
-                    present = status.core.present
-                )
-                StatusRow(
-                    title = "Store companion",
-                    detail = when (status.companion.kind) {
-                        MicroG.Kind.MICROG ->
-                            "microG Companion installed · ${status.companion.label} ${status.companion.versionName}".trim()
-                        MicroG.Kind.GOOGLE ->
-                            "Google Play Store is installed. It only installs apps under their original package names."
-                        MicroG.Kind.MISSING ->
-                            "No Play Store or microG Companion found."
-                        MicroG.Kind.UNKNOWN ->
-                            "Present (${status.companion.label} ${status.companion.versionName}), build not recognised."
-                    },
-                    good = status.hasCompanion,
-                    present = status.companion.present
-                )
-                StatusRow(
-                    title = "Aurora Store",
-                    detail = if (status.hasAurora) {
-                        "Installed · ${status.aurora.label} ${status.aurora.versionName}".trim()
-                    } else {
-                        "Not installed. Aurora downloads apps from Google's servers with your Google account or anonymously."
-                    },
-                    good = status.hasAurora,
-                    present = status.hasAurora
-                )
-            }
-
-            Spacer(Modifier.height(12.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilledTonalButton(onClick = onDownload, modifier = Modifier.weight(1f)) {
-                    Icon(Icons.Rounded.Download, null, Modifier.size(17.dp))
-                    Text(" Get microG", maxLines = 1)
-                }
-                OutlinedButton(onClick = onAurora, modifier = Modifier.weight(1f)) {
-                    Icon(Icons.AutoMirrored.Rounded.OpenInNew, null, Modifier.size(17.dp))
-                    Text(
-                        if (status?.hasAurora == true) " Open Aurora" else " Aurora Store",
-                        maxLines = 1
-                    )
-                }
-            }
-            if (status?.hasAurora != true) {
-                TextButton(onClick = onAuroraFdroid) {
-                    Text("Get Aurora Store from F-Droid")
-                }
-            }
-            if (status?.hasMicroGCore == true) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilledTonalButton(onClick = onAddAccount, modifier = Modifier.weight(1f)) {
-                        Icon(Icons.Rounded.AccountCircle, null, Modifier.size(17.dp))
-                        Text(" Add Google account", maxLines = 1)
-                    }
-                    OutlinedButton(onClick = onSettings, modifier = Modifier.weight(1f)) {
-                        Icon(Icons.Rounded.Settings, null, Modifier.size(17.dp))
-                        Text(" microG settings", maxLines = 1)
-                    }
-                }
                 Text(
-                    "Sign in once in microG, then clones that use Play services can pick that account. " +
-                        "Each clone still keeps its own app data and login session.",
-                    fontSize = 12.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(top = 8.dp)
-                )
-            }
-
-            TextButton(onClick = { showInfo = !showInfo }) {
-                Icon(Icons.Rounded.Info, null, Modifier.size(16.dp))
-                Text(if (showInfo) " Hide how this works" else " How this works, honestly")
-            }
-            if (showInfo) {
-                Text(
-                    "microG is a free, open-source reimplementation of Google Play services. " +
-                        "With microG core installed, apps inside clones can use Google sign-in, maps, " +
-                        "push messaging and other Play services APIs through microG instead of Google's code.\n\n" +
-                        "Limits, plainly: on a normal phone without system support for signature spoofing, " +
-                        "microG cannot fully replace Play services that is already built into the system, " +
-                        "and no ordinary app like LinkBin can grant that support. Some Google apps check " +
-                        "signatures and will refuse to work in clones or with microG.\n\n" +
-                        "The Play Store itself is Google's closed app, so LinkBin does not clone or fake it. " +
-                        "Installs and updates route through the microG Companion or Aurora Store, " +
-                        "which talk to Google's servers under your account. Downloads always come from " +
-                        "the projects' official pages linked above.",
+                    "$doneCount of 4 done",
                     fontSize = 13.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.primary
                 )
             }
-        }
-    }
-}
-
-@Composable
-private fun StatusRow(title: String, detail: String, good: Boolean, present: Boolean) {
-    Row(Modifier.fillMaxWidth().padding(vertical = 5.dp), verticalAlignment = Alignment.Top) {
-        Box(
-            Modifier.padding(top = 5.dp).size(10.dp).clip(CircleShape)
-                .background(
-                    when {
-                        good -> Color(0xFF2B9348)
-                        present -> Color(0xFFE8A13A)
-                        else -> MaterialTheme.colorScheme.outline
+            LinearProgressIndicator(
+                progress = { fraction.coerceIn(0f, 1f) },
+                modifier = Modifier.fillMaxWidth().padding(top = 12.dp)
+                    .height(8.dp).clip(RoundedCornerShape(50))
+            )
+            Row(
+                horizontalArrangement = Arrangement.SpaceBetween,
+                modifier = Modifier.fillMaxWidth().padding(top = 14.dp)
+            ) {
+                statuses.forEachIndexed { index, status ->
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        modifier = Modifier.weight(1f).clip(RoundedCornerShape(16.dp))
+                            .clickable { onStepTap(index + 1) }
+                            .padding(vertical = 6.dp)
+                    ) {
+                        Box(
+                            Modifier.size(34.dp).clip(CircleShape).background(
+                                when (status) {
+                                    StepStatus.DONE -> CloneGreen
+                                    StepStatus.TODO -> MaterialTheme.colorScheme.primary
+                                    else -> MaterialTheme.colorScheme.surfaceVariant
+                                }
+                            ),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            if (status == StepStatus.DONE) {
+                                Icon(
+                                    Icons.Rounded.Check, "Done",
+                                    tint = Color.White, modifier = Modifier.size(19.dp)
+                                )
+                            } else {
+                                Text(
+                                    "${index + 1}",
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 14.sp,
+                                    color = if (status == StepStatus.TODO) {
+                                        MaterialTheme.colorScheme.onPrimary
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurfaceVariant
+                                    }
+                                )
+                            }
+                        }
+                        Text(
+                            labels[index],
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(top = 5.dp)
+                        )
                     }
-                )
-        )
-        Column(Modifier.padding(start = 12.dp)) {
-            Text(title, fontWeight = FontWeight.Medium, fontSize = 14.sp)
-            Text(detail, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+            Text(
+                "Steps 1–3 are the setup. Step 4 is only for restoring a backup, " +
+                    "like WhatsApp chats. Tap a step to jump to it.",
+                fontSize = 12.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(top = 8.dp)
+            )
         }
     }
 }
@@ -605,70 +920,155 @@ private fun StatusRow(title: String, detail: String, good: Boolean, present: Boo
 
 @Composable
 private fun JobCard(job: CloneJob, onDismiss: () -> Unit) {
+    val stageLabel = when (job.stage) {
+        CloneStage.COPYING -> "Copying the app"
+        CloneStage.PATCHING -> "Giving it a new identity"
+        CloneStage.SIGNING -> "Signing the clone"
+        CloneStage.INSTALLING -> "Installing — confirm on screen"
+        CloneStage.DONE -> "Done"
+        CloneStage.FAILED -> "Failed"
+    }
+    val fraction by animateFloatAsState(
+        targetValue = job.fraction.coerceIn(0f, 1f),
+        label = "clone-job-progress"
+    )
     Surface(
-        shape = RoundedCornerShape(20.dp),
-        color = MaterialTheme.colorScheme.surfaceContainer,
+        shape = RoundedCornerShape(24.dp),
+        color = if (job.stage == CloneStage.FAILED) {
+            MaterialTheme.colorScheme.errorContainer
+        } else {
+            MaterialTheme.colorScheme.surfaceContainer
+        },
         modifier = Modifier.fillMaxWidth()
     ) {
-        Column(Modifier.padding(14.dp)) {
+        Column(Modifier.padding(16.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 when (job.stage) {
                     CloneStage.DONE -> Icon(
                         Icons.Rounded.CheckCircle, null,
-                        tint = Color(0xFF2B9348), modifier = Modifier.size(20.dp)
+                        tint = CloneGreen, modifier = Modifier.size(26.dp)
                     )
                     CloneStage.FAILED -> Icon(
                         Icons.Rounded.ErrorOutline, null,
-                        tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(20.dp)
+                        tint = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.size(26.dp)
                     )
-                    else -> CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                    else -> CircularProgressIndicator(
+                        Modifier.size(24.dp), strokeWidth = 3.dp
+                    )
                 }
-                Text(
-                    " ${job.name}",
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f)
-                )
-                Text(
-                    when (job.stage) {
-                        CloneStage.COPYING -> "Copying"
-                        CloneStage.PATCHING -> "Patching"
-                        CloneStage.SIGNING -> "Signing"
-                        CloneStage.INSTALLING -> "Installing"
-                        CloneStage.DONE -> "Done"
-                        CloneStage.FAILED -> "Failed"
-                    },
-                    fontSize = 12.sp,
-                    color = MaterialTheme.colorScheme.primary,
-                    fontWeight = FontWeight.SemiBold
-                )
+                Column(Modifier.weight(1f).padding(start = 12.dp)) {
+                    Text(
+                        job.name,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 16.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        stageLabel +
+                            if (!job.finished) " · ${(fraction * 100).toInt()}%" else "",
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = if (job.stage == CloneStage.FAILED) {
+                            MaterialTheme.colorScheme.error
+                        } else {
+                            MaterialTheme.colorScheme.primary
+                        }
+                    )
+                }
                 if (job.finished) {
-                    IconButton(onClick = onDismiss, modifier = Modifier.size(32.dp)) {
-                        Icon(Icons.Rounded.Close, "Dismiss", Modifier.size(17.dp))
+                    IconButton(onClick = onDismiss) {
+                        Icon(Icons.Rounded.Close, "Dismiss")
                     }
                 }
             }
-            Text(
-                job.clonePackage,
-                fontSize = 12.sp,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
             if (!job.finished) {
                 LinearProgressIndicator(
-                    progress = { job.fraction.coerceIn(0f, 1f) },
-                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp)
+                    progress = { fraction },
+                    modifier = Modifier.fillMaxWidth().padding(top = 12.dp)
+                        .height(8.dp).clip(RoundedCornerShape(50))
                 )
             }
             Text(
                 job.message,
-                fontSize = 12.sp,
-                color = if (job.stage == CloneStage.FAILED) MaterialTheme.colorScheme.error
-                else MaterialTheme.colorScheme.onSurfaceVariant,
+                fontSize = 13.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(top = 8.dp)
+            )
+            if (job.stage == CloneStage.FAILED) {
+                Text(
+                    "Your original app was not changed. If the reason above is " +
+                        "temporary (storage, install permission), fix it and clone again.",
+                    fontSize = 12.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 4.dp)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun EmptyClones(onStart: () -> Unit) {
+    Surface(
+        shape = RoundedCornerShape(28.dp),
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            modifier = Modifier.padding(horizontal = 24.dp, vertical = 28.dp)
+        ) {
+            Box(Modifier.size(width = 96.dp, height = 76.dp)) {
+                Box(
+                    Modifier.size(64.dp).clip(RoundedCornerShape(20.dp))
+                        .background(MaterialTheme.colorScheme.surfaceContainerHigh),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        Icons.Rounded.Layers, null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(32.dp)
+                    )
+                }
+                Box(
+                    Modifier.size(64.dp).offset(x = 32.dp, y = 12.dp)
+                        .clip(RoundedCornerShape(20.dp)).background(
+                            Brush.linearGradient(
+                                listOf(
+                                    MaterialTheme.colorScheme.primary,
+                                    MaterialTheme.colorScheme.secondary
+                                )
+                            )
+                        ),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        Icons.Rounded.ContentCopy, null,
+                        tint = MaterialTheme.colorScheme.onPrimary,
+                        modifier = Modifier.size(32.dp)
+                    )
+                }
+            }
+            Text(
+                "No clones yet",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.padding(top = 16.dp)
+            )
+            Text(
+                "Clone WhatsApp for a second number, or any app for a second " +
+                    "account. You can make as many clones as you like — each one " +
+                    "keeps its own login and data.",
+                fontSize = 13.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(top = 6.dp)
             )
+            Button(onClick = onStart, modifier = Modifier.padding(top = 16.dp)) {
+                Icon(Icons.Rounded.ContentCopy, null, Modifier.size(18.dp))
+                Text("  Clone your first app")
+            }
         }
     }
 }
@@ -684,15 +1084,15 @@ private fun CloneRecordCard(
     onUninstall: () -> Unit
 ) {
     Surface(
-        shape = RoundedCornerShape(20.dp),
+        shape = RoundedCornerShape(26.dp),
         color = MaterialTheme.colorScheme.surfaceContainer,
         modifier = Modifier.fillMaxWidth()
     ) {
-        Column(Modifier.padding(14.dp)) {
+        Column(Modifier.padding(16.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (record.iconKey.isNotBlank()) {
                     Box(
-                        Modifier.size(52.dp).clip(RoundedCornerShape(14.dp))
+                        Modifier.size(64.dp).clip(RoundedCornerShape(18.dp))
                             .background(MaterialTheme.colorScheme.surfaceVariant),
                         contentAlignment = Alignment.Center
                     ) {
@@ -700,91 +1100,137 @@ private fun CloneRecordCard(
                             model = IconCatalog.assetUri(record.iconKey),
                             contentDescription = null,
                             contentScale = ContentScale.Fit,
-                            modifier = Modifier.size(40.dp)
+                            modifier = Modifier.size(50.dp)
                         )
                     }
                 } else {
-                    AppIcon(if (installed) record.clonePackage else record.sourcePackage, null, 52.dp)
+                    AppIcon(
+                        if (installed) record.clonePackage else record.sourcePackage,
+                        null, 64.dp
+                    )
                 }
-                Column(Modifier.weight(1f).padding(start = 12.dp)) {
+                Column(Modifier.weight(1f).padding(start = 14.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
                             record.name,
-                            fontWeight = FontWeight.SemiBold,
-                            fontSize = 16.sp,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 17.sp,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f, fill = false)
                         )
                         Spacer(Modifier.width(8.dp))
-                        Surface(
-                            shape = RoundedCornerShape(10.dp),
-                            color = if (installed) Color(0xFF2B9348).copy(alpha = 0.16f)
-                            else MaterialTheme.colorScheme.surfaceVariant
-                        ) {
-                            Text(
-                                if (installed) "Installed" else "Not installed",
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = if (installed) Color(0xFF2B9348)
-                                else MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-                            )
-                        }
+                        StatusPill(
+                            if (installed) StepStatus.DONE else StepStatus.OPTIONAL,
+                            if (installed) "Installed" else "Not installed"
+                        )
                     }
                     Text(
-                        "${record.sourceLabel} · ${record.clonePackage}",
-                        fontSize = 12.sp,
+                        "Clone of ${record.sourceLabel}",
+                        fontSize = 13.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
                     Text(
-                        "Made ${cloneDateFmt.format(Date(record.createdAt))} · APK ${sizeText(record.apkSize)}" +
-                            if (record.versionName.isNotBlank()) " · v${record.versionName}" else "",
+                        record.clonePackage,
                         fontSize = 12.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
-                    if (!record.labelApplied) {
-                        Text(
-                            "Launcher keeps the original app name (its label is a string resource).",
-                            fontSize = 11.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
                 }
             }
             Row(
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                modifier = Modifier.padding(top = 10.dp)
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.padding(top = 12.dp)
+            ) {
+                CloneMetaChip(Icons.Rounded.Storage, sizeText(record.apkSize))
+                if (record.versionName.isNotBlank()) {
+                    CloneMetaChip(null, "v${record.versionName}")
+                }
+                CloneMetaChip(
+                    null,
+                    "Made ${cloneDateFmt.format(Date(record.createdAt))}"
+                )
+            }
+            if (!record.labelApplied) {
+                Text(
+                    "On the launcher this clone keeps the original app name — " +
+                        "Android would not let LinkBin rename it.",
+                    fontSize = 12.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 8.dp)
+                )
+            }
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.padding(top = 14.dp)
             ) {
                 if (installed) {
-                    FilledTonalButton(onClick = onOpen, modifier = Modifier.weight(1f)) {
-                        Icon(Icons.AutoMirrored.Rounded.OpenInNew, null, Modifier.size(16.dp))
-                        Text(" Open", maxLines = 1)
+                    Button(onClick = onOpen, modifier = Modifier.weight(1f)) {
+                        Icon(
+                            Icons.AutoMirrored.Rounded.OpenInNew, null,
+                            Modifier.size(17.dp)
+                        )
+                        Text("  Open clone")
                     }
                 } else {
-                    FilledTonalButton(onClick = onInstall, modifier = Modifier.weight(1f)) {
-                        Icon(Icons.Rounded.InstallMobile, null, Modifier.size(16.dp))
-                        Text(" Install", maxLines = 1)
+                    Button(onClick = onInstall, modifier = Modifier.weight(1f)) {
+                        Icon(Icons.Rounded.InstallMobile, null, Modifier.size(17.dp))
+                        Text("  Install clone")
                     }
                 }
-                OutlinedButton(onClick = onRename, modifier = Modifier.weight(1f)) {
+                FilledTonalButton(onClick = onRename) {
                     Icon(Icons.Rounded.Edit, null, Modifier.size(16.dp))
-                    Text(" Rename", maxLines = 1)
+                    Text("  Rename")
                 }
                 IconButton(onClick = onDelete) {
-                    Icon(Icons.Rounded.Delete, "Delete record")
+                    Icon(Icons.Rounded.Delete, "Delete clone record")
                 }
-                if (installed) {
-                    TextButton(onClick = onUninstall) { Text("Uninstall") }
+            }
+            if (installed) {
+                TextButton(onClick = onUninstall) {
+                    Text("Uninstall clone from phone")
                 }
             }
         }
     }
 }
 
-// ---------- app list ----------
+@Composable
+private fun CloneMetaChip(
+    icon: androidx.compose.ui.graphics.vector.ImageVector?,
+    text: String
+) {
+    Surface(
+        shape = RoundedCornerShape(50),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+        ) {
+            if (icon != null) {
+                Icon(
+                    icon, null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(14.dp)
+                )
+                Spacer(Modifier.width(4.dp))
+            }
+            Text(
+                text,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+    }
+}
+
+// ---------- Step 3 app list ----------
 
 @Composable
 private fun AppCloneRow(
@@ -796,18 +1242,21 @@ private fun AppCloneRow(
     onWhy: (String) -> Unit
 ) {
     Surface(
-        shape = RoundedCornerShape(20.dp),
+        shape = RoundedCornerShape(24.dp),
         color = MaterialTheme.colorScheme.surfaceContainer,
         modifier = Modifier.fillMaxWidth()
             .clickable(enabled = reason != null) { reason?.let(onWhy) }
     ) {
-        Row(Modifier.padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-            AppIcon(app.pkg, null, 48.dp)
-            Column(Modifier.weight(1f).padding(start = 12.dp)) {
+        Row(
+            Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            AppIcon(app.pkg, null, 56.dp)
+            Column(Modifier.weight(1f).padding(start = 14.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
                         app.label,
-                        fontWeight = FontWeight.Medium,
+                        fontWeight = FontWeight.SemiBold,
                         fontSize = 16.sp,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -816,15 +1265,17 @@ private fun AppCloneRow(
                     if (cloneCount > 0) {
                         Spacer(Modifier.width(8.dp))
                         Surface(
-                            shape = CircleShape,
-                            color = MaterialTheme.colorScheme.primary
+                            shape = RoundedCornerShape(50),
+                            color = CloneGreen.copy(alpha = 0.16f)
                         ) {
                             Text(
-                                "$cloneCount",
+                                "$cloneCount clone${if (cloneCount == 1) "" else "s"}",
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onPrimary,
-                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                                color = CloneGreen,
+                                modifier = Modifier.padding(
+                                    horizontal = 8.dp, vertical = 3.dp
+                                )
                             )
                         }
                     }
@@ -839,26 +1290,25 @@ private fun AppCloneRow(
                 )
                 when {
                     reason != null -> Text(
-                        reason,
-                        fontSize = 11.sp,
+                        "Can't be cloned — tap to see why",
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
                         color = MaterialTheme.colorScheme.error,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(top = 2.dp)
+                        modifier = Modifier.padding(top = 3.dp)
                     )
                     hint != null -> Text(
                         hint,
-                        fontSize = 11.sp,
+                        fontSize = 12.sp,
                         color = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.padding(top = 2.dp)
+                        modifier = Modifier.padding(top = 3.dp)
                     )
                 }
             }
-            Spacer(Modifier.width(8.dp))
+            Spacer(Modifier.width(10.dp))
             if (reason == null) {
-                FilledTonalButton(onClick = onClone) {
+                Button(onClick = onClone) {
                     Icon(Icons.Rounded.ContentCopy, null, Modifier.size(16.dp))
-                    Text(" Clone")
+                    Text("  Clone")
                 }
             } else {
                 IconButton(onClick = { onWhy(reason) }) {
@@ -880,30 +1330,23 @@ private fun CloneDialog(
     onCreate: (String, String) -> Unit
 ) {
     var name by remember(app.pkg) {
-        mutableStateOf(if (existingCount == 0) "${app.label} 2" else "${app.label} ${existingCount + 2}")
+        mutableStateOf(
+            if (existingCount == 0) "${app.label} 2"
+            else "${app.label} ${existingCount + 2}"
+        )
     }
     var iconKey by remember(app.pkg) { mutableStateOf("") }
     var pickingIcon by remember { mutableStateOf(false) }
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Clone ${app.label}") },
+        title = { Text("Clone ${app.label}?") },
         text = {
             Column {
-                OutlinedTextField(
-                    value = name,
-                    onValueChange = { name = it },
-                    label = { Text("Clone name") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.padding(top = 12.dp)
-                ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
                     if (iconKey.isNotBlank()) {
                         Box(
-                            Modifier.size(44.dp).clip(RoundedCornerShape(12.dp))
+                            Modifier.size(52.dp).clip(RoundedCornerShape(15.dp))
                                 .background(MaterialTheme.colorScheme.surfaceVariant),
                             contentAlignment = Alignment.Center
                         ) {
@@ -911,31 +1354,48 @@ private fun CloneDialog(
                                 model = IconCatalog.assetUri(iconKey),
                                 contentDescription = null,
                                 contentScale = ContentScale.Fit,
-                                modifier = Modifier.size(34.dp)
+                                modifier = Modifier.size(40.dp)
                             )
                         }
                     } else {
-                        AppIcon(app.pkg, null, 44.dp)
+                        AppIcon(app.pkg, null, 52.dp)
                     }
-                    TextButton(onClick = { pickingIcon = true }) { Text("Choose icon") }
-                    if (iconKey.isNotBlank()) {
-                        TextButton(onClick = { iconKey = "" }) { Text("Original") }
+                    Column(Modifier.padding(start = 12.dp)) {
+                        TextButton(onClick = { pickingIcon = true }) {
+                            Text("Choose a different icon")
+                        }
+                        if (iconKey.isNotBlank()) {
+                            TextButton(onClick = { iconKey = "" }) {
+                                Text("Use original icon")
+                            }
+                        }
                     }
                 }
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = { name = it },
+                    label = { Text("Clone name") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth().padding(top = 10.dp)
+                )
                 Text(
-                    "The clone installs as ${app.pkg}.clone${existingCount + 1} (or the next free number) " +
-                        "with its own data and login. It is signed with LinkBin's clone key, not the " +
-                        "developer's, so apps that check their own signature may refuse to run.\n\n" +
-                        "The chosen icon and name show in LinkBin. On the launcher the clone keeps the " +
-                        "original icon, and the original name too when the app's label is a string resource.",
-                    fontSize = 12.sp,
+                    "What happens:\n" +
+                        "• A new app installs next to ${app.label}, with empty data " +
+                        "and its own login. Your original is not touched.\n" +
+                        "• Android asks you to confirm the install.\n" +
+                        "• The name and icon you pick show in LinkBin; on the " +
+                        "launcher the clone may keep the original name and icon.\n" +
+                        "• The clone is signed by LinkBin, not by ${app.label}'s " +
+                        "developer, so apps that check their signature may refuse " +
+                        "to run as clones.",
+                    fontSize = 13.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(top = 10.dp)
+                    modifier = Modifier.padding(top = 12.dp)
                 )
             }
         },
         confirmButton = {
-            TextButton(
+            Button(
                 onClick = { if (name.isNotBlank()) onCreate(name.trim(), iconKey) },
                 enabled = name.isNotBlank()
             ) { Text("Create clone") }
@@ -952,33 +1412,5 @@ private fun CloneDialog(
             initialQuery = app.label,
             onDismiss = { pickingIcon = false }
         ) { key, _ -> iconKey = key }
-    }
-}
-
-@Composable
-private fun CloneNotesCard() {
-    Surface(
-        shape = RoundedCornerShape(20.dp),
-        color = MaterialTheme.colorScheme.surfaceContainer,
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        Column(Modifier.padding(16.dp)) {
-            Text("Good to know", fontWeight = FontWeight.SemiBold)
-            Text(
-                "• Clones are separate installs: separate data, accounts and notifications. " +
-                    "Deleting the original does not delete a clone.\n" +
-                    "• Split APKs, system apps and Google core apps are refused with the reason shown, " +
-                    "never half-cloned.\n" +
-                    "• A clone does not update from the Play Store under its clone package name. " +
-                    "To update, clone the updated original again or reinstall from My Clones.\n" +
-                    "• Banking, DRM and licence-checked apps may detect the different signature and refuse. " +
-                    "LinkBin does not bypass those checks.\n" +
-                    "• Second logins work where the app itself allows them (for example a second WhatsApp " +
-                    "number in the clone). Verification still happens with the service, as normal.",
-                fontSize = 12.sp,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(top = 6.dp)
-            )
-        }
     }
 }

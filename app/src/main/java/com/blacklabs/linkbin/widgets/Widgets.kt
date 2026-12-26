@@ -21,6 +21,15 @@ private object W {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
+    /** Opens MainActivity by intent action (LinkShare / LinkSolution routing). */
+    fun action(ctx: Context, action: String, code: Int): PendingIntent =
+        PendingIntent.getActivity(
+            ctx, code,
+            Intent(ctx, MainActivity::class.java).setAction(action)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
     fun quickSave(ctx: Context, code: Int): PendingIntent =
         PendingIntent.getActivity(
             ctx, code,
@@ -29,7 +38,7 @@ private object W {
         )
 }
 
-/** 4×1: Add link · Save copied link · Files · Browser · Services. */
+/** 4×1: LinkBin logo · Add link · Save copied · LinkFiles · Browser · Services. */
 open class QuickWidget : AppWidgetProvider() {
     override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) {
         val v = RemoteViews(context.packageName, R.layout.widget_quick)
@@ -43,7 +52,7 @@ open class QuickWidget : AppWidgetProvider() {
     }
 }
 
-/** 4×1 search bar that opens LinkBin's browser, with an add-link button. */
+/** 4×1 search bar that opens LinkBin's browser, with the logo and an add-link button. */
 open class SearchWidget : AppWidgetProvider() {
     override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) {
         val v = RemoteViews(context.packageName, R.layout.widget_search)
@@ -54,7 +63,7 @@ open class SearchWidget : AppWidgetProvider() {
     }
 }
 
-/** 4×2: Cleaner, Hibernate, Chat, Browser, Services, Files, Backup, Themes. */
+/** 4×2: Cleaner, Hibernate, LinkSouls, Browser, Services, LinkFiles, Backup, Themes. */
 open class ToolsWidget : AppWidgetProvider() {
     override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) {
         val v = RemoteViews(context.packageName, R.layout.widget_tools)
@@ -71,10 +80,11 @@ open class ToolsWidget : AppWidgetProvider() {
     }
 }
 
-/** 4×1: Gemini, ChatGPT, Claude, YouTube, Chat. */
+/** 4×1: Gemini, ChatGPT, Claude, YouTube, LinkSouls. */
 open class AiWidget : AppWidgetProvider() {
     override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) {
         val v = RemoteViews(context.packageName, R.layout.widget_ai)
+        v.setOnClickPendingIntent(R.id.w_logo, W.open(context, "tab:HOME", 9300))
         v.setOnClickPendingIntent(R.id.w_a1, W.open(context, "service-catalog:Gemini", 9301))
         v.setOnClickPendingIntent(R.id.w_a2, W.open(context, "service-catalog:ChatGPT", 9302))
         v.setOnClickPendingIntent(R.id.w_a3, W.open(context, "service-catalog:Claude", 9303))
@@ -84,11 +94,30 @@ open class AiWidget : AppWidgetProvider() {
     }
 }
 
-/** 1×1: the LinkBin basket, one tap to add a link. */
+/** 1×1: the LinkBin logo, one tap to add a link. */
 open class BasketWidget : AppWidgetProvider() {
     override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) {
         val v = RemoteViews(context.packageName, R.layout.widget_basket)
         v.setOnClickPendingIntent(R.id.w_basket, W.open(context, "action:add", 9401))
+        ids.forEach { manager.updateAppWidget(it, v) }
+    }
+}
+
+/**
+ * 4×2: the everyday six shortcuts in one card — AppClone, Passwords, Speed test,
+ * File explorer, Cleaner and LinkShare, with the same logo icons as the home-screen shortcuts.
+ * Needs a <receiver> in AndroidManifest.xml (see widget_shortcuts_info.xml).
+ */
+open class ShortcutsWidget : AppWidgetProvider() {
+    override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) {
+        val v = RemoteViews(context.packageName, R.layout.widget_shortcuts)
+        v.setOnClickPendingIntent(R.id.w_logo, W.open(context, "tab:HOME", 9501))
+        v.setOnClickPendingIntent(R.id.w_s1, W.open(context, "tab:CLONE", 9502))
+        v.setOnClickPendingIntent(R.id.w_s2, W.open(context, "page:PASSWORDS", 9503))
+        v.setOnClickPendingIntent(R.id.w_s3, W.open(context, "page:NETWORK", 9504))
+        v.setOnClickPendingIntent(R.id.w_s4, W.open(context, "page:FILEMANAGER", 9505))
+        v.setOnClickPendingIntent(R.id.w_s5, W.open(context, "page:CLEANER", 9506))
+        v.setOnClickPendingIntent(R.id.w_s6, W.action(context, "com.blacklabs.linkbin.OPEN_LINKSHARE", 9507))
         ids.forEach { manager.updateAppWidget(it, v) }
     }
 }

@@ -9,6 +9,21 @@ import android.provider.Settings
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Bedtime
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.CleaningServices
+import androidx.compose.material.icons.rounded.DeleteSweep
+import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.Save
+import androidx.compose.material.icons.rounded.SdStorage
+import com.blacklabs.linkbin.ui.common.Icon
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -112,9 +127,24 @@ fun CleanerScreen(vm: VaultViewModel) {
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
             PageHeader("Phone care", "Manage background activity and storage", onBack = { vm.page = null })
-            TabRow(selectedTabIndex = tab) {
-                Tab(selected = tab == 0, onClick = { tab = 0 }, text = { Text("Hibernate") })
-                Tab(selected = tab == 1, onClick = { tab = 1 }, text = { Text("Clean cache") })
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp).clip(RoundedCornerShape(50))
+                    .background(MaterialTheme.colorScheme.surfaceContainer).padding(5.dp),
+                horizontalArrangement = Arrangement.spacedBy(5.dp)
+            ) {
+                listOf(0 to ("Hibernate" to Icons.Rounded.Bedtime), 1 to ("Clean cache" to Icons.Rounded.CleaningServices)).forEach { (i, pair) ->
+                    val on = tab == i
+                    Row(
+                        Modifier.weight(1f).height(44.dp).clip(RoundedCornerShape(50))
+                            .background(if (on) Brush.horizontalGradient(listOf(Color(0xFF2E9E5B), Color(0xFF0B7A75))) else Brush.horizontalGradient(listOf(Color.Transparent, Color.Transparent)))
+                            .clickable { tab = i },
+                        horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(pair.second, null, tint = if (on) Color.White else MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(19.dp))
+                        Text("  " + pair.first, fontWeight = FontWeight.Bold, fontSize = 14.sp,
+                            color = if (on) Color.White else MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
             }
             var explain by remember { mutableStateOf(false) }
             var confirmRun by remember { mutableStateOf(false) }
@@ -149,12 +179,80 @@ fun CleanerScreen(vm: VaultViewModel) {
                     dismissButton = { TextButton(onClick = { confirmRun = false }) { Text("Cancel") } }
                 )
             }
-            LazyColumn(Modifier.weight(1f).fillMaxWidth(), contentPadding = PaddingValues(horizontal = 12.dp)) {
+            LazyColumn(Modifier.weight(1f).fillMaxWidth(), contentPadding = PaddingValues(horizontal = 14.dp, vertical = 4.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 item {
-                    if (!enabled) Surface(shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.primaryContainer, modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
-                        Column(Modifier.padding(horizontal = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    // ---- phone-care dashboard: storage ring + junk categories ----
+                    val allApps = apps.orEmpty()
+                    val totalCache = allApps.sumOf { it.second.coerceAtLeast(0) }
+                    val pickedCache = allApps.filter { it.first.pkg in picked }.sumOf { it.second.coerceAtLeast(0) }
+                    val bigCache = allApps.count { it.second >= 10L * 1024 * 1024 }
+                    Column(
+                        Modifier.fillMaxWidth().clip(RoundedCornerShape(30.dp))
+                            .background(Brush.linearGradient(listOf(ToolNavy, Color(0xFF0B4A42), Color(0xFF2E9E5B))))
+                            .padding(18.dp)
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            ToolRing(
+                                fraction = if (totalCache > 0) pickedCache.toFloat() / totalCache else 0f,
+                                color = Color(0xFF5EEAD4),
+                                value = if (usage) sizeText(pickedCache) else "${picked.size}",
+                                label = if (usage) "selected cache" else "apps selected",
+                                size = 124.dp, dark = true
+                            )
+                            Column(Modifier.weight(1f).padding(start = 16.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                                Text(if (tab == 0) "Hibernate apps" else "Clean app cache", color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.ExtraBold)
+                                Text(
+                                    when {
+                                        apps == null -> "Scanning your apps…"
+                                        usage -> sizeText(totalCache) + " of cache across ${allApps.size} apps"
+                                        else -> "${allApps.size} apps can be " + if (tab == 0) "put to sleep" else "cleaned"
+                                    },
+                                    color = Color(0xFFD6E6F5), fontSize = 12.5.sp, lineHeight = 16.sp
+                                )
+                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    Box(Modifier.clip(RoundedCornerShape(50)).background(Color.White.copy(alpha = 0.14f)).padding(horizontal = 9.dp, vertical = 4.dp)) {
+                                        Text("${picked.size} selected", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                    }
+                                    Box(Modifier.clip(RoundedCornerShape(50)).background(Color.White.copy(alpha = 0.14f)).padding(horizontal = 9.dp, vertical = 4.dp)) {
+                                        Text(if (enabled) "Helper on" else "Helper off", color = if (enabled) Color(0xFF5EEAD4) else Color(0xFFFFC46B), fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                    }
+                                }
+                                Text("Apps are never uninstalled and no app data is erased.",
+                                    color = Color(0xFFBFE3D8), fontSize = 11.sp, lineHeight = 14.sp)
+                            }
+                        }
+                    }
+                    Row(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Box(Modifier.weight(1f).clickable { tab = 1; if (usage) scope = "10 MiB+" }) {
+                            ToolStat(Icons.Rounded.DeleteSweep, "Big caches", if (usage) "$bigCache" else "—", "apps 10 MiB+", Color(0xFFF76B15), Modifier.fillMaxWidth())
+                        }
+                        Box(Modifier.weight(1f).clickable { tab = 0; scope = "All" }) {
+                            ToolStat(Icons.Rounded.Bedtime, "Background", "${allApps.size}", "apps", Color(0xFF3D5AFE), Modifier.fillMaxWidth())
+                        }
+                        Box(Modifier.weight(1f).clickable { scope = "Selected" }) {
+                            ToolStat(Icons.Rounded.CheckCircle, "Your list", "${picked.size}", "saved apps", Color(0xFF2E9E5B), Modifier.fillMaxWidth())
+                        }
+                    }
+                    ToolSection(if (tab == 0) "Choose apps to hibernate" else "Choose apps to clean",
+                        "Tap an app to select it — nothing happens until you confirm")
+                }
+                item {
+                    if (!enabled) Column(
+                        Modifier.fillMaxWidth().padding(vertical = 6.dp).clip(RoundedCornerShape(24.dp))
+                            .background(Brush.linearGradient(listOf(Color(0xFFF2A60D).copy(alpha = 0.20f), MaterialTheme.colorScheme.surfaceContainer)))
+                            .border(1.dp, Color(0xFFF2A60D).copy(alpha = 0.45f), RoundedCornerShape(24.dp)).padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                ToolIconTile(Icons.Rounded.Info, Color(0xFFF2A60D), 38.dp)
+                                Column(Modifier.weight(1f).padding(start = 10.dp)) {
+                                    Text("Cleaner helper is off", fontWeight = FontWeight.ExtraBold)
+                                    Text("One-time setup lets LinkBin tap the buttons for you.", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                            }
                             TextButton({ explain = !explain }) {
-                                Text(if (explain) "Hide setup instructions" else "Cleaner helper is off · Show setup", fontWeight = FontWeight.Bold)
+                                Text(if (explain) "Hide setup instructions" else "Show setup", fontWeight = FontWeight.Bold)
                             }
                             if (explain) {
                                 Text(
@@ -169,7 +267,6 @@ fun CleanerScreen(vm: VaultViewModel) {
                                     }) { Text("LinkBin app info") }
                                 }
                             }
-                        }
                     }
                     if (tab == 1 && !usage && Build.VERSION.SDK_INT >= 26) TextButton(onClick = {
                         try { ctx.startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)) } catch (_: Exception) { }
@@ -188,44 +285,85 @@ fun CleanerScreen(vm: VaultViewModel) {
                         }) { Text("Clean LinkBin") }
                     }
                     if (AutoService.lastResults.isNotEmpty()) {
-                        Surface(shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
-                            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                                Text("Last run", fontWeight = FontWeight.Bold)
-                                AutoService.lastResults.forEach { Text(it, fontSize = 13.sp) }
+                        ToolCard(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                ToolIconTile(Icons.Rounded.CheckCircle, Color(0xFF2E9E5B), 34.dp)
+                                Text("  Last run", fontWeight = FontWeight.ExtraBold, fontSize = 15.sp)
+                            }
+                            AutoService.lastResults.forEach {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Icon(Icons.Rounded.CheckCircle, null, tint = Color(0xFF2E9E5B), modifier = Modifier.size(15.dp))
+                                    Text("  $it", fontSize = 13.sp)
+                                }
                             }
                         }
                     }
-                    androidx.compose.material3.OutlinedTextField(search, { search = it }, Modifier.fillMaxWidth(), singleLine = true,
-                        label = { Text("Find app or package") }, trailingIcon = { if (search.isNotEmpty()) TextButton({ search = "" }) { Text("Clear") } })
+                    ToolSearch(search, { search = it }, "Find app or package", Modifier.padding(top = 4.dp))
                 }
                 if (list == null) item {
-                    Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+                    Column(Modifier.fillMaxWidth().padding(28.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        CircularProgressIndicator()
+                        Text("Scanning your apps…", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
                 } else if (list.isEmpty()) item {
-                    Text("No matching apps", Modifier.padding(16.dp))
+                    ToolEmpty(Icons.Rounded.CleaningServices, "No matching apps",
+                        "Try another search, or pick a different filter above.", Color(0xFF2E9E5B), Modifier.padding(top = 8.dp))
                 }
                 items(list.orEmpty(), key = { it.first.pkg }) { (app, cache) ->
                     val icon by produceState<ImageBitmap?>(AppIcons.cached(app.pkg), app.pkg) { if (value == null) value = AppIcons.load(ctx, app.pkg) }
+                    val on = app.pkg in picked
+                    val cacheColor = when {
+                        cache >= 100L * 1024 * 1024 -> Color(0xFFE5484D)
+                        cache >= 10L * 1024 * 1024 -> Color(0xFFF76B15)
+                        else -> Color(0xFF2E9E5B)
+                    }
                     Row(
-                        Modifier.fillMaxWidth().padding(vertical = 3.dp).clip(RoundedCornerShape(14.dp)).background(if (app.pkg in picked) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface).clickable { picked = if (app.pkg in picked) picked - app.pkg else picked + app.pkg }.padding(vertical = 6.dp),
+                        Modifier.fillMaxWidth().padding(vertical = 4.dp).clip(RoundedCornerShape(20.dp))
+                            .background(if (on) Color(0xFF2E9E5B).copy(alpha = 0.12f) else MaterialTheme.colorScheme.surfaceContainer)
+                            .border(1.dp, if (on) Color(0xFF2E9E5B).copy(alpha = 0.55f) else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f), RoundedCornerShape(20.dp))
+                            .clickable { picked = if (on) picked - app.pkg else picked + app.pkg }
+                            .padding(horizontal = 10.dp, vertical = 9.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Checkbox(checked = app.pkg in picked, onCheckedChange = { picked = if (it) picked + app.pkg else picked - app.pkg })
-                        Box(Modifier.size(38.dp).clip(RoundedCornerShape(10.dp)).background(MaterialTheme.colorScheme.surfaceContainer)) {
+                        Box(
+                            Modifier.size(26.dp).clip(CircleShape)
+                                .background(if (on) Color(0xFF2E9E5B) else MaterialTheme.colorScheme.surfaceContainerHigh)
+                                .border(1.5.dp, if (on) Color(0xFF2E9E5B) else MaterialTheme.colorScheme.outline, CircleShape)
+                                .clickable { picked = if (on) picked - app.pkg else picked + app.pkg },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            if (on) Icon(Icons.Rounded.CheckCircle, "Selected", tint = Color.White, modifier = Modifier.size(18.dp))
+                        }
+                        Box(Modifier.padding(start = 10.dp).size(44.dp).clip(RoundedCornerShape(14.dp)).background(MaterialTheme.colorScheme.surfaceContainerHigh), contentAlignment = Alignment.Center) {
+                            Text(app.label.take(1).uppercase(), fontWeight = FontWeight.ExtraBold, color = toolColorFor(app.label))
                             icon?.let { Image(it, null, Modifier.fillMaxSize()) }
                         }
-                        Column(Modifier.weight(1f).padding(horizontal = 10.dp)) {
-                            Text(app.label, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.Medium)
-                            Text(if (cache >= 0) "Cache " + sizeText(cache) else app.pkg, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+                        Column(Modifier.weight(1f).padding(horizontal = 11.dp)) {
+                            Text(app.label, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.Bold, fontSize = 14.5.sp)
+                            Text(app.pkg, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                        if (cache >= 0) Box(Modifier.clip(RoundedCornerShape(50)).background(cacheColor.copy(alpha = 0.14f)).padding(horizontal = 9.dp, vertical = 4.dp)) {
+                            Text(sizeText(cache), fontSize = 11.sp, fontWeight = FontWeight.ExtraBold, color = cacheColor)
                         }
                     }
                 }
             }
-            Row(Modifier.fillMaxWidth().padding(12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                OutlinedButton(onClick = { prefs.saveCustom("cleaner.list", picked.joinToString(",")); vm.say("Saved as your list") }, modifier = Modifier.weight(1f)) { Text("Save list") }
-                Button(
-                    onClick = { confirmRun = true },
-                    enabled = picked.isNotEmpty(), modifier = Modifier.weight(1.4f).height(50.dp)
-                ) { Text(if (tab == 0) "Hibernate ${picked.size}" else "Clean ${picked.size}") }
+            Row(
+                Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.65f)).padding(horizontal = 14.dp, vertical = 12.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically
+            ) {
+                OutlinedButton(
+                    onClick = { prefs.saveCustom("cleaner.list", picked.joinToString(",")); vm.say("Saved as your list") },
+                    modifier = Modifier.weight(1f).height(54.dp), shape = RoundedCornerShape(18.dp)
+                ) { Icon(Icons.Rounded.Save, null, modifier = Modifier.size(18.dp)); Text("  Save list", fontWeight = FontWeight.Bold) }
+                Box(Modifier.weight(1.4f)) {
+                    ToolGradientButton(
+                        text = if (tab == 0) "Hibernate ${picked.size} apps" else "Clean ${picked.size} apps",
+                        icon = if (tab == 0) Icons.Rounded.Bedtime else Icons.Rounded.CleaningServices,
+                        color = Color(0xFF2E9E5B), color2 = Color(0xFF0B7A75),
+                        enabled = picked.isNotEmpty()
+                    ) { confirmRun = true }
+                }
             }
         }
     }

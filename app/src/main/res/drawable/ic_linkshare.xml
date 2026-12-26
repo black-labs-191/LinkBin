@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- LinkShare logo: a share constellation (three linked nodes) struck through
+     by an amber lightning bolt — files, linked, at full speed. Colourful tile
+     in the LinkBin shortcut style, glyph only, no letters. Layered translucent
+     shapes give the gradient look without needing vector gradients. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <!-- tile: teal base -->
+    <path android:fillColor="#FF009E8C" android:pathData="M28,2 h52 a26,26 0 0 1 26,26 v52 a26,26 0 0 1 -26,26 h-52 a26,26 0 0 1 -26,-26 v-52 a26,26 0 0 1 26,-26 z" />
+    <!-- deep-blue shade sweeping in from the bottom-right (gradient look) -->
+    <path android:fillColor="#FF0B4F8A" android:fillAlpha="0.55"
+        android:pathData="M106,44 L106,80 a26,26 0 0 1 -26,26 L44,106 Q78,84 92,58 Q100,44 106,44 Z" />
+    <!-- sky light from the top-left -->
+    <path android:fillColor="#FF3ED6C5" android:fillAlpha="0.45"
+        android:pathData="M2,64 L2,28 a26,26 0 0 1 26,-26 L64,2 Q34,16 18,40 Q8,54 2,64 Z" />
+    <path android:fillColor="#FFFFFF" android:fillAlpha="0.14" android:pathData="M62,10 a30,30 0 1 0 60,0 a30,30 0 1 0 -60,0 z" />
+    <path android:fillColor="#FFFFFF" android:fillAlpha="0.10" android:pathData="M-18,100 a24,24 0 1 0 48,0 a24,24 0 1 0 -48,0 z" />
+    <!-- share links: bars from the home node out to the two peer nodes -->
+    <path android:strokeColor="#FFFFFFFF" android:strokeWidth="7.5" android:strokeLineCap="round"
+        android:pathData="M36,54 L74,33" />
+    <path android:strokeColor="#FFFFFFFF" android:strokeWidth="7.5" android:strokeLineCap="round"
+        android:pathData="M36,54 L74,75" />
+    <!-- peer nodes: coral (top) and sky (bottom), white keylines -->
+    <path android:fillColor="#FFFF5C7A" android:strokeColor="#FFFFFFFF" android:strokeWidth="3"
+        android:pathData="M65,32 a11,11 0 1 0 22,0 a11,11 0 1 0 -22,0 z" />
+    <path android:fillColor="#FF35C4E8" android:strokeColor="#FFFFFFFF" android:strokeWidth="3"
+        android:pathData="M65,76 a11,11 0 1 0 22,0 a11,11 0 1 0 -22,0 z" />
+    <!-- home node -->
+    <path android:fillColor="#FFFFFFFF"
+        android:pathData="M21,54 a13,13 0 1 0 26,0 a13,13 0 1 0 -26,0 z" />
+    <path android:fillColor="#FF009E8C"
+        android:pathData="M28.5,54 a5.5,5.5 0 1 0 11,0 a5.5,5.5 0 1 0 -11,0 z" />
+    <!-- the bolt: speed, struck through the middle of the constellation -->
+    <path android:fillColor="#FFFFC857" android:strokeColor="#FFFFFFFF" android:strokeWidth="2.6"
+        android:strokeLineJoin="round"
+        android:pathData="M60,30 L42,58 L52,58 L47,79 L67,49 L56,49 Z" />
+    <!-- sparkle -->
+    <path android:fillColor="#FFFFFFFF" android:fillAlpha="0.95"
+        android:pathData="M24,14 Q25.6,19.4 31,21 Q25.6,22.6 24,28 Q22.4,22.6 17,21 Q22.4,19.4 24,14 Z" />
+</vector>

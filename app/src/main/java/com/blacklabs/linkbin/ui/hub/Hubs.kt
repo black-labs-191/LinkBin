@@ -8,6 +8,9 @@ import androidx.compose.material3.TextButton
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material.icons.rounded.Bolt
+import androidx.compose.material.icons.rounded.Handyman
+import androidx.compose.material.icons.rounded.Keyboard
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.StarBorder
 import androidx.compose.material.icons.rounded.Search
@@ -121,20 +124,33 @@ private class Tool(val title: String, val about: String, val icon: ImageVector, 
 
 @Composable
 private fun ToolCard(t: Tool, favorite: Boolean, toggle: () -> Unit, onPin: (Tool) -> Unit) {
-    GlassCard(Modifier.fillMaxWidth().combinedClickable(onClick = t.onClick, onLongClick = { if (t.target != null) onPin(t) }), corner = 22.dp) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-        if (t.target == "page:CHATS") ChatMark(Modifier.size(54.dp, 46.dp))
-        else Box(Modifier.size(46.dp).clip(RoundedCornerShape(14.dp)).background(Brush.linearGradient(listOf(mix(t.color, Color.White, 0.2f), t.color))), contentAlignment = Alignment.Center) {
-            Icon(t.icon, null, tint = Color.White, modifier = Modifier.size(25.dp))
-        }
-            IconButton(onClick = toggle) {
+    GlassCard(Modifier.fillMaxWidth().combinedClickable(onClick = t.onClick, onLongClick = { if (t.target != null) onPin(t) }), corner = 24.dp) {
+        Box(Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(2.dp))
+            .background(Brush.horizontalGradient(listOf(mix(t.color, Color.White, 0.35f), t.color, Color.Transparent))))
+        Row(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+            if (t.target == "page:CHATS") ChatMark(Modifier.size(58.dp, 50.dp))
+            else ToolIconTile(t.icon, t.color, 52.dp)
+            Box(
+                Modifier.size(36.dp).clip(CircleShape)
+                    .background(if (favorite) Color(0xFFF2B705).copy(alpha = 0.18f) else MaterialTheme.colorScheme.surfaceContainerHigh)
+                    .clickable(onClick = toggle),
+                contentAlignment = Alignment.Center
+            ) {
                 Icon(if (favorite) Icons.Rounded.Star else Icons.Rounded.StarBorder,
                     if (favorite) "Remove ${t.title} from favorites" else "Favorite ${t.title}",
-                    tint = if (favorite) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
+                    tint = if (favorite) Color(0xFFF2B705) else MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(20.dp))
             }
         }
-        Text(t.title, fontWeight = FontWeight.Bold, fontSize = 15.sp, modifier = Modifier.padding(top = 10.dp), color = MaterialTheme.colorScheme.onSurface)
-        Text(t.about, fontSize = 12.sp, lineHeight = 15.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 3, overflow = TextOverflow.Ellipsis)
+        Text(t.title, fontWeight = FontWeight.ExtraBold, fontSize = 15.5.sp, modifier = Modifier.padding(top = 11.dp), color = MaterialTheme.colorScheme.onSurface, maxLines = 2)
+        Text(t.about, fontSize = 12.sp, lineHeight = 15.5.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 3, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp))
+        Row(
+            Modifier.padding(top = 10.dp).clip(RoundedCornerShape(50)).background(t.color.copy(alpha = 0.13f)).padding(horizontal = 10.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text("Open", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = t.color)
+            Text("  ›", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = t.color)
+        }
     }
 }
 
@@ -167,6 +183,11 @@ fun ToolsScreen(vm: VaultViewModel, padding: PaddingValues, actions: HomeActions
             Tool("Media library", "Your photos, videos and music in LinkBin", Icons.Rounded.PhotoLibrary, Color(0xFF8259DC), "tab:MEDIA") { vm.tab = Tab.MEDIA },
             Tool("Add media", "Import photos, videos or songs", Icons.Rounded.UploadFile, Color(0xFF12857A), "action:importMedia") { actions.importMedia() },
             Tool("Ringtones", "Open a song in Media, then ⋮ → Set as ringtone or notification", Icons.Rounded.MusicNote, Color(0xFF7B2FF7), "tab:MEDIA") { vm.tab = Tab.MEDIA }
+        ),
+        "Sharing & utilities" to listOf(
+            Tool("LinkShare", "Zapya-class fast sharing — Wi-Fi Direct, hotspot, browser link", Icons.Rounded.Bolt, Color(0xFF0B7A75), "page:LINKSHARE") { vm.page = Page.LINKSHARE },
+            Tool("LinkKeys keyboard", "Full keyboard — 1000+ themes, languages, emoji, clipboard, vault fill", Icons.Rounded.Keyboard, Color(0xFF3949AB), "page:LINKKEYS") { vm.page = Page.LINKKEYS },
+            Tool("LinkSolution", "95 utilities — compass, ruler, QR, converters, health, measure and more", Icons.Rounded.Handyman, Color(0xFFF2762E), "page:LINKSOLUTION") { vm.page = Page.LINKSOLUTION }
         ),
         "LinkSouls & phone care" to listOf(
             Tool("LinkSouls", "Chat with other LinkBin users by Soul ID — links, files, groups and channels", Icons.Rounded.Forum, Color(0xFF0B7A75), "page:CHATS") { vm.page = Page.CHATS },
@@ -215,29 +236,26 @@ fun ToolsScreen(vm: VaultViewModel, padding: PaddingValues, actions: HomeActions
         item(span = { GridItemSpan(maxLineSpan) }) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 com.blacklabs.linkbin.ui.common.TabTitle("Tools", Modifier.fillMaxWidth())
-                FeatureBanner(Icons.Rounded.Widgets, "$count tools", "${favorites.size} favorites · Hold a tool to create a shortcut")
-                OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth(), singleLine = true,
-                    shape = RoundedCornerShape(20.dp), placeholder = { Text("Search tools and features") },
-                    leadingIcon = { Icon(Icons.Rounded.Search, null) },
-                    trailingIcon = {
-                        if (query.isNotEmpty()) TextButton({ query = "" }) { Text("Clear") }
-                        else TextButton({ prefs.saveCustom("tools.layout", if (layout == "Grid") "List" else "Grid") }) {
-                            Text(if (layout == "Grid") "List" else "Grid")
-                        }
-                    })
+                ToolHero(Icons.Rounded.Widgets, "$count tools", "${favorites.size} favorites · Hold a tool to create a shortcut", Color(0xFF0B7A75))
+                ToolSearch(query, { query = it }, "Search tools and features") {
+                    TextButton({ prefs.saveCustom("tools.layout", if (layout == "Grid") "List" else "Grid") }) {
+                        Text(if (layout == "Grid") "List" else "Grid")
+                    }
+                }
                 Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     (listOf("All", "Favorites") + sections.map { it.first }).forEach { name ->
                         ToolPill(category == name, { category = name }, label = { Text(name) })
                     }
                 }
-                if (count == 0) {
-                    Text(if (category == "Favorites" && favorites.isEmpty()) "Star a tool to keep it here." else "No matching tools.")
-                    TextButton({ query = ""; category = "All" }) { Text("Show all tools") }
-                }
+                if (count == 0) ToolEmpty(
+                    Icons.Rounded.Search, "No tools here yet",
+                    if (category == "Favorites" && favorites.isEmpty()) "Star a tool and it will live here for quick access." else "Try another search or category.",
+                    Color(0xFF0B7A75)
+                ) { TextButton({ query = ""; category = "All" }) { Text("Show all tools") } }
             }
         }
         visible.forEach { (title, tools) ->
-            item(span = { GridItemSpan(maxLineSpan) }) { SectionTitle(title) }
+            item(span = { GridItemSpan(maxLineSpan) }) { ToolSection(title, "${tools.size} tools") }
             items(tools, key = { it.title }) { tool ->
                 val starred = tool.title in favorites
                 ToolCard(tool, starred, {
@@ -284,8 +302,8 @@ fun OfficeScreen(vm: VaultViewModel, padding: PaddingValues, actions: HomeAction
         item {
             Column {
                 com.blacklabs.linkbin.ui.common.TabTitle("Office", Modifier.fillMaxWidth())
-                FeatureBanner(Icons.Rounded.Description, "${docs.size} documents", sizeText(docs.sumOf { it.size }) + " · Excel, Word and PDF", Color(0xFF3858B4))
-                OutlinedTextField(fileQuery, { fileQuery = it }, Modifier.fillMaxWidth(), singleLine = true, label = { Text("Find a document") })
+                ToolHero(Icons.Rounded.Description, "${docs.size} documents", sizeText(docs.sumOf { it.size }) + " · Excel, Word and PDF", Color(0xFF3858B4))
+                ToolSearch(fileQuery, { fileQuery = it }, "Find a document", Modifier.padding(top = 10.dp))
                 LibraryOrder(order) { vm.prefs.saveCustom("office.sort", it) }
             }
         }
@@ -315,10 +333,8 @@ fun OfficeScreen(vm: VaultViewModel, padding: PaddingValues, actions: HomeAction
             }
         }
         if (docs.isEmpty()) item {
-            GlassCard(Modifier.fillMaxWidth()) {
-                Text("No documents yet", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
-                Text("Create a sheet or document above, or open one from your phone. Files you upload appear here too.", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
+            ToolEmpty(Icons.Rounded.Description, "No documents yet",
+                "Create a sheet or document above, or open one from your phone. Files you upload appear here too.", Color(0xFF3858B4))
         }
         items(docs, key = { it.id }) { f -> DocRow(f) { vm.openFile(ctx, f) } }
     }
@@ -327,24 +343,29 @@ fun OfficeScreen(vm: VaultViewModel, padding: PaddingValues, actions: HomeAction
 @Composable
 private fun BigAction(label: String, icon: ImageVector, color: Color, modifier: Modifier, onClick: () -> Unit) {
     Column(
-        modifier.clip(RoundedCornerShape(20.dp)).background(color.copy(alpha = 0.12f)).border(1.dp, color.copy(alpha = 0.3f), RoundedCornerShape(20.dp))
-            .clickable(onClick = onClick).padding(vertical = 14.dp),
+        modifier.clip(RoundedCornerShape(22.dp))
+            .background(Brush.linearGradient(listOf(color.copy(alpha = 0.20f), MaterialTheme.colorScheme.surfaceContainer)))
+            .border(1.dp, color.copy(alpha = 0.35f), RoundedCornerShape(22.dp))
+            .clickable(onClick = onClick).padding(vertical = 14.dp, horizontal = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Box(Modifier.size(42.dp).clip(CircleShape).background(color), contentAlignment = Alignment.Center) { Icon(icon, null, tint = Color.White) }
-        Text(label, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 6.dp), color = MaterialTheme.colorScheme.onSurface)
+        ToolIconTile(icon, color, 46.dp)
+        Text(label, fontSize = 12.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 7.dp), color = MaterialTheme.colorScheme.onSurface, maxLines = 1)
     }
 }
 
 @Composable
 private fun DocRow(f: FileEntity, onClick: () -> Unit) {
     val ks = KindStyle.of(f.kind)
-    GlassCard(Modifier.fillMaxWidth().clickable(onClick = onClick), corner = 18.dp) {
+    ToolCard(Modifier.fillMaxWidth().clickable(onClick = onClick)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(42.dp).clip(RoundedCornerShape(12.dp)).background(ks.color), contentAlignment = Alignment.Center) { Icon(ks.icon, null, tint = Color.White) }
+            ToolIconTile(ks.icon, ks.color, 46.dp)
             Column(Modifier.padding(start = 12.dp).weight(1f)) {
-                Text(f.name, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis, color = MaterialTheme.colorScheme.onSurface)
+                Text(f.name, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, color = MaterialTheme.colorScheme.onSurface)
                 Text(ks.label + " · " + sizeText(f.size) + " · " + java.text.DateFormat.getDateInstance().format(java.util.Date(f.createdAt)), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            Box(Modifier.clip(RoundedCornerShape(50)).background(ks.color.copy(alpha = 0.14f)).padding(horizontal = 9.dp, vertical = 3.dp)) {
+                Text(ks.label, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = ks.color)
             }
         }
     }
@@ -382,7 +403,7 @@ fun MediaScreen(vm: VaultViewModel, padding: PaddingValues, actions: HomeActions
             }
         }
         Column(Modifier.padding(horizontal = 16.dp)) {
-            OutlinedTextField(fileQuery, { fileQuery = it }, Modifier.fillMaxWidth(), singleLine = true, label = { Text("Find photos, videos or music") })
+            ToolSearch(fileQuery, { fileQuery = it }, "Find photos, videos or music")
             LibraryOrder(order) { vm.prefs.saveCustom("media.sort", it) }
         }
         val gridState = androidx.compose.foundation.lazy.grid.rememberLazyGridState()
@@ -420,10 +441,9 @@ fun MediaScreen(vm: VaultViewModel, padding: PaddingValues, actions: HomeActions
             )
         }
         if (media.isEmpty()) {
-            Column(Modifier.fillMaxSize().padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-                Icon(Icons.Rounded.PhotoLibrary, null, Modifier.size(56.dp), tint = look.accent)
-                Text("No media yet", fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 10.dp))
-                Text("Tap + Add to bring photos, videos or music into LinkBin.", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Box(Modifier.fillMaxSize().padding(20.dp), contentAlignment = Alignment.Center) {
+                ToolEmpty(Icons.Rounded.PhotoLibrary, "No media yet",
+                    "Tap + Add to bring photos, videos or music into LinkBin.", look.accent)
             }
         } else LazyVerticalGrid(
             GridCells.Adaptive(108.dp),
@@ -438,8 +458,8 @@ fun MediaScreen(vm: VaultViewModel, padding: PaddingValues, actions: HomeActions
             items(media, key = { it.id }) { f ->
                 val sel = f.id in selected
                 Box(
-                    Modifier.aspectRatio(1f).clip(RoundedCornerShape(14.dp)).background(KindStyle.of(f.kind).color.copy(alpha = 0.25f))
-                        .border(if (sel) 3.dp else 0.dp, look.accent, RoundedCornerShape(14.dp))
+                    Modifier.aspectRatio(1f).clip(RoundedCornerShape(18.dp)).background(KindStyle.of(f.kind).color.copy(alpha = 0.25f))
+                        .border(if (sel) 3.dp else 0.dp, look.accent, RoundedCornerShape(18.dp))
                         .clickable { if (selected.isNotEmpty()) selected = if (sel) selected - f.id else selected + f.id else vm.openFile(ctx, f) }
                 ) {
                     if (f.kind != "audio") AsyncImage(File(f.path), f.name, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())

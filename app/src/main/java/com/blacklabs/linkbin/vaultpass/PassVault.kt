@@ -20,6 +20,14 @@ import javax.crypto.spec.GCMParameterSpec
 import javax.crypto.spec.PBEKeySpec
 import javax.crypto.spec.SecretKeySpec
 
+/** One extra label/value pair on a login (e.g. "PIN" → "1234", "Recovery email" → "…"). */
+data class PassField(val label: String = "", val value: String = "", val secret: Boolean = false) {
+    fun toJson(): JSONObject = JSONObject().put("k", label).put("v", value).put("s", secret)
+    companion object {
+        fun from(o: JSONObject) = PassField(o.optString("k"), o.optString("v"), o.optBoolean("s"))
+    }
+}
+
 /** One saved password, note or 2FA code. */
 data class PassItem(
     val id: String,
@@ -38,20 +46,34 @@ data class PassItem(
     val algo: String = "SHA1",
     val favorite: Boolean = false,
     val created: Long = System.currentTimeMillis(),
-    val updated: Long = System.currentTimeMillis()
+    val updated: Long = System.currentTimeMillis(),
+    /** Optional extra fields. Added after the first release — old vault files simply have none. */
+    val custom: List<PassField> = emptyList()
 ) {
-    val host: String get() = try { Uri.parse(if (url.contains("://")) url else "https://$url").host?.removePrefix("www.") ?: "" } catch (e: Exception) { "" }
+    /** Web host of [url], or "" for app logins (Google exports those as androidapp://package). */
+    val host: String get() = if (url.startsWith("androidapp://", true)) "" else try {
+        Uri.parse(if (url.contains("://")) url else "https://$url").host?.removePrefix("www.")?.lowercase() ?: ""
+    } catch (e: Exception) { "" }
+
+    /** Android package this login belongs to, from [app] or an androidapp:// URL in older imports. */
+    val appPackage: String get() = app.ifBlank {
+        if (url.startsWith("androidapp://", true)) url.substringAfter("://").substringBefore('/').trim() else ""
+    }
 
     fun toJson(): JSONObject = JSONObject().put("id", id).put("title", title).put("username", username).put("password", password).put("url", url)
         .put("app", app).put("notes", notes).put("folder", folder).put("totp", totp).put("digits", digits).put("period", period).put("algo", algo)
         .put("favorite", favorite).put("created", created).put("updated", updated)
+        .put("custom", JSONArray().also { a -> custom.forEach { a.put(it.toJson()) } })
 
     companion object {
-        fun from(o: JSONObject) = PassItem(
-            o.optString("id"), o.optString("title"), o.optString("username"), o.optString("password"), o.optString("url"), o.optString("app"),
-            o.optString("notes"), o.optString("folder"), o.optString("totp"), o.optInt("digits", 6), o.optInt("period", 30), o.optString("algo", "SHA1"),
-            o.optBoolean("favorite"), o.optLong("created"), o.optLong("updated")
-        )
+        fun from(o: JSONObject): PassItem {
+            val fields = o.optJSONArray("custom")?.let { a -> (0 until a.length()).mapNotNull { a.optJSONObject(it)?.let(PassField::from) } } ?: emptyList()
+            return PassItem(
+                o.optString("id"), o.optString("title"), o.optString("username"), o.optString("password"), o.optString("url"), o.optString("app"),
+                o.optString("notes"), o.optString("folder"), o.optString("totp"), o.optInt("digits", 6), o.optInt("period", 30), o.optString("algo", "SHA1"),
+                o.optBoolean("favorite"), o.optLong("created"), o.optLong("updated"), fields
+            )
+        }
     }
 }
 
@@ -109,6 +131,32 @@ object PassVault {
         val f = file(ctx); f.parentFile?.mkdirs()
         val tmp = File(f.path + ".tmp"); tmp.writeBytes(seal(key(), a.toString().toByteArray())); tmp.renameTo(f)
         writeTransferCopy(ctx, a.toString())
+    }
+
+    // ---------------- custom folders
+    // A login's folder lives in its own "folder" field (already in the vault format, so it
+    // travels in backups and CSV). This small encrypted sidecar only remembers folders that
+    // are currently empty, so creating a folder before filling it is not lost.
+
+    private fun foldersFile(ctx: Context) = File(ctx.filesDir, "vault/folders.bin")
+
+    @Synchronized
+    fun loadFolders(ctx: Context): List<String> {
+        val f = foldersFile(ctx)
+        if (!f.exists()) return emptyList()
+        return try {
+            val a = JSONArray(String(open(key(), f.readBytes())))
+            (0 until a.length()).map { a.optString(it) }.filter { it.isNotBlank() }
+        } catch (e: Exception) { emptyList() }
+    }
+
+    @Synchronized
+    fun saveFolders(ctx: Context, folders: List<String>) {
+        try {
+            val a = JSONArray(); folders.distinct().forEach { a.put(it) }
+            val f = foldersFile(ctx); f.parentFile?.mkdirs()
+            val tmp = File(f.path + ".tmp"); tmp.writeBytes(seal(key(), a.toString().toByteArray())); tmp.renameTo(f)
+        } catch (_: Exception) { }
     }
 
     // ---------------- moving to another phone
@@ -207,24 +255,43 @@ object PassVault {
         val cName = col("name", "title", "account"); val cUrl = col("url", "login_uri", "website", "origin_url", "hostname")
         val cUser = col("username", "login_username", "login", "email", "user"); val cPass = col("password", "login_password")
         val cNote = col("note", "notes", "extra", "comments"); val cTotp = col("login_totp", "totp", "otp", "otpauth")
-        val cFolder = col("folder", "grouping", "group")
-        return rows.drop(1).mapNotNull { r ->
+        val cFolder = col("folder", "grouping", "group"); val cApp = col("app", "android_app", "package")
+        val cCustom = col("custom", "custom_fields", "fields")
+        return rows.drop(1).mapIndexedNotNull { index, r ->
             fun g(i: Int) = if (i in r.indices) r[i].trim() else ""
-            val pass = g(cPass); val user = g(cUser); val url = g(cUrl)
-            if (pass.isBlank() && user.isBlank()) return@mapNotNull null
+            val pass = g(cPass); val user = g(cUser); var url = g(cUrl); var app = g(cApp)
+            if (pass.isBlank() && user.isBlank()) return@mapIndexedNotNull null
+            // Google exports app logins with an androidapp://package URL instead of a website.
+            if (url.startsWith("androidapp://", true)) {
+                if (app.isBlank()) app = url.substringAfter("://").substringBefore('/').trim()
+                url = ""
+            }
             val totpRaw = g(cTotp)
             val otp = if (totpRaw.startsWith("otpauth")) fromOtpUri(totpRaw) else null
+            val fields = try {
+                val a = JSONArray(g(cCustom)); (0 until a.length()).mapNotNull { a.optJSONObject(it)?.let(PassField::from) }
+            } catch (e: Exception) { emptyList() }
             PassItem(
-                id = "p" + System.nanoTime(), title = g(cName).ifBlank { try { Uri.parse(url).host?.removePrefix("www.") ?: url } catch (e: Exception) { url } },
-                username = user, password = pass, url = url, notes = g(cNote), folder = g(cFolder).ifBlank { "Imported" },
-                totp = otp?.totp ?: totpRaw.takeIf { !it.startsWith("otpauth") } ?: ""
+                id = "p" + System.nanoTime() + "_" + index,
+                title = g(cName).ifBlank { try { Uri.parse(url).host?.removePrefix("www.") ?: url } catch (e: Exception) { url } }
+                    .ifBlank { PassGroups.appName(app) },
+                username = user, password = pass, url = url, app = app, notes = g(cNote),
+                // No folder in the file → no folder here; the screen groups by site/app instead.
+                // (Older imports were stamped "Imported"; grouping ignores that legacy label.)
+                folder = g(cFolder).takeUnless { PassGroups.isLegacyFolder(it) } ?: "",
+                totp = otp?.totp ?: totpRaw.takeIf { !it.startsWith("otpauth") } ?: "",
+                custom = fields
             )
         }
     }
 
     fun exportCsv(items: List<PassItem>): String {
         fun q(s: String) = "\"" + s.replace("\"", "\"\"") + "\""
-        return "name,url,username,password,note,folder,totp\n" + items.joinToString("\n") { listOf(it.title, it.url, it.username, it.password, it.notes, it.folder, it.totp).joinToString(",") { v -> q(v) } }
+        return "name,url,username,password,note,folder,totp,app,custom\n" + items.joinToString("\n") { p ->
+            val url = p.url.ifBlank { if (p.appPackage.isNotBlank()) "androidapp://" + p.appPackage else "" }
+            val fields = JSONArray().also { a -> p.custom.forEach { a.put(it.toJson()) } }.toString()
+            listOf(p.title, url, p.username, p.password, p.notes, p.folder, p.totp, p.appPackage, fields).joinToString(",") { v -> q(v) }
+        }
     }
 
     private fun parseCsv(text: String): List<List<String>> {

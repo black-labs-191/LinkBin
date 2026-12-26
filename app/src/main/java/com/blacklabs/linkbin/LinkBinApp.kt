@@ -81,7 +81,7 @@ class LinkBinApp : Application(), coil.ImageLoaderFactory {
         }
         if (restored) {
             try {
-                com.blacklabs.linkbin.ui.settings.AppIcons.apply(this, prefs.custom("app.icon.shape", "system"), prefs.custom("app.icon.color", "cream"))
+                com.blacklabs.linkbin.ui.settings.AppIcons.apply(this, prefs.custom("app.icon.shape", "soft"), prefs.custom("app.icon.color", "cream"))
             } catch (_: Throwable) { }
         }
         com.blacklabs.linkbin.backup.BackupWorker.schedule(this)

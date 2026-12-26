@@ -1,6 +1,25 @@
 package com.blacklabs.linkbin.ui.web
 
 import androidx.compose.material.icons.rounded.Link
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items as gridItems
+import androidx.compose.material.icons.rounded.Language
+import androidx.compose.material.icons.rounded.Public
+import androidx.compose.material.icons.rounded.Tab
+import androidx.compose.material.icons.rounded.DarkMode
+import androidx.compose.material.icons.rounded.Shield
+import com.blacklabs.linkbin.ui.hub.ToolAvatar
+import com.blacklabs.linkbin.ui.hub.ToolCard
+import com.blacklabs.linkbin.ui.hub.ToolEmpty
+import com.blacklabs.linkbin.ui.hub.ToolGradientButton
+import com.blacklabs.linkbin.ui.hub.ToolHero
+import com.blacklabs.linkbin.ui.hub.ToolIconTile
+import com.blacklabs.linkbin.ui.hub.ToolNavy
+import com.blacklabs.linkbin.ui.hub.ToolSearch
+import com.blacklabs.linkbin.ui.hub.ToolSection
+import com.blacklabs.linkbin.ui.hub.toolColorFor
 import android.annotation.SuppressLint
 import android.app.DownloadManager
 import android.content.Context
@@ -34,6 +53,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -131,6 +151,7 @@ fun WebScreen(vm: VaultViewModel, req: WebRequest, onClose: () -> Unit) {
     var title by remember { mutableStateOf(req.title) }
     remember(req.url) { WebTabs.open(vm.prefs, req.url, req.title); 0 }
     var showTabs by remember { mutableStateOf(false) }
+    var showStart by remember { mutableStateOf(false) }
     var linkMenu by remember { mutableStateOf<String?>(null) }
     var progress by remember { mutableFloatStateOf(0f) }
     var canBack by remember { mutableStateOf(false) }
@@ -193,6 +214,7 @@ fun WebScreen(vm: VaultViewModel, req: WebRequest, onClose: () -> Unit) {
     }
     fun switchTab(i: Int) {
         WebTabs.current = i; WebTabs.save(vm.prefs); showTabs = false
+        showStart = false
         WebTabs.list.getOrNull(i)?.let { t -> title = t.title; address = t.url; web.loadUrl(t.url) }
     }
     fun newTab(url: String = "https://www.google.com") {
@@ -303,11 +325,83 @@ fun WebScreen(vm: VaultViewModel, req: WebRequest, onClose: () -> Unit) {
 
     BackHandler {
         when {
+            showStart -> showStart = false
             fullView != null -> { fullCallback?.onCustomViewHidden(); fullView = null }
             editing -> editing = false
             web.canGoBack() -> web.goBack()
             else -> onClose()
         }
+    }
+
+
+    @Composable
+    fun BrowserMenuItems(close: () -> Unit) {
+                        DropdownMenuItem(text = { Text("New tab") }, leadingIcon = { Icon(Icons.Rounded.Add, null) }, onClick = { close(); newTab() })
+                        DropdownMenuItem(text = { Text("Reload") }, leadingIcon = { Icon(Icons.Rounded.Refresh, null) }, onClick = { close(); web.reload() })
+                        DropdownMenuItem(text = { Text("Downloads") }, onClick = {
+                            close()
+                            runCatching { ctx.startActivity(android.content.Intent(DownloadManager.ACTION_VIEW_DOWNLOADS)) }
+                                .onFailure { vm.say("Open Downloads in File explorer") }
+                        })
+                        DropdownMenuItem(text = { Text(if (prefs.custom("web.unmetered", "") == "1") "Allow mobile downloads" else "Unmetered downloads only") }, onClick = {
+                            close()
+                            prefs.saveCustom("web.unmetered", if (prefs.custom("web.unmetered", "") == "1") "0" else "1")
+                        })
+                        DropdownMenuItem(text = { Text(if (web.settings.loadsImagesAutomatically) "Hide images" else "Load images") }, onClick = {
+                            close()
+                            val load = !web.settings.loadsImagesAutomatically
+                            prefs.saveCustom("web.images", if (load) "1" else "0")
+                            web.settings.loadsImagesAutomatically = load
+                            web.reload()
+                        })
+                        DropdownMenuItem(text = { Text("Print or save as PDF") }, onClick = {
+                            close()
+                            val job = web.title?.take(80)?.ifBlank { null } ?: "LinkBin page"
+                            runCatching { (ctx.getSystemService(Context.PRINT_SERVICE) as android.print.PrintManager)
+                                .print(job, web.createPrintDocumentAdapter(job), null) }
+                                .onFailure { vm.say("Printing is unavailable") }
+                        })
+                        DropdownMenuItem(text = { Text("Browser bar colour") }, leadingIcon = { Icon(Icons.Rounded.Palette, null) }, onClick = {
+                            close()
+                            val order = listOf("theme", "dark", "light", "accent", "glass")
+                            val next = order[(order.indexOf(barStyle) + 1) % order.size]
+                            prefs.saveCustom("web.bar", next); vm.say("Browser bar: " + next.replaceFirstChar { it.uppercase() })
+                        })
+                        DropdownMenuItem(
+                            text = { Text(if (desktop) "Mobile site" else "Desktop site") },
+                            leadingIcon = { Icon(if (desktop) Icons.Rounded.Smartphone else Icons.Rounded.Computer, null) },
+                            onClick = { close(); desktop = !desktop; applyMode(true) }
+                        )
+                        DropdownMenuItem(text = { Text("Add-ons (ad blocker, dark pages, scripts…)") }, leadingIcon = { Icon(Icons.Rounded.Extension, null) },
+                            onClick = { close(); addons = true })
+                        DropdownMenuItem(text = { Text("Copy clean link") }, leadingIcon = { Icon(Icons.Rounded.Link, null) }, onClick = {
+                            close()
+                            val page = web.url ?: address
+                            val clean = com.blacklabs.linkbin.ui.common.cleanWebLink(page)
+                            (ctx.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager)
+                                .setPrimaryClip(android.content.ClipData.newPlainText("Link", clean))
+                            vm.say(if (page == clean) "Link copied" else "Copied without tracking parameters")
+                        })
+                        DropdownMenuItem(text = { Text("Find in page") }, leadingIcon = { Icon(Icons.Rounded.Search, null) }, onClick = { close(); finding = true })
+                        DropdownMenuItem(text = { Text("Translate page") }, leadingIcon = { Icon(Icons.Rounded.Translate, null) },
+                            onClick = { close(); web.loadUrl(WebAddons.translateUrl(web.url ?: address)) })
+                        DropdownMenuItem(text = { Text("Open in Chrome tab (Google sign-in)") }, leadingIcon = { Icon(Icons.Rounded.Lock, null) },
+                            onClick = { close(); WebAddons.openChromeTab(ctx, web.url ?: address) })
+                        DropdownMenuItem(text = { Text("Save link to LinkBin") }, leadingIcon = { Icon(Icons.Rounded.BookmarkAdd, null) },
+                            onClick = { close(); vm.openEditor(null, web.url ?: address) })
+                        DropdownMenuItem(text = { Text("Share") }, leadingIcon = { Icon(Icons.Rounded.Share, null) }, onClick = {
+                            close()
+                            ctx.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, web.url ?: address), "Share"))
+                        })
+                        DropdownMenuItem(text = { Text("Add to home screen") }, leadingIcon = { Icon(Icons.Rounded.AddToHomeScreen, null) }, onClick = {
+                            close()
+                            val ok = HomeShortcuts.pin(ctx, "web:" + (web.url ?: address), title.ifBlank { "Web page" }, 0xFF12857A, web.favicon)
+                            vm.say(if (ok) "Shortcut sent to your home screen" else "Your launcher does not allow shortcuts")
+                        })
+                        DropdownMenuItem(text = { Text("Open in phone browser") }, leadingIcon = { Icon(Icons.Rounded.OpenInBrowser, null) }, onClick = {
+                            close()
+                            try { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(web.url ?: address))) } catch (_: Exception) { }
+                        })
     }
 
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
@@ -320,10 +414,27 @@ fun WebScreen(vm: VaultViewModel, req: WebRequest, onClose: () -> Unit) {
                     value = if (editing) address else (title.ifBlank { address }),
                     onValueChange = { address = it },
                     singleLine = true,
-                    leadingIcon = { Icon(if (address.startsWith("https")) Icons.Rounded.Lock else Icons.Rounded.Home, null, Modifier.size(16.dp)) },
+                    leadingIcon = {
+                        val secure = address.startsWith("https")
+                        Box(
+                            Modifier.size(30.dp).clip(RoundedCornerShape(10.dp))
+                                .background(if (secure) Color(0xFF2E9E5B).copy(alpha = 0.16f) else Color(0xFFF76B15).copy(alpha = 0.16f)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(if (secure) Icons.Rounded.Lock else Icons.Rounded.Language,
+                                if (secure) "Secure connection" else "Not secure",
+                                tint = if (secure) Color(0xFF2E9E5B) else Color(0xFFF76B15), modifier = Modifier.size(16.dp))
+                        }
+                    },
+                    trailingIcon = {
+                        IconButton(onClick = { if (progress in 0.01f..0.99f) web.stopLoading() else web.reload() }) {
+                            Icon(if (progress in 0.01f..0.99f) Icons.Rounded.Close else Icons.Rounded.Refresh,
+                                if (progress in 0.01f..0.99f) "Stop loading" else "Reload", modifier = Modifier.size(19.dp))
+                        }
+                    },
                     textStyle = MaterialTheme.typography.bodyMedium.copy(fontSize = 14.sp),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Go),
-                    keyboardActions = KeyboardActions(onGo = { editing = false; web.loadUrl(toUrl(address)) }),
+                    keyboardActions = KeyboardActions(onGo = { editing = false; showStart = false; web.loadUrl(toUrl(address)) }),
                     colors = TextFieldDefaults.colors(
                         focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent,
                         focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh, unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh
@@ -332,86 +443,30 @@ fun WebScreen(vm: VaultViewModel, req: WebRequest, onClose: () -> Unit) {
                         .onFocusChanged { f -> editing = f.isFocused; if (f.isFocused) address = web.url ?: address }
                 )
                 Box(
-                    Modifier.padding(horizontal = 6.dp).size(26.dp).border(2.dp, barInk, RoundedCornerShape(7.dp)).clip(RoundedCornerShape(7.dp)).clickable { showTabs = true },
+                    Modifier.padding(horizontal = 4.dp).size(34.dp).clip(RoundedCornerShape(11.dp))
+                        .background(barInk.copy(alpha = 0.10f)).border(1.5.dp, barInk.copy(alpha = 0.65f), RoundedCornerShape(11.dp))
+                        .clickable { showTabs = true },
                     contentAlignment = Alignment.Center
-                ) { Text("${WebTabs.list.size.coerceAtLeast(1)}", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = barInk) }
+                ) { Text("${WebTabs.list.size.coerceAtLeast(1)}", fontSize = 13.sp, fontWeight = FontWeight.ExtraBold, color = barInk) }
                 Box {
                     IconButton(onClick = { menu = true }) { Icon(Icons.Rounded.MoreVert, "More") }
-                    DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                        DropdownMenuItem(text = { Text("New tab") }, leadingIcon = { Icon(Icons.Rounded.Add, null) }, onClick = { menu = false; newTab() })
-                        DropdownMenuItem(text = { Text("Reload") }, leadingIcon = { Icon(Icons.Rounded.Refresh, null) }, onClick = { menu = false; web.reload() })
-                        DropdownMenuItem(text = { Text("Downloads") }, onClick = {
-                            menu = false
-                            runCatching { ctx.startActivity(android.content.Intent(DownloadManager.ACTION_VIEW_DOWNLOADS)) }
-                                .onFailure { vm.say("Open Downloads in File explorer") }
-                        })
-                        DropdownMenuItem(text = { Text(if (prefs.custom("web.unmetered", "") == "1") "Allow mobile downloads" else "Unmetered downloads only") }, onClick = {
-                            menu = false
-                            prefs.saveCustom("web.unmetered", if (prefs.custom("web.unmetered", "") == "1") "0" else "1")
-                        })
-                        DropdownMenuItem(text = { Text(if (web.settings.loadsImagesAutomatically) "Hide images" else "Load images") }, onClick = {
-                            menu = false
-                            val load = !web.settings.loadsImagesAutomatically
-                            prefs.saveCustom("web.images", if (load) "1" else "0")
-                            web.settings.loadsImagesAutomatically = load
-                            web.reload()
-                        })
-                        DropdownMenuItem(text = { Text("Print or save as PDF") }, onClick = {
-                            menu = false
-                            val job = web.title?.take(80)?.ifBlank { null } ?: "LinkBin page"
-                            runCatching { (ctx.getSystemService(Context.PRINT_SERVICE) as android.print.PrintManager)
-                                .print(job, web.createPrintDocumentAdapter(job), null) }
-                                .onFailure { vm.say("Printing is unavailable") }
-                        })
-                        DropdownMenuItem(text = { Text("Browser bar colour") }, leadingIcon = { Icon(Icons.Rounded.Palette, null) }, onClick = {
-                            menu = false
-                            val order = listOf("theme", "dark", "light", "accent", "glass")
-                            val next = order[(order.indexOf(barStyle) + 1) % order.size]
-                            prefs.saveCustom("web.bar", next); vm.say("Browser bar: " + next.replaceFirstChar { it.uppercase() })
-                        })
-                        DropdownMenuItem(
-                            text = { Text(if (desktop) "Mobile site" else "Desktop site") },
-                            leadingIcon = { Icon(if (desktop) Icons.Rounded.Smartphone else Icons.Rounded.Computer, null) },
-                            onClick = { menu = false; desktop = !desktop; applyMode(true) }
-                        )
-                        DropdownMenuItem(text = { Text("Add-ons (ad blocker, dark pages, scripts…)") }, leadingIcon = { Icon(Icons.Rounded.Extension, null) },
-                            onClick = { menu = false; addons = true })
-                        DropdownMenuItem(text = { Text("Copy clean link") }, leadingIcon = { Icon(Icons.Rounded.Link, null) }, onClick = {
-                            menu = false
-                            val page = web.url ?: address
-                            val clean = com.blacklabs.linkbin.ui.common.cleanWebLink(page)
-                            (ctx.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager)
-                                .setPrimaryClip(android.content.ClipData.newPlainText("Link", clean))
-                            vm.say(if (page == clean) "Link copied" else "Copied without tracking parameters")
-                        })
-                        DropdownMenuItem(text = { Text("Find in page") }, leadingIcon = { Icon(Icons.Rounded.Search, null) }, onClick = { menu = false; finding = true })
-                        DropdownMenuItem(text = { Text("Translate page") }, leadingIcon = { Icon(Icons.Rounded.Translate, null) },
-                            onClick = { menu = false; web.loadUrl(WebAddons.translateUrl(web.url ?: address)) })
-                        DropdownMenuItem(text = { Text("Open in Chrome tab (Google sign-in)") }, leadingIcon = { Icon(Icons.Rounded.Lock, null) },
-                            onClick = { menu = false; WebAddons.openChromeTab(ctx, web.url ?: address) })
-                        DropdownMenuItem(text = { Text("Save link to LinkBin") }, leadingIcon = { Icon(Icons.Rounded.BookmarkAdd, null) },
-                            onClick = { menu = false; vm.openEditor(null, web.url ?: address) })
-                        DropdownMenuItem(text = { Text("Share") }, leadingIcon = { Icon(Icons.Rounded.Share, null) }, onClick = {
-                            menu = false
-                            ctx.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, web.url ?: address), "Share"))
-                        })
-                        DropdownMenuItem(text = { Text("Add to home screen") }, leadingIcon = { Icon(Icons.Rounded.AddToHomeScreen, null) }, onClick = {
-                            menu = false
-                            val ok = HomeShortcuts.pin(ctx, "web:" + (web.url ?: address), title.ifBlank { "Web page" }, 0xFF12857A, web.favicon)
-                            vm.say(if (ok) "Shortcut sent to your home screen" else "Your launcher does not allow shortcuts")
-                        })
-                        DropdownMenuItem(text = { Text("Open in phone browser") }, leadingIcon = { Icon(Icons.Rounded.OpenInBrowser, null) }, onClick = {
-                            menu = false
-                            try { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(web.url ?: address))) } catch (_: Exception) { }
-                        })
-                    }
+                    DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) { BrowserMenuItems { menu = false } }
                 }
             }
             }
-            if (progress in 0.01f..0.99f) LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth().height(2.dp))
-            if (finding) Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (progress in 0.01f..0.99f) LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp).height(4.dp).clip(RoundedCornerShape(2.dp)), color = look.accent)
+            if (finding) Row(
+                Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 4.dp).clip(RoundedCornerShape(24.dp))
+                    .background(MaterialTheme.colorScheme.surfaceContainer)
+                    .border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f), RoundedCornerShape(24.dp))
+                    .padding(horizontal = 6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
                 TextField(
                     findText, { findText = it; web.findAllAsync(it) }, singleLine = true, placeholder = { Text("Find in page") },
+                    leadingIcon = { Icon(Icons.Rounded.Search, null, Modifier.size(18.dp)) },
+                    colors = TextFieldDefaults.colors(focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent,
+                        focusedContainerColor = Color.Transparent, unfocusedContainerColor = Color.Transparent),
                     modifier = Modifier.weight(1f).height(52.dp)
                 )
                 IconButton(onClick = { web.findNext(false) }) { Icon(Icons.Rounded.KeyboardArrowUp, "Previous") }
@@ -420,15 +475,52 @@ fun WebScreen(vm: VaultViewModel, req: WebRequest, onClose: () -> Unit) {
             }
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 AndroidView(factory = { web }, modifier = Modifier.fillMaxSize())
+                if (showStart) StartPage(
+                    onOpen = { url -> showStart = false; address = url; web.loadUrl(url) },
+                    onTabs = { showStart = false; showTabs = true },
+                    tabCount = WebTabs.list.size.coerceAtLeast(1)
+                )
             }
             androidx.compose.runtime.CompositionLocalProvider(androidx.compose.material3.LocalContentColor provides barInk) {
-            Row(Modifier.fillMaxWidth().background(barBg).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = { if (web.canGoBack()) web.goBack() }, enabled = canBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back") }
-                IconButton(onClick = { if (web.canGoForward()) web.goForward() }, enabled = canForward) { Icon(Icons.AutoMirrored.Rounded.ArrowForward, "Forward") }
-                IconButton(onClick = { web.loadUrl(req.url) }) { Icon(Icons.Rounded.Home, "Start page") }
-                Text(Uri.parse(web.url ?: address).host ?: if (desktop) "Desktop site" else "Mobile site", maxLines = 1, fontSize = 12.sp, color = barInk.copy(alpha = 0.7f), modifier = Modifier.weight(1f).padding(start = 8.dp))
-                IconButton(onClick = { newTab() }) { Icon(Icons.Rounded.Add, "New tab") }
-                IconButton(onClick = { desktop = !desktop; applyMode(true) }) { Icon(if (desktop) Icons.Rounded.Smartphone else Icons.Rounded.Computer, "Switch site") }
+            var bottomMenu by remember { mutableStateOf(false) }
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 7.dp).clip(RoundedCornerShape(26.dp))
+                    .background(androidx.compose.ui.graphics.Brush.horizontalGradient(listOf(barBg, androidx.compose.ui.graphics.lerp(barBg, barInk, .10f))))
+                    .border(1.dp, barInk.copy(alpha = 0.14f), RoundedCornerShape(26.dp))
+                    .padding(horizontal = 6.dp, vertical = 5.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                @Composable
+                fun BarButton(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, enabled: Boolean = true, onClick: () -> Unit) {
+                    Column(
+                        Modifier.clip(RoundedCornerShape(16.dp)).then(if (enabled) Modifier.clickable(onClick = onClick) else Modifier)
+                            .padding(horizontal = 10.dp, vertical = 4.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Icon(icon, label, tint = barInk.copy(alpha = if (enabled) 1f else 0.32f), modifier = Modifier.size(22.dp))
+                        Text(label, fontSize = 9.5.sp, color = barInk.copy(alpha = if (enabled) 0.75f else 0.32f), fontWeight = FontWeight.SemiBold)
+                    }
+                }
+                BarButton(Icons.AutoMirrored.Rounded.ArrowBack, "Back", canBack) { if (web.canGoBack()) web.goBack() }
+                BarButton(Icons.AutoMirrored.Rounded.ArrowForward, "Forward", canForward) { if (web.canGoForward()) web.goForward() }
+                // centre home button
+                Box(
+                    Modifier.size(50.dp).clip(CircleShape)
+                        .background(androidx.compose.ui.graphics.Brush.linearGradient(listOf(look.accent, look.accent2)))
+                        .clickable { showStart = true },
+                    contentAlignment = Alignment.Center
+                ) { Icon(Icons.Rounded.Home, "Start page", tint = Color.White, modifier = Modifier.size(25.dp)) }
+                Box(contentAlignment = Alignment.TopEnd) {
+                    BarButton(Icons.Rounded.Tab, "Tabs") { showTabs = true }
+                    Box(
+                        Modifier.padding(top = 1.dp, end = 4.dp).clip(RoundedCornerShape(50)).background(look.accent).padding(horizontal = 6.dp, vertical = 1.dp)
+                    ) { Text("${WebTabs.list.size.coerceAtLeast(1)}", color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.ExtraBold) }
+                }
+                Box {
+                    BarButton(Icons.Rounded.MoreVert, "Menu") { bottomMenu = true }
+                    DropdownMenu(expanded = bottomMenu, onDismissRequest = { bottomMenu = false }) { BrowserMenuItems { bottomMenu = false } }
+                }
             }
             }
         }
@@ -496,6 +588,97 @@ fun WebScreen(vm: VaultViewModel, req: WebRequest, onClose: () -> Unit) {
 }
 
 
+
+/** Browser start page: search box and colourful shortcut tiles (home button). */
+@Composable
+private fun StartPage(onOpen: (String) -> Unit, onTabs: () -> Unit, tabCount: Int) {
+    var query by remember { mutableStateOf("") }
+    val shortcuts = listOf(
+        "Google" to "https://www.google.com", "YouTube" to "https://m.youtube.com",
+        "ChatGPT" to "https://chatgpt.com", "Gemini" to "https://gemini.google.com",
+        "Wikipedia" to "https://www.wikipedia.org", "News" to "https://news.google.com",
+        "Reddit" to "https://www.reddit.com", "Facebook" to "https://m.facebook.com",
+        "Instagram" to "https://www.instagram.com", "X" to "https://x.com",
+        "WhatsApp Web" to "https://web.whatsapp.com", "Gmail" to "https://mail.google.com"
+    )
+    Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+        Column(
+            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            Column(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(30.dp))
+                    .background(androidx.compose.ui.graphics.Brush.linearGradient(listOf(ToolNavy, Color(0xFF123A6B), Color(0xFF1E6BD6))))
+                    .padding(20.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    ToolIconTile(Icons.Rounded.Public, Color(0xFF1E6BD6), 48.dp)
+                    Column(Modifier.weight(1f).padding(start = 12.dp)) {
+                        Text("LinkBin Browser", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.ExtraBold)
+                        Text("Fast, private browsing with ad blocking", color = Color(0xFFCFE2F5), fontSize = 12.sp)
+                    }
+                    Box(
+                        Modifier.clip(RoundedCornerShape(50)).background(Color.White.copy(alpha = 0.14f))
+                            .clickable(onClick = onTabs).padding(horizontal = 11.dp, vertical = 6.dp)
+                    ) { Text("$tabCount tabs", color = Color.White, fontSize = 11.5.sp, fontWeight = FontWeight.Bold) }
+                }
+                Row(
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(Color.White).padding(horizontal = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    TextField(
+                        query, { query = it }, singleLine = true,
+                        placeholder = { Text("Search or type an address") },
+                        leadingIcon = { Icon(Icons.Rounded.Search, null, tint = Color(0xFF1E6BD6)) },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Go),
+                        keyboardActions = KeyboardActions(onGo = { onOpen(toUrl(query)) }),
+                        colors = TextFieldDefaults.colors(
+                            focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent,
+                            focusedContainerColor = Color.Transparent, unfocusedContainerColor = Color.Transparent,
+                            focusedTextColor = Color(0xFF14213D), unfocusedTextColor = Color(0xFF14213D)
+                        ),
+                        modifier = Modifier.weight(1f).height(54.dp)
+                    )
+                    Box(
+                        Modifier.size(40.dp).clip(CircleShape)
+                            .background(androidx.compose.ui.graphics.Brush.linearGradient(listOf(Color(0xFF1E6BD6), Color(0xFF56B8F5))))
+                            .clickable { onOpen(toUrl(query)) },
+                        contentAlignment = Alignment.Center
+                    ) { Icon(Icons.AutoMirrored.Rounded.ArrowForward, "Go", tint = Color.White, modifier = Modifier.size(20.dp)) }
+                }
+            }
+            ToolSection("Shortcuts", "Your favourite places, one tap away")
+            LazyVerticalGrid(
+                GridCells.Fixed(4), Modifier.fillMaxWidth().height(266.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp),
+                userScrollEnabled = false
+            ) {
+                gridItems(shortcuts) { (name, url) ->
+                    Column(
+                        Modifier.clip(RoundedCornerShape(20.dp)).background(MaterialTheme.colorScheme.surfaceContainer)
+                            .border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f), RoundedCornerShape(20.dp))
+                            .clickable { onOpen(url) }.padding(vertical = 12.dp, horizontal = 2.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        ToolAvatar(name, size = 46.dp)
+                        Text(name, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, modifier = Modifier.padding(top = 7.dp))
+                    }
+                }
+            }
+            ToolCard(Modifier.fillMaxWidth()) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    ToolIconTile(Icons.Rounded.Extension, Color(0xFF8259DC), 40.dp)
+                    Column(Modifier.weight(1f).padding(start = 11.dp)) {
+                        Text("Add-ons built in", fontWeight = FontWeight.ExtraBold, fontSize = 14.5.sp)
+                        Text("Ad blocker, dark pages, text size and user scripts — open ⋮ → Add-ons.", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+            }
+        }
+    }
+}
+
 /** Browser add-ons: ad blocker, dark pages, pop-ups, text size and user scripts. */
 @Composable
 private fun AddonsDialog(vm: VaultViewModel, onClose: () -> Unit, onFindScripts: () -> Unit) {
@@ -508,26 +691,42 @@ private fun AddonsDialog(vm: VaultViewModel, onClose: () -> Unit, onFindScripts:
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
                 @Composable
-                fun Toggle(label: String, key: String, def: String) {
+                fun Toggle(label: String, detail: String, icon: androidx.compose.ui.graphics.vector.ImageVector, color: Color, key: String, def: String) {
                     var on by remember { mutableStateOf(prefs.custom(key, def) == "1") }
-                    Row(Modifier.fillMaxWidth().padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text(label, Modifier.weight(1f), fontSize = 14.sp)
+                    Row(
+                        Modifier.fillMaxWidth().padding(vertical = 4.dp).clip(RoundedCornerShape(18.dp))
+                            .background(MaterialTheme.colorScheme.surfaceContainer)
+                            .border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f), RoundedCornerShape(18.dp))
+                            .padding(horizontal = 12.dp, vertical = 9.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        ToolIconTile(icon, color, 38.dp)
+                        Column(Modifier.weight(1f).padding(horizontal = 11.dp)) {
+                            Text(label, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                            Text(detail, fontSize = 11.5.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
                         Switch(checked = on, onCheckedChange = { on = it; prefs.saveCustom(key, if (it) "1" else "0") })
                     }
                 }
-                Toggle("Block ads and trackers", "web.adblock", "1")
-                Toggle("Dark pages (every site)", "web.dark", "")
-                Toggle("Allow pop-up windows", "web.popups", "")
-                Text("Text size", fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 8.dp))
+                Toggle("Block ads and trackers", "Hides banners and stops known ad servers", Icons.Rounded.Shield, Color(0xFF2E9E5B), "web.adblock", "1")
+                Toggle("Dark pages", "Every site in a comfortable dark theme", Icons.Rounded.DarkMode, Color(0xFF3D5AFE), "web.dark", "")
+                Toggle("Allow pop-up windows", "Sites may open new windows by themselves", Icons.Rounded.OpenInBrowser, Color(0xFFF76B15), "web.popups", "")
+                Text("Text size", fontWeight = FontWeight.ExtraBold, modifier = Modifier.padding(top = 12.dp))
                 var zoom by remember { mutableStateOf(prefs.custom("web.zoom", "100").toFloatOrNull() ?: 100f) }
                 Slider(value = zoom, onValueChange = { zoom = it; prefs.saveCustom("web.zoom", it.toInt().toString()) }, valueRange = 60f..200f)
                 Text("${zoom.toInt()}%", fontSize = 12.sp)
-                Text("Scripts (like extensions)", fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 8.dp))
-                if (scripts.isEmpty()) Text("No scripts yet. Find one on Greasy Fork and tap Install — LinkBin adds it here.", fontSize = 12.sp)
+                Text("Scripts (like extensions)", fontWeight = FontWeight.ExtraBold, modifier = Modifier.padding(top = 12.dp))
+                if (scripts.isEmpty()) ToolEmpty(Icons.Rounded.Extension, "No scripts yet",
+                    "Find one on Greasy Fork and tap Install — LinkBin adds it here.", Color(0xFF8259DC), Modifier.padding(top = 6.dp))
                 scripts.forEach { sc ->
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
-                            Text(sc.name, fontSize = 14.sp, maxLines = 1)
+                    Row(
+                        Modifier.fillMaxWidth().padding(vertical = 4.dp).clip(RoundedCornerShape(18.dp))
+                            .background(MaterialTheme.colorScheme.surfaceContainer).padding(horizontal = 12.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        ToolAvatar(sc.name, size = 38.dp)
+                        Column(Modifier.weight(1f).padding(horizontal = 11.dp)) {
+                            Text(sc.name, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1)
                             Text(sc.match, fontSize = 11.sp, maxLines = 1, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                         Switch(checked = sc.on, onCheckedChange = { v -> scripts = scripts.map { if (it.id == sc.id) it.copy(on = v) else it }; WebAddons.saveScripts(prefs, scripts) })
@@ -610,36 +809,68 @@ object WebTabs {
 private fun TabSwitcher(onPick: (Int) -> Unit, onCloseTab: (Int) -> Unit, onNew: () -> Unit, onCloseAll: () -> Unit, onDismiss: () -> Unit) {
     BackHandler { onDismiss() }
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-        Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
-            Row(Modifier.fillMaxWidth().padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = onDismiss) { Icon(Icons.Rounded.Close, "Close") }
-                Text("${WebTabs.list.size} tabs", fontWeight = FontWeight.Bold, fontSize = 18.sp, modifier = Modifier.weight(1f))
-                TextButton(onClick = onCloseAll) { Text("Close all") }
-                androidx.compose.material3.FilledTonalButton(onClick = onNew) { Text("+ New tab") }
+        Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(horizontal = 14.dp)) {
+            Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    Modifier.size(40.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceContainer).clickable(onClick = onDismiss),
+                    contentAlignment = Alignment.Center
+                ) { Icon(Icons.Rounded.Close, "Close tabs overview", modifier = Modifier.size(20.dp)) }
+                Column(Modifier.weight(1f).padding(start = 12.dp)) {
+                    Text("Your tabs", fontWeight = FontWeight.ExtraBold, fontSize = 20.sp)
+                    Text("${WebTabs.list.size} open · tap a card to jump in", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                TextButton(onClick = onCloseAll) { Text("Close all", color = MaterialTheme.colorScheme.error, fontWeight = FontWeight.Bold) }
             }
+            Box(Modifier.padding(bottom = 10.dp)) {
+                ToolGradientButton("New tab", Icons.Rounded.Add, Color(0xFF1E6BD6), Color(0xFF56B8F5)) { onNew() }
+            }
+            if (WebTabs.list.isEmpty()) ToolEmpty(Icons.Rounded.Tab, "No tabs open",
+                "Tap New tab above to start browsing.", Color(0xFF1E6BD6))
             androidx.compose.foundation.lazy.grid.LazyVerticalGrid(
                 androidx.compose.foundation.lazy.grid.GridCells.Fixed(2), Modifier.fillMaxSize(),
-                contentPadding = androidx.compose.foundation.layout.PaddingValues(12.dp),
-                horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)
+                contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(11.dp), verticalArrangement = Arrangement.spacedBy(11.dp)
             ) {
                 items(WebTabs.list.size) { i ->
                     val t = WebTabs.list[i]
                     val on = i == WebTabs.current
                     val host = try { Uri.parse(t.url).host?.removePrefix("www.") ?: t.url } catch (e: Exception) { t.url }
+                    val color = toolColorFor(host)
                     Column(
-                        Modifier.clip(RoundedCornerShape(18.dp))
-                            .background(if (on) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainer)
-                            .then(if (on) Modifier.border(2.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(18.dp)) else Modifier)
-                            .clickable { onPick(i) }.padding(10.dp)
+                        Modifier.clip(RoundedCornerShape(22.dp))
+                            .background(
+                                if (on) androidx.compose.ui.graphics.Brush.linearGradient(listOf(color.copy(alpha = 0.22f), MaterialTheme.colorScheme.surfaceContainer))
+                                else androidx.compose.ui.graphics.Brush.linearGradient(listOf(MaterialTheme.colorScheme.surfaceContainer, MaterialTheme.colorScheme.surfaceContainer))
+                            )
+                            .border(if (on) 2.dp else 1.dp, if (on) color else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f), RoundedCornerShape(22.dp))
+                            .clickable { onPick(i) }.padding(12.dp)
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            com.blacklabs.linkbin.ui.common.Favicon("https://www.google.com/s2/favicons?sz=64&domain=" + host, host, 20.dp)
-                            Text(" " + t.title.ifBlank { host }, Modifier.weight(1f), maxLines = 1, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
-                            Icon(Icons.Rounded.Close, "Close tab", Modifier.size(20.dp).clickable { onCloseTab(i) })
+                            com.blacklabs.linkbin.ui.common.Favicon("https://www.google.com/s2/favicons?sz=64&domain=" + host, host, 22.dp)
+                            Text(" " + t.title.ifBlank { host }, Modifier.weight(1f), maxLines = 1, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                            Box(
+                                Modifier.size(28.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                                    .clickable { onCloseTab(i) },
+                                contentAlignment = Alignment.Center
+                            ) { Icon(Icons.Rounded.Close, "Close tab", Modifier.size(16.dp)) }
                         }
-                        Box(Modifier.fillMaxWidth().height(90.dp).padding(top = 8.dp).clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.surface), contentAlignment = Alignment.Center) {
-                            Text(host, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2)
+                        Box(
+                            Modifier.fillMaxWidth().height(96.dp).padding(top = 10.dp).clip(RoundedCornerShape(16.dp))
+                                .background(androidx.compose.ui.graphics.Brush.linearGradient(listOf(ToolNavy, color))),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(horizontal = 8.dp)) {
+                                ToolAvatar(host, size = 40.dp)
+                                Text(host, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color.White, maxLines = 1,
+                                    modifier = Modifier.padding(top = 6.dp))
+                            }
+                            if (on) Box(
+                                Modifier.align(Alignment.TopStart).padding(8.dp).clip(RoundedCornerShape(50))
+                                    .background(Color.White.copy(alpha = 0.22f)).padding(horizontal = 8.dp, vertical = 3.dp)
+                            ) { Text("● OPEN", color = Color.White, fontSize = 9.5.sp, fontWeight = FontWeight.ExtraBold) }
                         }
+                        Text(t.url, fontSize = 10.5.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1,
+                            modifier = Modifier.padding(top = 8.dp))
                     }
                 }
             }

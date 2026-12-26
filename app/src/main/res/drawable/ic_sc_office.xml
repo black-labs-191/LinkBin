@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- LinkBin shortcut logo: office. Colourful tile, glyph only, no letters. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <path android:fillColor="#FF2F6BD6" android:pathData="M28,2 h52 a26,26 0 0 1 26,26 v52 a26,26 0 0 1 -26,26 h-52 a26,26 0 0 1 -26,-26 v-52 a26,26 0 0 1 26,-26 z" />
+    <path android:fillColor="#FFFFFF" android:fillAlpha="0.14" android:pathData="M58,14 a34,34 0 1 0 68,0 a34,34 0 1 0 -68,0 z" />
+    <path android:fillColor="#FFFFFF" android:fillAlpha="0.10" android:pathData="M-16,98 a26,26 0 1 0 52,0 a26,26 0 1 0 -52,0 z" />
+    <path android:fillColor="#FFFFFFFF" android:pathData="M34,20 h28 l14,14 v54 a4,4 0 0 1 -4,4 H34 a4,4 0 0 1 -4,-4 V24 a4,4 0 0 1 4,-4 z" />
+    <path android:fillColor="#FFB9D2F7" android:pathData="M62,20 l14,14 H66 a4,4 0 0 1 -4,-4 Z" />
+    <path android:fillColor="#FF2E9E5B" android:pathData="M42,58 h4 a2,2 0 0 1 2,2 v18 a2,2 0 0 1 -2,2 h-4 a2,2 0 0 1 -2,-2 v-18 a2,2 0 0 1 2,-2 z" />
+    <path android:fillColor="#FFF2A60D" android:pathData="M54,48 h4 a2,2 0 0 1 2,2 v28 a2,2 0 0 1 -2,2 h-4 a2,2 0 0 1 -2,-2 v-28 a2,2 0 0 1 2,-2 z" />
+    <path android:fillColor="#FFE5484D" android:pathData="M66,66 h4 a2,2 0 0 1 2,2 v10 a2,2 0 0 1 -2,2 h-4 a2,2 0 0 1 -2,-2 v-10 a2,2 0 0 1 2,-2 z" />
+    <path android:fillColor="#00000000" android:strokeColor="#FF2F6BD6" android:strokeWidth="5" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M40,38 h18 M40,46 h12" />
+</vector>

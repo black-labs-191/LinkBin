@@ -125,9 +125,11 @@ object QuickSaveNotification {
         val i = Intent(context, QuickSaveActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         val pi = PendingIntent.getActivity(context, 1, i, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         val n = NotificationCompat.Builder(context, CHANNEL)
-            // Monochrome basket-and-link silhouette for the status bar.
-            .setSmallIcon(R.drawable.ic_save_link)
-            .setColor(0xFF12857A.toInt())
+            // The LinkBin chain link as a clean silhouette: this is the icon shown
+            // at the top of the status bar (Android always tints it monochrome).
+            .setSmallIcon(R.drawable.ic_stat_link)
+            .setColor(0xFF0B7A75.toInt())
+            .setSubText("LinkBin")
             // The full-colour LinkBin logo beside the text.
             .setLargeIcon(try { android.graphics.BitmapFactory.decodeResource(context.resources, R.drawable.linkbin_logo)?.let { source ->
                 val side = (minOf(source.width, source.height) * .90f).toInt().coerceAtLeast(1)
@@ -136,13 +138,15 @@ object QuickSaveNotification {
             .setContentTitle("Save a link to LinkBin")
             .setContentText("Copy a link, then tap to choose a folder and save")
             .setStyle(NotificationCompat.BigTextStyle()
-                .bigText("Copy a link, then tap to choose a folder and save"))
+                .setBigContentTitle("Save a link to LinkBin")
+                .bigText("Copy a link anywhere, then tap here to choose a folder and save it to LinkBin."))
+            .setShowWhen(false)
             .setCategory(NotificationCompat.CATEGORY_SERVICE)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setOngoing(true)
             .setSilent(true)
             .setContentIntent(pi)
-            .addAction(R.drawable.ic_save_link, "Save copied link…", pi)
+            .addAction(R.drawable.ic_stat_link, "Save copied link…", pi)
             .build()
         try {
             nm.notify(ID, n)

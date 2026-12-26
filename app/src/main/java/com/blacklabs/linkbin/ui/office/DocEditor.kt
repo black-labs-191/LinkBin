@@ -21,11 +21,17 @@ import android.widget.EditText
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -33,23 +39,34 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.Redo
 import androidx.compose.material.icons.automirrored.rounded.Undo
+import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.ContentCut
+import androidx.compose.material.icons.rounded.ContentPaste
+import androidx.compose.material.icons.rounded.Description
+import androidx.compose.material.icons.rounded.FolderOpen
+import androidx.compose.material.icons.rounded.History
+import androidx.compose.material.icons.rounded.Image
+import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.PictureAsPdf
+import androidx.compose.material.icons.rounded.Rule
 import androidx.compose.material.icons.rounded.Save
+import androidx.compose.material.icons.rounded.Schedule
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material.icons.rounded.TableChart
+import androidx.compose.material.icons.rounded.ZoomIn
+import androidx.compose.material.icons.rounded.ZoomOut
 import com.blacklabs.linkbin.ui.common.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import com.blacklabs.linkbin.ui.common.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -63,10 +80,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.drawText
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -87,13 +108,13 @@ import com.blacklabs.linkbin.office.TableSpan
 import android.graphics.BitmapFactory
 import android.graphics.drawable.BitmapDrawable
 import android.text.style.ImageSpan
-import android.text.style.QuoteSpan
 import android.text.style.URLSpan
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import java.io.File
+import kotlin.math.ceil
 
 private class Snap(val text: CharSequence, val selStart: Int, val selEnd: Int)
 
@@ -102,7 +123,6 @@ private class Snap(val text: CharSequence, val selStart: Int, val selEnd: Int)
 fun DocEditor(vm: VaultViewModel, file: FileEntity, onClose: () -> Unit) {
     val ctx = LocalContext.current
     val co = rememberCoroutineScope()
-    val cs = MaterialTheme.colorScheme
     val density = LocalDensity.current.density
     val isDocx = file.name.endsWith(".docx", true)
     val isPlain = file.name.endsWith(".txt", true) || file.name.endsWith(".md", true) || file.name.endsWith(".log", true) || file.name.endsWith(".csv", true) || file.name.endsWith(".json", true) || file.name.endsWith(".xml", true) || file.name.endsWith(".html", true)
@@ -126,6 +146,15 @@ fun DocEditor(vm: VaultViewModel, file: FileEntity, onClose: () -> Unit) {
     var recentsDialog by remember { mutableStateOf(false) }
     var tableDialog by remember { mutableStateOf(false) }
     var linkDialog by remember { mutableStateOf(false) }
+    var ribbonCollapsed by remember { mutableStateOf(false) }
+    var showRuler by remember { mutableStateOf(true) }
+    var spacingMenu by remember { mutableStateOf(false) }
+    var scrollYpx by remember { mutableIntStateOf(0) }
+    var textHeightPx by remember { mutableIntStateOf(0) }
+    var canvasWdp by remember { mutableStateOf(360f) }
+    var canvasHdp by remember { mutableStateOf(560f) }
+    var selTick by remember { mutableIntStateOf(0) }
+    val hScroll = rememberScrollState()
     val isRtf = file.name.endsWith(".rtf", true)
     val undo = remember { ArrayList<Snap>() }
     val redo = remember { ArrayList<Snap>() }
@@ -320,7 +349,7 @@ fun DocEditor(vm: VaultViewModel, file: FileEntity, onClose: () -> Unit) {
     }
 
     fun applyZoom(z: Float) {
-        zoom = z.coerceIn(0.4f, 3f)
+        zoom = z.coerceIn(0.35f, 3f)
         editText?.textSize = 16f * zoom
     }
     fun insertAtCursor(text: String) {
@@ -447,187 +476,353 @@ fun DocEditor(vm: VaultViewModel, file: FileEntity, onClose: () -> Unit) {
         dirty = true
     }
 
+
+    fun exportPdf() {
+        val et = editText ?: return
+        val txt = SpannableStringBuilder(et.text)
+        co.launch {
+            val out = File(ctx.cacheDir, file.name.substringBeforeLast('.') + ".pdf")
+            withContext(Dispatchers.IO) { OfficePdf.textToPdf(txt, out, pageW = pageW / 20, pageH = pageH / 20, marginPt = marginTwips / 20) }
+            vm.addToLibrary(out, out.name, "application/pdf", file.folderId, move = true, message = "PDF saved in LinkBin")
+        }
+    }
+    fun printDoc() {
+        val et = editText ?: return
+        val txt = SpannableStringBuilder(et.text)
+        co.launch {
+            val out = File(ctx.cacheDir, file.name.substringBeforeLast('.') + ".pdf")
+            withContext(Dispatchers.IO) { OfficePdf.textToPdf(txt, out, pageW = pageW / 20, pageH = pageH / 20, marginPt = marginTwips / 20) }
+            printPdfFile(ctx, out, file.name)
+        }
+    }
+    fun saveCopyTxt() {
+        val t = editText?.text?.toString() ?: ""
+        co.launch {
+            val out = File(ctx.cacheDir, file.name.substringBeforeLast('.') + ".txt")
+            withContext(Dispatchers.IO) { out.writeText(t) }
+            vm.addToLibrary(out, out.name, "text/plain", file.folderId, move = true, message = "Saved ${out.name}")
+        }
+    }
+    fun saveCopyDocx() {
+        val m = model() ?: return
+        co.launch {
+            val out = File(ctx.cacheDir, file.name.substringBeforeLast('.') + ".docx")
+            withContext(Dispatchers.IO) { Docx.write(out, m) }
+            vm.addToLibrary(out, out.name, "application/vnd.openxmlformats-officedocument.wordprocessingml.document", file.folderId, move = true, message = "Saved ${out.name}")
+        }
+    }
+    fun changeCase(action: String) {
+        val et = editText ?: return
+        val (start, end) = sel()
+        if (start == end) { vm.say("Select text first"); return }
+        pushUndo(true)
+        val source = et.text.substring(start, end)
+        val result = when (action) {
+            "UPPERCASE" -> source.uppercase()
+            "lowercase" -> source.lowercase()
+            else -> Regex("[\\p{L}]+").replace(source) { it.value.lowercase().replaceFirstChar { ch -> ch.titlecase() } }
+        }
+        et.text.replace(start, end, result)
+        et.setSelection(start, start + result.length)
+        dirty = true
+    }
+    fun clearFormat() {
+        val et = editText ?: return
+        pushUndo(true)
+        val (s2, e2) = sel()
+        listOf(StyleSpan::class.java, UnderlineSpan::class.java, StrikethroughSpan::class.java, AbsoluteSizeSpan::class.java, ForegroundColorSpan::class.java, BackgroundColorSpan::class.java, TypefaceSpan::class.java).forEach { cls ->
+            et.text.getSpans(s2, e2, cls).forEach { sp -> if ((et.text.getSpanFlags(sp) and Spanned.SPAN_PARAGRAPH) != Spanned.SPAN_PARAGRAPH) et.text.removeSpan(sp) }
+        }
+        dirty = true
+    }
+    fun insertPageBreak() {
+        val et = editText ?: return
+        pushUndo(true)
+        val at = et.selectionStart.coerceAtLeast(0)
+        et.text.insert(at, "\n\u000C\n")
+        et.text.setSpan(PageBreakSpan(), at + 1, at + 3, Spanned.SPAN_PARAGRAPH)
+        et.setSelection(at + 3)
+        dirty = true
+    }
+    fun undoOnce() { undo.removeLastOrNull()?.let { sn -> editText?.let { redo.add(Snap(SpannableStringBuilder(it.text), it.selectionStart, it.selectionEnd)) }; restore(sn) } }
+    fun redoOnce() { redo.removeLastOrNull()?.let { sn -> editText?.let { undo.add(Snap(SpannableStringBuilder(it.text), it.selectionStart, it.selectionEnd)) }; restore(sn) } }
+    fun clipboardOp(id: Int) { editText?.let { it.requestFocus(); it.onTextContextMenuItem(id) } }
+    fun fitPageZoom(): Float {
+        val pageHAtFitWidth = (canvasWdp - 28f) * pageH / pageW
+        return ((canvasHdp - 46f) / pageHAtFitWidth).coerceIn(0.35f, 1.5f)
+    }
+    fun actualSizeZoom(): Float = (pageW / 1440f * 96f / (canvasWdp - 28f).coerceAtLeast(120f)).coerceIn(0.35f, 3f)
+
     BackHandler { if (dirty) confirmExit = true else onClose() }
 
-    Column(Modifier.fillMaxSize().background(cs.background).statusBarsPadding().navigationBarsPadding().imePadding()) {
-        Row(Modifier.fillMaxWidth().background(androidx.compose.ui.graphics.Brush.horizontalGradient(listOf(cs.primaryContainer, cs.surface))).padding(horizontal = 4.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = { if (dirty) confirmExit = true else onClose() }) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back") }
-            Column(Modifier.weight(1f)) {
-                Text(file.name, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text((if (dirty) "Edited · autosaved draft · " else "") + "$words words · ~${maxOf(1, (words + 449) / 450)} page(s) · ${if (pageW > pageH) "Landscape" else "Portrait"}", fontSize = 11.sp, color = cs.onSurfaceVariant)
-            }
-            IconButton(onClick = { undo.removeLastOrNull()?.let { s -> editText?.let { redo.add(Snap(SpannableStringBuilder(it.text), it.selectionStart, it.selectionEnd)) }; restore(s) } }, enabled = et0 != null) { Icon(Icons.AutoMirrored.Rounded.Undo, "Undo") }
-            IconButton(onClick = { redo.removeLastOrNull()?.let { s -> editText?.let { undo.add(Snap(SpannableStringBuilder(it.text), it.selectionStart, it.selectionEnd)) }; restore(s) } }, enabled = et0 != null) { Icon(Icons.AutoMirrored.Rounded.Redo, "Redo") }
-            IconButton(onClick = { save() }) { Icon(Icons.Rounded.Save, "Save", tint = if (dirty) cs.primary else cs.onSurface) }
+    val accent = OfficePalette.Word
+    val rich = isDocx || isRtf
+    val tabs = if (rich) listOf("File", "Home", "Insert", "Layout", "Review", "View") else listOf("File", "View")
+    val tab = if (ribbonTab in tabs) ribbonTab else tabs.first()
+    // live formatting state at the cursor, for ribbon toggle highlights
+    @Suppress("UNUSED_EXPRESSION") selTick
+    fun spanOn(match: (Any) -> Boolean): Boolean {
+        val et = editText ?: return false
+        val (a, b) = sel()
+        return et.text.getSpans(a, maxOf(b, a), Any::class.java).any { match(it) && et.text.getSpanStart(it) <= a && et.text.getSpanEnd(it) >= b }
+    }
+    val boldOn = spanOn { it is StyleSpan && (it.style == Typeface.BOLD || it.style == Typeface.BOLD_ITALIC) }
+    val italicOn = spanOn { it is StyleSpan && (it.style == Typeface.ITALIC || it.style == Typeface.BOLD_ITALIC) }
+    val underlineOn = spanOn { it is UnderlineSpan }
+    val strikeOn = spanOn { it is StrikethroughSpan }
+    val headingLevel = editText?.let { et ->
+        val a = et.selectionStart.coerceIn(0, et.length())
+        et.text.getSpans(a, a, HeadingSpan::class.java).firstOrNull()?.level ?: 0
+    } ?: 0
+    val alignValue = editText?.let { et ->
+        val a = et.selectionStart.coerceIn(0, et.length())
+        et.text.getSpans(a, a, AlignSpan::class.java).firstOrNull()?.align ?: 0
+    } ?: 0
+    val fontName = editText?.let { et ->
+        val a = et.selectionStart.coerceIn(0, et.length())
+        when (et.text.getSpans(a, a, TypefaceSpan::class.java).firstOrNull()?.family) {
+            "serif" -> "Serif"; "monospace" -> "Mono"; else -> "Sans"
+        }
+    } ?: "Sans"
+    val sizePt = editText?.let { et ->
+        val a = et.selectionStart.coerceIn(0, et.length())
+        et.text.getSpans(a, a, AbsoluteSizeSpan::class.java).firstOrNull()?.let { (it.size / 1.33f).toInt() }
+    }
+    // page geometry: the sheet is centred on a grey canvas and zoom scales it
+    val pageWidthDp = ((canvasWdp - 28f) * zoom).coerceAtLeast(170f)
+    val pageHeightDp = pageWidthDp * pageH / pageW
+    val marginDp = pageWidthDp * marginTwips / pageW
+    val pageHeightPx = pageHeightDp * density
+    val gapPx = 18f * density
+    val contentPerPagePx = (pageHeightPx - 2f * marginDp * density).coerceAtLeast(120f)
+    val pagesEst = if (textHeightPx > 0) maxOf(1, ceil(textHeightPx / contentPerPagePx).toInt())
+        else maxOf(1, (words + 449) / 450)
+    val currentPage = (1 + (scrollYpx / (pageHeightPx + gapPx)).toInt()).coerceIn(1, pagesEst)
+
+    Column(Modifier.fillMaxSize().background(OfficePalette.Canvas).statusBarsPadding().navigationBarsPadding().imePadding()) {
+        OfficeTitleBar(
+            accent, Icons.Rounded.Description, file.name,
+            (if (dirty) "Unsaved changes · draft autosaved" else "Saved") +
+                " · ${if (pageW > pageH) "Landscape" else "Portrait"} · ${if (pageW == 12240 || pageH == 12240) "Letter" else "A4"}",
+            onBack = { if (dirty) confirmExit = true else onClose() }
+        ) {
+            IconButton(onClick = { undoOnce() }, enabled = et0 != null) { Icon(Icons.AutoMirrored.Rounded.Undo, "Undo", tint = Color.White) }
+            IconButton(onClick = { redoOnce() }, enabled = et0 != null) { Icon(Icons.AutoMirrored.Rounded.Redo, "Redo", tint = Color.White) }
+            IconButton(onClick = { save() }) { Icon(Icons.Rounded.Save, "Save", tint = if (dirty) Color(0xFFFFE066) else Color.White) }
             Box {
-                IconButton(onClick = { menu = true }) { Icon(Icons.Rounded.MoreVert, "More") }
+                IconButton(onClick = { menu = true }) { Icon(Icons.Rounded.MoreVert, "More", tint = Color.White) }
                 DropdownMenu(menu, { menu = false }) {
-                    DropdownMenuItem(text = { Text("Export as PDF") }, onClick = {
-                        menu = false
-                        val et = editText ?: return@DropdownMenuItem
-                        val txt = SpannableStringBuilder(et.text)
-                        co.launch {
-                            val out = File(ctx.cacheDir, file.name.substringBeforeLast('.') + ".pdf")
-                            withContext(Dispatchers.IO) { OfficePdf.textToPdf(txt, out, pageW = pageW / 20, pageH = pageH / 20, marginPt = marginTwips / 20) }
-                            vm.addToLibrary(out, out.name, "application/pdf", file.folderId, move = true, message = "PDF saved in LinkBin")
-                        }
-                    })
-                    if (isDocx) DropdownMenuItem(text = { Text("Save a copy as text (.txt)") }, onClick = {
-                        menu = false
-                        val t = editText?.text?.toString() ?: ""
-                        co.launch {
-                            val out = File(ctx.cacheDir, file.name.substringBeforeLast('.') + ".txt")
-                            withContext(Dispatchers.IO) { out.writeText(t) }
-                            vm.addToLibrary(out, out.name, "text/plain", file.folderId, move = true, message = "Saved ${out.name}")
-                        }
-                    })
-                    if (!isDocx) DropdownMenuItem(text = { Text("Save a copy as Word (.docx)") }, onClick = {
-                        menu = false
-                        val m = model() ?: return@DropdownMenuItem
-                        co.launch {
-                            val out = File(ctx.cacheDir, file.name.substringBeforeLast('.') + ".docx")
-                            withContext(Dispatchers.IO) { Docx.write(out, m) }
-                            vm.addToLibrary(out, out.name, "application/vnd.openxmlformats-officedocument.wordprocessingml.document", file.folderId, move = true, message = "Saved ${out.name}")
-                        }
-                    })
+                    DropdownMenuItem(text = { Text("Export as PDF") }, onClick = { menu = false; exportPdf() })
+                    if (isDocx) DropdownMenuItem(text = { Text("Save a copy as text (.txt)") }, onClick = { menu = false; saveCopyTxt() })
+                    if (!isDocx) DropdownMenuItem(text = { Text("Save a copy as Word (.docx)") }, onClick = { menu = false; saveCopyDocx() })
                     DropdownMenuItem(text = { Text("Save to phone…") }, onClick = { menu = false; save { exportTarget.value = File(file.path); saver.launch(file.name) } })
                     DropdownMenuItem(text = { Text("Share") }, onClick = { menu = false; save { vm.shareFile(ctx, file) } })
-                    DropdownMenuItem(text = { Text("Print") }, onClick = {
-                        menu = false
-                        val et = editText ?: return@DropdownMenuItem
-                        val txt = SpannableStringBuilder(et.text)
-                        co.launch {
-                            val out = File(ctx.cacheDir, file.name.substringBeforeLast('.') + ".pdf")
-                            withContext(Dispatchers.IO) { OfficePdf.textToPdf(txt, out, pageW = pageW / 20, pageH = pageH / 20, marginPt = marginTwips / 20) }
-                            printPdfFile(ctx, out, file.name)
-                        }
-                    })
+                    DropdownMenuItem(text = { Text("Print") }, onClick = { menu = false; printDoc() })
                     DropdownMenuItem(text = { Text("Recent documents") }, onClick = { menu = false; recentsDialog = true })
                     listOf("UPPERCASE", "lowercase", "Title Case").forEach { action ->
-                        DropdownMenuItem(text = { Text(action) }, onClick = {
-                            menu = false
-                            val et = editText ?: return@DropdownMenuItem
-                            val (start, end) = sel()
-                            if (start == end) vm.say("Select text first")
-                            else {
-                                val source = et.text.substring(start, end)
-                                val result = when (action) {
-                                    "UPPERCASE" -> source.uppercase()
-                                    "lowercase" -> source.lowercase()
-                                    else -> Regex("[\\p{L}]+").replace(source) { it.value.lowercase().replaceFirstChar { ch -> ch.titlecase() } }
-                                }
-                                et.text.replace(start, end, result)
-                                et.setSelection(start, start + result.length)
-                            }
-                        })
+                        DropdownMenuItem(text = { Text(action) }, onClick = { menu = false; changeCase(action) })
                     }
                     DropdownMenuItem(text = { Text("Find & replace") }, onClick = { menu = false; findDialog = true })
                     DropdownMenuItem(text = { Text("Insert date and time") }, onClick = {
                         menu = false
-                        editText?.let { et -> pushUndo(true); et.text.insert(et.selectionStart.coerceAtLeast(0), java.text.DateFormat.getDateTimeInstance().format(java.util.Date())) }
+                        insertAtCursor(java.text.DateFormat.getDateTimeInstance().format(java.util.Date()))
                     })
-                    DropdownMenuItem(text = { Text("Bigger text on screen") }, onClick = { applyZoom(zoom * 1.15f) })
-                    DropdownMenuItem(text = { Text("Smaller text on screen") }, onClick = { applyZoom(zoom / 1.15f) })
                     DropdownMenuItem(text = { Text("Open in another app") }, onClick = { menu = false; save { vm.openExternally(ctx, file) } })
                 }
             }
         }
 
-        if (isDocx || isRtf) {
-            Ribbon(listOf("Home", "Insert", "Layout", "Review"), ribbonTab, { ribbonTab = it }) {
-                when (ribbonTab) {
-                    "Home" -> {
-                        ToolChip("Title", false, bold = true) { paragraph("heading", 9) }
-                        ToolChip("Heading 1", false, bold = true) { paragraph("heading", 1) }
-                        ToolChip("Heading 2", false, bold = true) { paragraph("heading", 2) }
-                        ToolChip("Normal", false) { paragraph("heading", 0) }
-                        ToolChip("B", false, bold = true) { charStyle({ it is StyleSpan && (it.style == Typeface.BOLD || it.style == Typeface.BOLD_ITALIC) }, { StyleSpan(Typeface.BOLD) }) }
-                        ToolChip("I", false, italic = true) { charStyle({ it is StyleSpan && (it.style == Typeface.ITALIC || it.style == Typeface.BOLD_ITALIC) }, { StyleSpan(Typeface.ITALIC) }) }
-                        ToolChip("U", false, underline = true) { charStyle({ it is UnderlineSpan }, { UnderlineSpan() }) }
-                        ToolChip("S", false, strike = true) { charStyle({ it is StrikethroughSpan }, { StrikethroughSpan() }) }
-                        Box {
-                            ToolChip("Font ▾", false) { styleMenu = true }
-                            DropdownMenu(styleMenu, { styleMenu = false }) {
-                                listOf("sans-serif" to "Sans (Calibri-like)", "serif" to "Serif (Times-like)", "monospace" to "Mono (Courier-like)").forEach { (fam, l) ->
-                                    DropdownMenuItem(text = { Text(l) }, onClick = { styleMenu = false; replaceSpan(TypefaceSpan::class.java) { TypefaceSpan(fam) } })
+        Ribbon(tabs, tab, { ribbonTab = it }, accent, ribbonCollapsed, { ribbonCollapsed = it }) {
+            when (tab) {
+                "File" -> {
+                    RibbonGroup("Document") {
+                        RibbonButton("Save", accent, icon = Icons.Rounded.Save) { save() }
+                        RibbonStack {
+                            RibbonSmallButton("Save to phone", accent, icon = Icons.Rounded.FolderOpen) { save { exportTarget.value = File(file.path); saver.launch(file.name) } }
+                            RibbonSmallButton("Share", accent, icon = Icons.Rounded.Share) { save { vm.shareFile(ctx, file) } }
+                            RibbonSmallButton("Print", accent, glyph = "⎙") { printDoc() }
+                        }
+                    }
+                    RibbonGroup("Export") {
+                        RibbonButton("Export PDF", accent, icon = Icons.Rounded.PictureAsPdf) { exportPdf() }
+                        RibbonStack {
+                            if (isDocx) RibbonSmallButton("Copy as .txt", accent, glyph = "Tx") { saveCopyTxt() }
+                            if (!isDocx) RibbonSmallButton("Copy as .docx", accent, glyph = "W") { saveCopyDocx() }
+                            RibbonSmallButton("Recent", accent, icon = Icons.Rounded.History) { recentsDialog = true }
+                        }
+                    }
+                    RibbonGroup("Open") {
+                        RibbonButton("Other app", accent, icon = Icons.Rounded.FolderOpen) { save { vm.openExternally(ctx, file) } }
+                    }
+                }
+                "Home" -> {
+                    RibbonGroup("Clipboard") {
+                        RibbonButton("Paste", accent, icon = Icons.Rounded.ContentPaste) { clipboardOp(android.R.id.paste) }
+                        RibbonStack {
+                            RibbonSmallButton("Cut", accent, icon = Icons.Rounded.ContentCut) { clipboardOp(android.R.id.cut) }
+                            RibbonSmallButton("Copy", accent, icon = Icons.Rounded.ContentCopy) { clipboardOp(android.R.id.copy) }
+                            RibbonSmallButton("Select all", accent, glyph = "▦") { clipboardOp(android.R.id.selectAll) }
+                        }
+                    }
+                    RibbonGroup("Font") {
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Box {
+                                    RibbonSmallButton("$fontName ▾", accent, glyph = "Aa") { styleMenu = true }
+                                    DropdownMenu(styleMenu, { styleMenu = false }) {
+                                        listOf("sans-serif" to "Sans (Calibri-like)", "serif" to "Serif (Times-like)", "monospace" to "Mono (Courier-like)").forEach { (fam, l) ->
+                                            DropdownMenuItem(text = { Text(l) }, onClick = { styleMenu = false; replaceSpan(TypefaceSpan::class.java) { TypefaceSpan(fam) } })
+                                        }
+                                    }
+                                }
+                                Box {
+                                    RibbonSmallButton("${sizePt ?: 11} ▾", accent, glyph = "pt") { sizeMenu = true }
+                                    DropdownMenu(sizeMenu, { sizeMenu = false }) {
+                                        listOf(8, 9, 10, 11, 12, 14, 16, 18, 20, 24, 28, 32, 36, 48).forEach { pt ->
+                                            DropdownMenuItem(text = { Text("$pt pt") }, onClick = { sizeMenu = false; replaceSpan(AbsoluteSizeSpan::class.java) { AbsoluteSizeSpan((pt * 1.33f).toInt(), true) } })
+                                        }
+                                        DropdownMenuItem(text = { Text("Default size") }, onClick = { sizeMenu = false; replaceSpan(AbsoluteSizeSpan::class.java, null) })
+                                    }
+                                }
+                                RibbonSmallButton("Clear", accent, glyph = "A⌫") { clearFormat() }
+                            }
+                            Row(horizontalArrangement = Arrangement.spacedBy(1.dp)) {
+                                RibbonSmallButton("", accent, glyph = "B", bold = true, active = boldOn) { charStyle({ it is StyleSpan && (it.style == Typeface.BOLD || it.style == Typeface.BOLD_ITALIC) }, { StyleSpan(Typeface.BOLD) }) }
+                                RibbonSmallButton("", accent, glyph = "I", italic = true, active = italicOn) { charStyle({ it is StyleSpan && (it.style == Typeface.ITALIC || it.style == Typeface.BOLD_ITALIC) }, { StyleSpan(Typeface.ITALIC) }) }
+                                RibbonSmallButton("", accent, glyph = "U", underline = true, active = underlineOn) { charStyle({ it is UnderlineSpan }, { UnderlineSpan() }) }
+                                RibbonSmallButton("", accent, glyph = "S", strike = true, active = strikeOn) { charStyle({ it is StrikethroughSpan }, { StrikethroughSpan() }) }
+                                RibbonSmallButton("", accent, glyph = "A", glyphColor = Color(0xFFE5484D)) { colorPick = "text" }
+                                RibbonSmallButton("", accent, glyph = "ab", glyphColor = Color(0xFFB58900)) { colorPick = "hl" }
+                            }
+                        }
+                    }
+                    RibbonGroup("Paragraph") {
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(1.dp)) {
+                                RibbonSmallButton("", accent, glyph = "⇤", active = alignValue == 0) { paragraph("align", 0) }
+                                RibbonSmallButton("", accent, glyph = "≡", active = alignValue == 1) { paragraph("align", 1) }
+                                RibbonSmallButton("", accent, glyph = "⇥", active = alignValue == 2) { paragraph("align", 2) }
+                                RibbonSmallButton("", accent, glyph = "☰", active = alignValue == 3) { paragraph("align", 3) }
+                            }
+                            Row(horizontalArrangement = Arrangement.spacedBy(1.dp)) {
+                                RibbonSmallButton("Bullets", accent, glyph = "•") { paragraph("list", 1) }
+                                RibbonSmallButton("Numbering", accent, glyph = "1.") { paragraph("list", 2) }
+                                RibbonSmallButton("None", accent, glyph = "∅") { paragraph("list", 0) }
+                                Box {
+                                    RibbonSmallButton("Spacing ▾", accent, glyph = "↕") { spacingMenu = true }
+                                    DropdownMenu(spacingMenu, { spacingMenu = false }) {
+                                        listOf(100 to "1.0", 115 to "1.15", 150 to "1.5", 200 to "2.0").forEach { (v, l) ->
+                                            DropdownMenuItem(text = { Text(l) }, onClick = { spacingMenu = false; paragraph("spacing", v) })
+                                        }
+                                    }
                                 }
                             }
                         }
-                        Box {
-                            ToolChip("Size ▾", false) { sizeMenu = true }
-                            DropdownMenu(sizeMenu, { sizeMenu = false }) {
-                                listOf(8, 9, 10, 11, 12, 14, 16, 18, 20, 24, 28, 32, 36, 48).forEach { pt ->
-                                    DropdownMenuItem(text = { Text("$pt pt") }, onClick = { sizeMenu = false; replaceSpan(AbsoluteSizeSpan::class.java) { AbsoluteSizeSpan((pt * 1.33f).toInt(), true) } })
-                                }
-                                DropdownMenuItem(text = { Text("Default size") }, onClick = { sizeMenu = false; replaceSpan(AbsoluteSizeSpan::class.java, null) })
-                            }
-                        }
-                        ToolChip("A colour", false, color = Color(0xFFE5484D)) { colorPick = "text" }
-                        ToolChip("Highlight", false, color = Color(0xFFFFE066)) { colorPick = "hl" }
-                        ToolChip("⇤ Left", false) { paragraph("align", 0) }
-                        ToolChip("≡ Centre", false) { paragraph("align", 1) }
-                        ToolChip("⇥ Right", false) { paragraph("align", 2) }
-                        ToolChip("☰ Justify", false) { paragraph("align", 3) }
-                        ToolChip("• Bullets", false) { paragraph("list", 1) }
-                        ToolChip("1. Numbering", false) { paragraph("list", 2) }
-                        ToolChip("No list", false) { paragraph("list", 0) }
-                        ToolChip("Spacing 1.0", false) { paragraph("spacing", 100) }
-                        ToolChip("Spacing 1.5", false) { paragraph("spacing", 150) }
-                        ToolChip("Spacing 2.0", false) { paragraph("spacing", 200) }
-                        ToolChip("Clear format", false) {
-                            val et = editText ?: return@ToolChip
-                            pushUndo(true)
-                            val (s2, e2) = sel()
-                            listOf(StyleSpan::class.java, UnderlineSpan::class.java, StrikethroughSpan::class.java, AbsoluteSizeSpan::class.java, ForegroundColorSpan::class.java, BackgroundColorSpan::class.java, TypefaceSpan::class.java).forEach { cls ->
-                                et.text.getSpans(s2, e2, cls).forEach { sp -> if ((et.text.getSpanFlags(sp) and Spanned.SPAN_PARAGRAPH) != Spanned.SPAN_PARAGRAPH) et.text.removeSpan(sp) }
-                            }
-                            dirty = true
+                    }
+                    RibbonGroup("Styles") {
+                        StyleTile("Normal", accent, headingLevel == 0, 14) { paragraph("heading", 0) }
+                        StyleTile("Title", accent, headingLevel == 9, 20, bold = true, previewColor = accent) { paragraph("heading", 9) }
+                        StyleTile("Heading 1", accent, headingLevel == 1, 16, bold = true, previewColor = accent) { paragraph("heading", 1) }
+                        StyleTile("Heading 2", accent, headingLevel == 2, 14, bold = true, previewColor = accent) { paragraph("heading", 2) }
+                        StyleTile("Heading 3", accent, headingLevel == 3, 13, bold = true, previewColor = Color(0xFF5B6B8C)) { paragraph("heading", 3) }
+                    }
+                    RibbonGroup("Editing") {
+                        RibbonButton("Find", accent, icon = Icons.Rounded.Search) { findDialog = true }
+                        RibbonStack {
+                            RibbonSmallButton("Replace", accent, glyph = "⇄") { findDialog = true }
+                            RibbonSmallButton("Select all", accent, glyph = "▦") { clipboardOp(android.R.id.selectAll) }
+                            RibbonSmallButton("$words words", accent, glyph = "123") { vm.say("$words words · ~$pagesEst page(s) · ${(words + 199) / 200} min read") }
                         }
                     }
-                    "Insert" -> {
-                        ToolChip("Picture", false) { imagePicker.launch("image/*") }
-                        ToolChip("Table", false) { tableDialog = true }
-                        ToolChip("+ Row", false) { tableRowOp(true, false, false) }
-                        ToolChip("− Row", false) { tableRowOp(false, false, true) }
-                        ToolChip("+ Column", false) { tableRowOp(false, true, false) }
-                        ToolChip("− Column", false) { deleteTableCol() }
-                        ToolChip("Cell shade", false, color = Color(0xFFDCE6F1)) { colorPick = "hl" }
-                        ToolChip("Hyperlink", false) { linkDialog = true }
-                        ToolChip("Page break", false) {
-                            val et = editText ?: return@ToolChip
-                            pushUndo(true)
-                            val at = et.selectionStart.coerceAtLeast(0)
-                            et.text.insert(at, "\n\u000C\n")
-                            et.text.setSpan(PageBreakSpan(), at + 1, at + 3, Spanned.SPAN_PARAGRAPH)
-                            et.setSelection(at + 3)
-                            dirty = true
+                }
+                "Insert" -> {
+                    RibbonGroup("Pages") {
+                        RibbonButton("Page break", accent, icon = Icons.Rounded.Description) { insertPageBreak() }
+                        RibbonStack {
+                            RibbonSmallButton("Divider", accent, glyph = "—") { insertAtCursor("\n————————————————\n") }
+                            RibbonSmallButton("Date & time", accent, icon = Icons.Rounded.Schedule) { insertAtCursor(java.text.DateFormat.getDateTimeInstance().format(java.util.Date())) }
                         }
-                        ToolChip("Text box", false) { paragraph("box", 1) }
-                        ToolChip("No box", false) { paragraph("box", 0) }
-                        ToolChip("Date & time", false) { insertAtCursor(java.text.DateFormat.getDateTimeInstance().format(java.util.Date())) }
-                        ToolChip("— Divider", false) { insertAtCursor("\n————————————————\n") }
                     }
-                    "Layout" -> {
-                        ToolChip("A4", pageW == 11906 || pageH == 11906) { val land = pageW > pageH; pageW = if (land) 16838 else 11906; pageH = if (land) 11906 else 16838; dirty = true }
-                        ToolChip("Letter", pageW == 12240 || pageH == 12240) { val land = pageW > pageH; pageW = if (land) 15840 else 12240; pageH = if (land) 12240 else 15840; dirty = true }
-                        ToolChip("Portrait", pageH >= pageW) { if (pageW > pageH) { val t = pageW; pageW = pageH; pageH = t }; dirty = true }
-                        ToolChip("Landscape", pageW > pageH) { if (pageH > pageW) { val t = pageW; pageW = pageH; pageH = t }; dirty = true }
-                        ToolChip("Narrow margins", marginTwips == 720) { marginTwips = 720; dirty = true }
-                        ToolChip("Normal margins", marginTwips == 1440) { marginTwips = 1440; dirty = true }
-                        ToolChip("Wide margins", marginTwips == 2160) { marginTwips = 2160; dirty = true }
-                    }
-                    else -> {
-                        ToolChip("$words words", false) { vm.say("$words words · ~${maxOf(1, (words + 449) / 450)} page(s) · ${(words + 199) / 200} min read") }
-                        ToolChip("Find & replace", false) { findDialog = true }
-                        ToolChip("UPPERCASE", false) {
-                            val et = editText ?: return@ToolChip
-                            val (a, b2) = sel()
-                            if (a == b2) vm.say("Select text first") else { pushUndo(true); et.text.replace(a, b2, et.text.substring(a, b2).uppercase()); et.setSelection(a, b2); dirty = true }
+                    RibbonGroup("Tables") {
+                        RibbonButton("Table", accent, icon = Icons.Rounded.TableChart) { tableDialog = true }
+                        RibbonStack {
+                            RibbonSmallButton("+ Row", accent, glyph = "↧") { tableRowOp(true, false, false) }
+                            RibbonSmallButton("− Row", accent, glyph = "↥") { tableRowOp(false, false, true) }
+                            RibbonSmallButton("Cell shade", accent, glyph = "▣", glyphColor = Color(0xFF7FA6D9)) { colorPick = "hl" }
                         }
-                        ToolChip("lowercase", false) {
-                            val et = editText ?: return@ToolChip
-                            val (a, b2) = sel()
-                            if (a == b2) vm.say("Select text first") else { pushUndo(true); et.text.replace(a, b2, et.text.substring(a, b2).lowercase()); et.setSelection(a, b2); dirty = true }
+                        RibbonStack {
+                            RibbonSmallButton("+ Column", accent, glyph = "↦") { tableRowOp(false, true, false) }
+                            RibbonSmallButton("− Column", accent, glyph = "↤") { deleteTableCol() }
+                        }
+                    }
+                    RibbonGroup("Illustrations") {
+                        RibbonButton("Picture", accent, icon = Icons.Rounded.Image) { imagePicker.launch("image/*") }
+                    }
+                    RibbonGroup("Links") {
+                        RibbonButton("Hyperlink", accent, icon = Icons.Rounded.Link) { linkDialog = true }
+                    }
+                    RibbonGroup("Text") {
+                        RibbonButton("Text box", accent, glyph = "▭") { paragraph("box", 1) }
+                        RibbonStack {
+                            RibbonSmallButton("No box", accent, glyph = "∅") { paragraph("box", 0) }
+                            RibbonSmallButton("Date & time", accent, icon = Icons.Rounded.Schedule) { insertAtCursor(java.text.DateFormat.getDateTimeInstance().format(java.util.Date())) }
+                        }
+                    }
+                }
+                "Layout" -> {
+                    RibbonGroup("Page Setup") {
+                        RibbonStack {
+                            RibbonSmallButton("A4", accent, glyph = "▯", active = pageW == 11906 || pageH == 11906) { val land = pageW > pageH; pageW = if (land) 16838 else 11906; pageH = if (land) 11906 else 16838; dirty = true }
+                            RibbonSmallButton("Letter", accent, glyph = "▯", active = pageW == 12240 || pageH == 12240) { val land = pageW > pageH; pageW = if (land) 15840 else 12240; pageH = if (land) 12240 else 15840; dirty = true }
+                        }
+                        RibbonStack {
+                            RibbonSmallButton("Portrait", accent, glyph = "▯", active = pageH >= pageW) { if (pageW > pageH) { val t = pageW; pageW = pageH; pageH = t }; dirty = true }
+                            RibbonSmallButton("Landscape", accent, glyph = "▭", active = pageW > pageH) { if (pageH > pageW) { val t = pageW; pageW = pageH; pageH = t }; dirty = true }
+                        }
+                        RibbonStack {
+                            RibbonSmallButton("Narrow margins", accent, glyph = "▭", active = marginTwips == 720) { marginTwips = 720; dirty = true }
+                            RibbonSmallButton("Normal margins", accent, glyph = "▭", active = marginTwips == 1440) { marginTwips = 1440; dirty = true }
+                            RibbonSmallButton("Wide margins", accent, glyph = "▭", active = marginTwips == 2160) { marginTwips = 2160; dirty = true }
+                        }
+                    }
+                    RibbonGroup("Paragraph") {
+                        RibbonStack {
+                            RibbonSmallButton("Spacing 1.0", accent, glyph = "↕") { paragraph("spacing", 100) }
+                            RibbonSmallButton("Spacing 1.5", accent, glyph = "↕") { paragraph("spacing", 150) }
+                            RibbonSmallButton("Spacing 2.0", accent, glyph = "↕") { paragraph("spacing", 200) }
+                        }
+                    }
+                }
+                "Review" -> {
+                    RibbonGroup("Proofing") {
+                        RibbonButton("Word count", accent, glyph = "123") { vm.say("$words words · ~$pagesEst page(s) · ${(words + 199) / 200} min read") }
+                    }
+                    RibbonGroup("Editing") {
+                        RibbonButton("Find & replace", accent, icon = Icons.Rounded.Search) { findDialog = true }
+                        RibbonStack {
+                            RibbonSmallButton("UPPERCASE", accent, glyph = "AA") { changeCase("UPPERCASE") }
+                            RibbonSmallButton("lowercase", accent, glyph = "aa") { changeCase("lowercase") }
+                            RibbonSmallButton("Title Case", accent, glyph = "Aa") { changeCase("Title Case") }
+                        }
+                    }
+                }
+                else -> { // View
+                    RibbonGroup("Zoom") {
+                        RibbonButton("Fit page", accent, icon = Icons.Rounded.Description) { applyZoom(fitPageZoom()) }
+                        RibbonStack {
+                            RibbonSmallButton("Fit width", accent, glyph = "↔") { applyZoom(1f) }
+                            RibbonSmallButton("100%", accent, glyph = "%") { applyZoom(actualSizeZoom()) }
+                        }
+                        RibbonStack {
+                            RibbonSmallButton("Zoom in", accent, icon = Icons.Rounded.ZoomIn) { applyZoom(zoom * 1.25f) }
+                            RibbonSmallButton("Zoom out", accent, icon = Icons.Rounded.ZoomOut) { applyZoom(zoom / 1.25f) }
+                        }
+                    }
+                    RibbonGroup("Show") {
+                        RibbonButton("Ruler", accent, icon = Icons.Rounded.Rule, active = showRuler) { showRuler = !showRuler }
+                        RibbonStack {
+                            RibbonSmallButton("Hide ribbon", accent, glyph = "⌃") { ribbonCollapsed = true }
+                            RibbonSmallButton("Page $currentPage of $pagesEst", accent, glyph = "▯") { vm.say("Page $currentPage of $pagesEst · $words words") }
                         }
                     }
                 }
@@ -635,55 +830,107 @@ fun DocEditor(vm: VaultViewModel, file: FileEntity, onClose: () -> Unit) {
         }
 
         val c = content
-        Box(Modifier.weight(1f).fillMaxWidth().background(if (isDocx || isRtf) Color(0xFFE9ECF1) else cs.background)
-            .pinchZoom { factor, _ -> applyZoom(zoom * factor) }
-            .observeDoubleTap { applyZoom(toggledZoom(zoom, 1.8f)) }) {
+        BoxWithConstraints(
+            Modifier.weight(1f).fillMaxWidth().background(OfficePalette.Canvas)
+                .pinchZoom { factor, _ -> applyZoom(zoom * factor) }
+                .observeDoubleTap { applyZoom(toggledZoom(zoom, 1.8f)) }
+        ) {
+            canvasWdp = maxWidth.value
+            canvasHdp = maxHeight.value
             when {
                 error != null -> Column(Modifier.align(Alignment.Center).padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(error!!, color = cs.onBackground)
+                    Text(error!!, color = OfficePalette.Ink)
                     TextButton(onClick = { vm.openExternally(ctx, file) }) { Text("Open in another app") }
                 }
                 c == null -> CircularProgressIndicator(Modifier.align(Alignment.Center))
-                else -> Surface(
-                    shape = RoundedCornerShape(if (isDocx || isRtf) 6.dp else 0.dp), color = Color.White, shadowElevation = if (isDocx || isRtf) 3.dp else 0.dp,
-                    modifier = Modifier.fillMaxSize().padding(if (isDocx || isRtf) 10.dp else 0.dp)
+                else -> Box(
+                    Modifier.fillMaxSize().horizontalScroll(hScroll, enabled = pageWidthDp > canvasWdp - 28f)
                 ) {
-                    AndroidView(
-                        factory = { cx ->
-                            EditText(cx).apply {
-                                background = null
-                                gravity = Gravity.TOP or Gravity.START
-                                setTextColor(android.graphics.Color.rgb(27, 31, 39))
-                                setHintTextColor(android.graphics.Color.GRAY)
-                                hint = "Start typing…"
-                                textSize = 16f
-                                val p = ((marginTwips / 1440f * 72f) * density / 2.5f).toInt().coerceIn(12, 72)
-                                setPadding(p, p, p, p)
-                                inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
-                                isSingleLine = false
-                                setHorizontallyScrolling(false)
-                                isVerticalScrollBarEnabled = true
-                                if (!isDocx && !isRtf) typeface = Typeface.MONOSPACE
-                                setText(c, android.widget.TextView.BufferType.EDITABLE)
-                                words = c.toString().split(Regex("\\s+")).count { it.isNotBlank() }
-                                addTextChangedListener(object : TextWatcher {
-                                    override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) { if (!restoring) pushUndo() }
-                                    override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
-                                    override fun afterTextChanged(s: Editable?) {
-                                        if (!restoring) dirty = true
-                                        words = s?.toString()?.split(Regex("\\s+"))?.count { it.isNotBlank() } ?: 0
+                    Column(
+                        Modifier.width(maxOf(pageWidthDp + 28f, canvasWdp).dp).fillMaxSize(),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        if (showRuler && rich) DocRuler(Modifier.width(pageWidthDp.dp).height(22.dp), pageW, marginTwips)
+                        Box(Modifier.width(pageWidthDp.dp).weight(1f)) {
+                            // white sheets with shadows and grey gaps, scrolling with the text
+                            Canvas(Modifier.fillMaxSize()) {
+                                val marginPx = marginDp * density
+                                var y = 10f * density - scrollYpx
+                                while (y < size.height) {
+                                    if (y + pageHeightPx > 0f) {
+                                        drawRect(Color.Black.copy(alpha = 0.28f), Offset(3f * density, y + 4f * density), Size(size.width, pageHeightPx))
+                                        drawRect(Color.White, Offset(0f, y), Size(size.width, pageHeightPx))
+                                        // margin corner marks
+                                        val mark = Color(0xFFB9C0CC)
+                                        val len = 12f * density
+                                        val xs = listOf(marginPx, size.width - marginPx)
+                                        val ys = listOf(y + marginPx, y + pageHeightPx - marginPx)
+                                        for (mx in xs) for (my in ys) {
+                                            val dx = if (mx < size.width / 2f) -len else len
+                                            val dy = if (my < y + pageHeightPx / 2f) -len else len
+                                            drawLine(mark, Offset(mx, my), Offset(mx + dx, my), 1.2f * density)
+                                            drawLine(mark, Offset(mx, my), Offset(mx, my + dy), 1.2f * density)
+                                        }
                                     }
-                                })
-                                editText = this
+                                    y += pageHeightPx + gapPx
+                                }
                             }
-                        },
-                        modifier = Modifier.fillMaxSize()
-                    )
+                            AndroidView(
+                                factory = { cx ->
+                                    OfficeEditText(cx).apply {
+                                        background = null
+                                        gravity = Gravity.TOP or Gravity.START
+                                        setTextColor(android.graphics.Color.rgb(27, 31, 39))
+                                        setHintTextColor(android.graphics.Color.GRAY)
+                                        hint = "Start typing…"
+                                        textSize = 16f
+                                        inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
+                                        isSingleLine = false
+                                        setHorizontallyScrolling(false)
+                                        isVerticalScrollBarEnabled = true
+                                        if (!rich) typeface = Typeface.MONOSPACE
+                                        setText(c, android.widget.TextView.BufferType.EDITABLE)
+                                        words = c.toString().split(Regex("\\s+")).count { it.isNotBlank() }
+                                        addTextChangedListener(object : TextWatcher {
+                                            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) { if (!restoring) pushUndo() }
+                                            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
+                                            override fun afterTextChanged(s: Editable?) {
+                                                if (!restoring) dirty = true
+                                                words = s?.toString()?.split(Regex("\\s+"))?.count { it.isNotBlank() } ?: 0
+                                                post { textHeightPx = layout?.height ?: textHeightPx }
+                                            }
+                                        })
+                                        setOnScrollChangeListener { _, _, sy, _, _ ->
+                                            scrollYpx = sy
+                                            textHeightPx = layout?.height ?: textHeightPx
+                                        }
+                                        onSelChanged = { selTick++ }
+                                        post { textHeightPx = layout?.height ?: 0 }
+                                        editText = this
+                                    }
+                                },
+                                update = { et ->
+                                    et.textSize = 16f * zoom
+                                    val mp = (marginDp * density).toInt()
+                                    et.setPadding(mp, mp + (10f * density).toInt(), mp, mp)
+                                },
+                                modifier = Modifier.fillMaxSize()
+                            )
+                        }
+                        Spacer(Modifier.height(6.dp))
+                    }
                 }
             }
         }
-        ZoomBar(zoom, 0.4f, 3f, onZoom = { applyZoom(it) },
-            onFitPage = { applyZoom(0.75f) }, onFitWidth = { applyZoom(1f) }, onActualSize = { applyZoom(1f) })
+        OfficeStatusBar(
+            accent, zoom, 0.35f, 3f, onZoom = { applyZoom(it) },
+            onFitPage = { applyZoom(fitPageZoom()) },
+            onFitWidth = { applyZoom(1f) },
+            onActualSize = { applyZoom(actualSizeZoom()) }
+        ) {
+            StatusText("Page $currentPage/$pagesEst")
+            StatusText("$words words") { vm.say("$words words · ~$pagesEst page(s) · ${(words + 199) / 200} min read") }
+        }
     }
 
     draftOffer?.let { draft ->
@@ -829,5 +1076,49 @@ fun DocEditor(vm: VaultViewModel, file: FileEntity, onClose: () -> Unit) {
                 }
             }
         )
+    }
+}
+
+/** EditText that reports selection moves so ribbon toggles can follow the cursor. */
+private class OfficeEditText(ctx: android.content.Context) : EditText(ctx) {
+    var onSelChanged: (() -> Unit)? = null
+    override fun onSelectionChanged(selStart: Int, selEnd: Int) {
+        super.onSelectionChanged(selStart, selEnd)
+        onSelChanged?.invoke()
+    }
+}
+
+/** Horizontal ruler over the sheet: centimetre ticks, shaded margins, margin markers. */
+@Composable
+private fun DocRuler(modifier: Modifier, pageWTwips: Int, marginTwips: Int) {
+    val measurer = rememberTextMeasurer()
+    Canvas(modifier.background(Color(0xFFEDEFF2))) {
+        val marginPx = size.width * marginTwips / pageWTwips
+        drawRect(Color.White, Offset(marginPx, 0f), Size(size.width - 2f * marginPx, size.height))
+        val cmTotal = pageWTwips / 567f
+        val pxPerCm = size.width / cmTotal
+        val tick = Color(0xFF8A9099)
+        val style = TextStyle(color = tick, fontSize = 8.sp)
+        var mm = 0
+        while (mm <= (cmTotal * 10).toInt()) {
+            val x = mm / 10f * pxPerCm
+            val h = when {
+                mm % 10 == 0 -> size.height * 0.45f
+                mm % 5 == 0 -> size.height * 0.30f
+                else -> size.height * 0.18f
+            }
+            drawLine(tick, Offset(x, size.height), Offset(x, size.height - h), 1f)
+            if (mm % 10 == 0 && mm > 0) {
+                val l = measurer.measure("${mm / 10}", style)
+                drawText(l, topLeft = Offset(x - l.size.width / 2f, 1f))
+            }
+            mm++
+        }
+        for (x in listOf(marginPx, size.width - marginPx)) {
+            val path = Path().apply {
+                moveTo(x - 5f, 0f); lineTo(x + 5f, 0f); lineTo(x, 7f); close()
+            }
+            drawPath(path, OfficePalette.Word)
+        }
     }
 }

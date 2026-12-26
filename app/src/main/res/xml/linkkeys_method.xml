@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- LinkKeys input method declaration. Subtypes let Android offer the right language
+     and show LinkKeys correctly in system keyboard settings. -->
+<input-method xmlns:android="http://schemas.android.com/apk/res/android"
+    android:settingsActivity="com.blacklabs.linkbin.MainActivity"
+    android:supportsSwitchingToNextInputMethod="true">
+
+    <subtype
+        android:label="English"
+        android:imeSubtypeLocale="en_US"
+        android:imeSubtypeMode="keyboard" />
+    <subtype
+        android:label="اردو"
+        android:imeSubtypeLocale="ur_PK"
+        android:imeSubtypeMode="keyboard" />
+    <subtype
+        android:label="العربية"
+        android:imeSubtypeLocale="ar_SA"
+        android:imeSubtypeMode="keyboard" />
+    <subtype
+        android:label="हिन्दी"
+        android:imeSubtypeLocale="hi_IN"
+        android:imeSubtypeMode="keyboard" />
+    <subtype
+        android:label="Voice"
+        android:imeSubtypeLocale="en_US"
+        android:imeSubtypeMode="voice" />
+</input-method>

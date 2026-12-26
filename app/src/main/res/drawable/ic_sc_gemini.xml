@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- LinkBin shortcut logo: gemini. Colourful tile, glyph only, no letters. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <path android:fillColor="#FF2B3A8F" android:pathData="M28,2 h52 a26,26 0 0 1 26,26 v52 a26,26 0 0 1 -26,26 h-52 a26,26 0 0 1 -26,-26 v-52 a26,26 0 0 1 26,-26 z" />
+    <path android:fillColor="#FFFFFF" android:fillAlpha="0.14" android:pathData="M58,14 a34,34 0 1 0 68,0 a34,34 0 1 0 -68,0 z" />
+    <path android:fillColor="#FFFFFF" android:fillAlpha="0.10" android:pathData="M-16,98 a26,26 0 1 0 52,0 a26,26 0 1 0 -52,0 z" />
+    <path android:fillColor="#FF7FA8FF" android:pathData="M50,24 Q56.6,47.4 80,54 Q56.6,60.6 50,84 Q43.4,60.6 20,54 Q43.4,47.4 50,24 z" />
+    <path android:fillColor="#FFB98CFF" android:pathData="M78,17 Q80.86,27.14 91,30 Q80.86,32.86 78,43 Q75.14,32.86 65,30 Q75.14,27.14 78,17 z" />
+    <path android:fillColor="#FFFFFFFF" android:pathData="M80,67 Q81.98,74.02 89,76 Q81.98,77.98 80,85 Q78.02,77.98 71,76 Q78.02,74.02 80,67 z" />
+</vector>

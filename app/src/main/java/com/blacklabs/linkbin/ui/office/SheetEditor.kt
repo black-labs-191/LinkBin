@@ -6,7 +6,6 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import com.blacklabs.linkbin.ui.theme.ornament
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -20,9 +19,9 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
@@ -40,10 +39,24 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.Redo
 import androidx.compose.material.icons.automirrored.rounded.Undo
+import androidx.compose.material.icons.automirrored.rounded.Sort
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.ContentCut
+import androidx.compose.material.icons.rounded.ContentPaste
+import androidx.compose.material.icons.rounded.Description
+import androidx.compose.material.icons.rounded.FolderOpen
+import androidx.compose.material.icons.rounded.History
+import androidx.compose.material.icons.rounded.PictureAsPdf
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material.icons.rounded.TableChart
+import androidx.compose.material.icons.rounded.Timeline
+import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material.icons.rounded.ZoomIn
+import androidx.compose.material.icons.rounded.ZoomOut
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.MoreVert
@@ -56,7 +69,6 @@ import com.blacklabs.linkbin.ui.common.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -92,7 +104,6 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextDecoration
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.blacklabs.linkbin.VaultViewModel
@@ -107,7 +118,6 @@ import com.blacklabs.linkbin.office.OfficePdf
 import com.blacklabs.linkbin.office.Sheet
 import com.blacklabs.linkbin.office.Workbook
 import com.blacklabs.linkbin.office.Xlsx
-import com.blacklabs.linkbin.ui.theme.LocalLook
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -133,7 +143,6 @@ private class SheetSel(val r: Int, val c: Int, val r2: Int, val c2: Int) {
 fun SheetEditor(vm: VaultViewModel, file: FileEntity, onClose: () -> Unit) {
     val ctx = LocalContext.current
     val co = rememberCoroutineScope()
-    val look = LocalLook.current
     val cs = MaterialTheme.colorScheme
     val isCsv = file.name.endsWith(".csv", true) || file.name.endsWith(".tsv", true) || file.name.endsWith(".txt", true)
     var wb by remember { mutableStateOf<Workbook?>(null) }
@@ -155,6 +164,9 @@ fun SheetEditor(vm: VaultViewModel, file: FileEntity, onClose: () -> Unit) {
     var renameSheet by remember { mutableStateOf<Int?>(null) }
     var renameFile by remember { mutableStateOf(false) }
     var ribbonTab by remember { mutableStateOf("Home") }
+    var ribbonCollapsed by remember { mutableStateOf(false) }
+    var gotoCell by remember { mutableStateOf(false) }
+    val uiDensity = LocalDensity.current.density
     var chartType by remember { mutableStateOf<String?>(null) }
     var filterDialog by remember { mutableStateOf(false) }
     var condDialog by remember { mutableStateOf(false) }
@@ -355,70 +367,107 @@ fun SheetEditor(vm: VaultViewModel, file: FileEntity, onClose: () -> Unit) {
             }
         }
     }
+
+    fun exportPdfSheet() {
+        co.launch {
+            val out = File(ctx.cacheDir, name.substringBeforeLast('.') + ".pdf")
+            withContext(Dispatchers.IO) { OfficePdf.sheetToPdf(book, sheet, out) }
+            vm.addToLibrary(out, out.name, "application/pdf", file.folderId, move = true, message = "PDF saved in LinkBin")
+        }
+    }
+    fun printSheet() {
+        co.launch {
+            val out = File(ctx.cacheDir, name.substringBeforeLast('.') + ".pdf")
+            withContext(Dispatchers.IO) { OfficePdf.sheetToPdf(book, sheet, out) }
+            printPdfFile(ctx, out, name)
+        }
+    }
+    fun saveToPhone() {
+        co.launch {
+            if (dirty) withContext(Dispatchers.IO) { if (isCsv) File(file.path).writeText(Csv.write(book, sheet)) else Xlsx.write(File(file.path), book) }
+            dirty = false
+            exportTarget.value = File(file.path); saver.launch(name)
+        }
+    }
+    fun selectionSummary() {
+        if ((sel.bottom - sel.top + 1L) * (sel.right - sel.left + 1L) > 10000L) {
+            vm.say("Select up to 10,000 cells")
+        } else {
+            val nums = ArrayList<Double>()
+            for (r in sel.top..sel.bottom) for (c in sel.left..sel.right)
+                (ev.value(r, c) as? Number)?.let { nums.add(it.toDouble()) }
+            statistics = if (nums.isEmpty()) "No numeric values in the selection."
+                else listOf("Numbers   ${nums.size}", "Sum   ${nums.sum()}", "Average   ${nums.average()}",
+                    "Minimum   ${nums.minOrNull()}", "Maximum   ${nums.maxOrNull()}").joinToString("\n")
+        }
+    }
+    /** Inserts =FN(range) over the numbers above (or to the left of) the cursor. */
+    fun insertAggregate(fn: String) {
+        var r0 = sel.r - 1
+        while (r0 >= 0 && ev.value(r0, sel.c) is Double) r0--
+        val f = if (r0 < sel.r - 1) "=$fn(${CellRef.name(r0 + 1, sel.c)}:${CellRef.name(sel.r - 1, sel.c)})" else {
+            var c0 = sel.c - 1
+            while (c0 >= 0 && ev.value(sel.r, c0) is Double) c0--
+            if (c0 < sel.c - 1) "=$fn(${CellRef.name(sel.r, c0 + 1)}:${CellRef.name(sel.r, sel.c - 1)})" else "=$fn()"
+        }
+        edit = TextFieldValue(f, androidx.compose.ui.text.TextRange(f.length)); commit(false)
+    }
+    fun sortSel(ascending: Boolean) {
+        snapshot()
+        val r0 = if (sel.single) maxOf(sheet.freezeRows, 0) else sel.top
+        val r1 = if (sel.single) sheet.usedRows() - 1 else sel.bottom
+        if (r1 > r0) sheet.sortRows(r0, r1, sel.c, ascending, book); changed(); loadEdit()
+    }
+    fun clearSel() { snapshot(); for (r in sel.top..sel.bottom) for (c in sel.left..sel.right) sheet.set(r, c, ""); changed(); loadEdit() }
+    fun cutSel() { copySel(); clearSel() }
+    fun fitColumnsZoom(): Float {
+        val columns = sheet.usedCols().coerceIn(1, 100)
+        val width = (0 until columns).sumOf { (sheet.colWidths[it] ?: 96f).toDouble() }
+        return ((ctx.resources.configuration.screenWidthDp / (46.0 + width)).toFloat()).coerceIn(.4f, 2f)
+    }
+
     BackHandler { if (dirty) confirmExit = true else onClose() }
     LaunchedEffect(Unit) { loadEdit() }
 
-    Column(Modifier.fillMaxSize().background(cs.background).statusBarsPadding().navigationBarsPadding().imePadding()) {
-        // top bar
-        Row(Modifier.fillMaxWidth().background(androidx.compose.ui.graphics.Brush.horizontalGradient(listOf(cs.primaryContainer, cs.surface))).padding(horizontal = 4.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = { if (dirty) confirmExit = true else onClose() }) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back") }
-            Column(Modifier.weight(1f).clickable { renameFile = true }) {
-                Text(name, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text((if (dirty) "Unsaved · " else "") + "${sel.bottom - sel.top + 1} rows × ${sel.right - sel.left + 1} columns", fontSize = 11.sp, color = cs.onSurfaceVariant)
-            }
+    val accent = OfficePalette.Excel
+    val st = sheet.style(sel.r, sel.c)
+    // selection totals for the status bar, like a desktop spreadsheet
+    val selNums = remember(ver, sel, sheetIdx) {
+        if ((sel.bottom - sel.top + 1L) * (sel.right - sel.left + 1L) > 10000L) emptyList()
+        else buildList {
+            for (r in sel.top..sel.bottom) for (c in sel.left..sel.right)
+                (ev.value(r, c) as? Number)?.let { add(it.toDouble()) }
+        }
+    }
+
+    Column(Modifier.fillMaxSize().background(Color.White).statusBarsPadding().navigationBarsPadding().imePadding()) {
+        OfficeTitleBar(
+            accent, Icons.Rounded.TableChart, name,
+            (if (dirty) "Unsaved changes" else "Saved") + " · ${sheet.name} · " +
+                "${sel.bottom - sel.top + 1} rows × ${sel.right - sel.left + 1} columns",
+            onBack = { if (dirty) confirmExit = true else onClose() },
+            onTitleClick = { renameFile = true }
+        ) {
             IconButton(onClick = {
                 val u = undo.removeLastOrNull()
                 if (u != null) { redo.add(sheetIdx to sheet.copy()); book.sheets[u.first] = u.second; sheetIdx = u.first; changed(); loadEdit() }
-            }, enabled = undo.isNotEmpty()) { Icon(Icons.AutoMirrored.Rounded.Undo, "Undo") }
+            }, enabled = undo.isNotEmpty()) { Icon(Icons.AutoMirrored.Rounded.Undo, "Undo", tint = Color.White) }
             IconButton(onClick = {
                 val u = redo.removeLastOrNull()
                 if (u != null) { undo.add(sheetIdx to sheet.copy()); book.sheets[u.first] = u.second; sheetIdx = u.first; changed(); loadEdit() }
-            }, enabled = redo.isNotEmpty()) { Icon(Icons.AutoMirrored.Rounded.Redo, "Redo") }
-            IconButton(onClick = { commit(false); save() }) { Icon(Icons.Rounded.Save, "Save", tint = if (dirty) cs.primary else cs.onSurface) }
+            }, enabled = redo.isNotEmpty()) { Icon(Icons.AutoMirrored.Rounded.Redo, "Redo", tint = Color.White) }
+            IconButton(onClick = { commit(false); save() }) { Icon(Icons.Rounded.Save, "Save", tint = if (dirty) Color(0xFFFFE066) else Color.White) }
             Box {
-                IconButton(onClick = { menu = true }) { Icon(Icons.Rounded.MoreVert, "More") }
+                IconButton(onClick = { menu = true }) { Icon(Icons.Rounded.MoreVert, "More", tint = Color.White) }
                 DropdownMenu(menu, { menu = false }) {
                     DropdownMenuItem(text = { Text("Save a copy as Excel (.xlsx)") }, onClick = { menu = false; saveCopy(false) })
                     DropdownMenuItem(text = { Text("Save a copy as CSV") }, onClick = { menu = false; saveCopy(true) })
-                    DropdownMenuItem(text = { Text("Export as PDF") }, onClick = {
-                        menu = false
-                        co.launch {
-                            val out = File(ctx.cacheDir, name.substringBeforeLast('.') + ".pdf")
-                            withContext(Dispatchers.IO) { OfficePdf.sheetToPdf(book, sheet, out) }
-                            vm.addToLibrary(out, out.name, "application/pdf", file.folderId, move = true, message = "PDF saved in LinkBin")
-                        }
-                    })
-                    DropdownMenuItem(text = { Text("Save to phone…") }, onClick = {
-                        menu = false
-                        co.launch {
-                            if (dirty) withContext(Dispatchers.IO) { if (isCsv) File(file.path).writeText(Csv.write(book, sheet)) else Xlsx.write(File(file.path), book) }
-                            dirty = false
-                            exportTarget.value = File(file.path); saver.launch(name)
-                        }
-                    })
+                    DropdownMenuItem(text = { Text("Export as PDF") }, onClick = { menu = false; exportPdfSheet() })
+                    DropdownMenuItem(text = { Text("Save to phone…") }, onClick = { menu = false; saveToPhone() })
                     DropdownMenuItem(text = { Text("Share") }, onClick = { menu = false; save { vm.shareFile(ctx, file) } })
-                    DropdownMenuItem(text = { Text("Print") }, onClick = {
-                        menu = false
-                        co.launch {
-                            val out = File(ctx.cacheDir, name.substringBeforeLast('.') + ".pdf")
-                            withContext(Dispatchers.IO) { OfficePdf.sheetToPdf(book, sheet, out) }
-                            printPdfFile(ctx, out, name)
-                        }
-                    })
+                    DropdownMenuItem(text = { Text("Print") }, onClick = { menu = false; printSheet() })
                     DropdownMenuItem(text = { Text("Recent documents") }, onClick = { menu = false; recentsDialog = true })
-                    DropdownMenuItem(text = { Text("Selection summary") }, onClick = {
-                        menu = false
-                        if ((sel.bottom - sel.top + 1L) * (sel.right - sel.left + 1L) > 10000L) {
-                            vm.say("Select up to 10,000 cells")
-                        } else {
-                            val nums = ArrayList<Double>()
-                            for (r in sel.top..sel.bottom) for (c in sel.left..sel.right)
-                                (ev.value(r, c) as? Number)?.let { nums.add(it.toDouble()) }
-                            statistics = if (nums.isEmpty()) "No numeric values in the selection."
-                                else listOf("Numbers   ${nums.size}", "Sum   ${nums.sum()}", "Average   ${nums.average()}",
-                                    "Minimum   ${nums.minOrNull()}", "Maximum   ${nums.maxOrNull()}").joinToString("\n")
-                        }
-                    })
+                    DropdownMenuItem(text = { Text("Selection summary") }, onClick = { menu = false; selectionSummary() })
                     DropdownMenuItem(text = { Text("Find & replace") }, onClick = { menu = false; findDialog = true })
                     DropdownMenuItem(text = { Text(if (sheet.freezeRows > 0) "Unfreeze top row" else "Freeze top row") }, onClick = {
                         menu = false; sheet.freezeRows = if (sheet.freezeRows > 0) 0 else 1; changed()
@@ -426,154 +475,250 @@ fun SheetEditor(vm: VaultViewModel, file: FileEntity, onClose: () -> Unit) {
                     DropdownMenuItem(text = { Text(if (sheet.freezeCols > 0) "Unfreeze first column" else "Freeze first column") }, onClick = {
                         menu = false; sheet.freezeCols = if (sheet.freezeCols > 0) 0 else 1; changed()
                     })
-                    DropdownMenuItem(text = { Text("Zoom in") }, onClick = { zoom = (zoom + 0.15f).coerceAtMost(2.2f) })
-                    DropdownMenuItem(text = { Text("Zoom out") }, onClick = { zoom = (zoom - 0.15f).coerceAtLeast(0.55f) })
                     DropdownMenuItem(text = { Text("Open in another app") }, onClick = { menu = false; save { vm.openExternally(ctx, file) } })
                 }
             }
         }
 
-        // formatting toolbar
-        com.blacklabs.linkbin.ui.common.ToolControls(CellRef.name(sel.r, sel.c), listOf("Fit columns", "100%", "Top left", "Selection")) { option ->
-            when (option) {
-                "Top left" -> { scrollX = 0f; scrollY = 0f }
-                "100%" -> zoom = 1f
-                "Selection" -> vm.say("${CellRef.name(sel.top, sel.left)} – ${CellRef.name(sel.bottom, sel.right)} · ${(sel.bottom - sel.top + 1L) * (sel.right - sel.left + 1L)} cells")
-                else -> {
-                    val columns = sheet.usedCols().coerceIn(1, 100)
-                    val width = (0 until columns).sumOf { (sheet.colWidths[it] ?: 96f).toDouble() }
-                    zoom = ((ctx.resources.configuration.screenWidthDp / (46.0 + width)).toFloat()).coerceIn(.4f, 2f)
-                    scrollX = 0f
-                }
-            }
-        }
-        val st = sheet.style(sel.r, sel.c)
-        Ribbon(listOf("Home", "Insert", "Data", "View"), ribbonTab, { ribbonTab = it }) {
+        Ribbon(listOf("File", "Home", "Insert", "Formulas", "Data", "View"), ribbonTab, { ribbonTab = it }, accent, ribbonCollapsed, { ribbonCollapsed = it }) {
             when (ribbonTab) {
+                "File" -> {
+                    RibbonGroup("Workbook") {
+                        RibbonButton("Save", accent, icon = Icons.Rounded.Save) { commit(false); save() }
+                        RibbonStack {
+                            RibbonSmallButton("Save to phone", accent, icon = Icons.Rounded.FolderOpen) { saveToPhone() }
+                            RibbonSmallButton("Share", accent, icon = Icons.Rounded.Share) { save { vm.shareFile(ctx, file) } }
+                            RibbonSmallButton("Print", accent, glyph = "⎙") { printSheet() }
+                        }
+                    }
+                    RibbonGroup("Export") {
+                        RibbonButton("Export PDF", accent, icon = Icons.Rounded.PictureAsPdf) { exportPdfSheet() }
+                        RibbonStack {
+                            RibbonSmallButton("Copy as .xlsx", accent, glyph = "X") { saveCopy(false) }
+                            RibbonSmallButton("Copy as CSV", accent, glyph = "Csv") { saveCopy(true) }
+                            RibbonSmallButton("Recent", accent, icon = Icons.Rounded.History) { recentsDialog = true }
+                        }
+                    }
+                    RibbonGroup("Open") {
+                        RibbonButton("Other app", accent, icon = Icons.Rounded.FolderOpen) { save { vm.openExternally(ctx, file) } }
+                    }
+                }
                 "Home" -> {
-                    ToolChip("B", st.bold, bold = true) { val on = !all { it.bold }; styleSel { it.copy(bold = on) } }
-                    ToolChip("I", st.italic, italic = true) { val on = !all { it.italic }; styleSel { it.copy(italic = on) } }
-                    ToolChip("U", st.underline, underline = true) { val on = !all { it.underline }; styleSel { it.copy(underline = on) } }
-                    ToolChip("S", st.strike, strike = true) { val on = !all { it.strike }; styleSel { it.copy(strike = on) } }
-                    ToolChip("⇤", st.align == 1) { styleSel { it.copy(align = 1) } }
-                    ToolChip("≡", st.align == 2) { styleSel { it.copy(align = 2) } }
-                    ToolChip("⇥", st.align == 3) { styleSel { it.copy(align = 3) } }
-                    ToolChip("A", false, color = st.color?.let { Color(it) } ?: cs.onSurface) { colorPick = "text" }
-                    ToolChip("▣ Fill", false, color = st.fill?.let { Color(it) }) { colorPick = "fill" }
-                    Box {
-                    ToolChip("123 ▾", false) { fmtMenu = true }
-                    DropdownMenu(fmtMenu, { fmtMenu = false }) {
-                    listOf("general" to "General", "0" to "Number 0", "0.00" to "Number 0.00", "#,##0.00" to "Thousands 1,234.00", "0%" to "Percent 12%",
-                    "0.00%" to "Percent 12.34%", "currency" to "Rupees Rs", "usd" to "Dollars $", "date" to "Date", "datetime" to "Date & time", "text" to "Text").forEach { (k, l) ->
-                    DropdownMenuItem(text = { Text(l) }, onClick = { fmtMenu = false; styleSel { s -> s.copy(format = k) } })
+                    RibbonGroup("Clipboard") {
+                        RibbonButton("Paste", accent, icon = Icons.Rounded.ContentPaste) { pasteSel() }
+                        RibbonStack {
+                            RibbonSmallButton("Cut", accent, icon = Icons.Rounded.ContentCut) { cutSel() }
+                            RibbonSmallButton("Copy", accent, icon = Icons.Rounded.ContentCopy) { copySel() }
+                        }
                     }
+                    RibbonGroup("Font") {
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(1.dp)) {
+                                RibbonSmallButton("", accent, glyph = "B", bold = true, active = st.bold) { val on = !all { it.bold }; styleSel { it.copy(bold = on) } }
+                                RibbonSmallButton("", accent, glyph = "I", italic = true, active = st.italic) { val on = !all { it.italic }; styleSel { it.copy(italic = on) } }
+                                RibbonSmallButton("", accent, glyph = "U", underline = true, active = st.underline) { val on = !all { it.underline }; styleSel { it.copy(underline = on) } }
+                                RibbonSmallButton("", accent, glyph = "S", strike = true, active = st.strike) { val on = !all { it.strike }; styleSel { it.copy(strike = on) } }
+                                RibbonSmallButton("A+", accent, glyph = "A↑") { styleSel { it.copy(size = (it.size + 1f).coerceAtMost(36f)) } }
+                                RibbonSmallButton("A−", accent, glyph = "A↓") { styleSel { it.copy(size = (it.size - 1f).coerceAtLeast(7f)) } }
+                            }
+                            Row(horizontalArrangement = Arrangement.spacedBy(1.dp)) {
+                                RibbonSmallButton("Text colour", accent, glyph = "A", glyphColor = st.color?.let { Color(it) } ?: Color(0xFFE5484D)) { colorPick = "text" }
+                                RibbonSmallButton("Fill", accent, glyph = "▣", glyphColor = st.fill?.let { Color(it) } ?: Color(0xFFFFE066)) { colorPick = "fill" }
+                                RibbonSmallButton("Border", accent, glyph = "▦", active = st.border) { val on = !all { it.border }; styleSel { it.copy(border = on) } }
+                            }
+                        }
                     }
+                    RibbonGroup("Alignment") {
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(1.dp)) {
+                                RibbonSmallButton("", accent, glyph = "⇤", active = st.align == 1) { styleSel { it.copy(align = 1) } }
+                                RibbonSmallButton("", accent, glyph = "≡", active = st.align == 2) { styleSel { it.copy(align = 2) } }
+                                RibbonSmallButton("", accent, glyph = "⇥", active = st.align == 3) { styleSel { it.copy(align = 3) } }
+                                RibbonSmallButton("Wrap", accent, glyph = "↵", active = st.wrap) { val on = !all { it.wrap }; styleSel { it.copy(wrap = on) } }
+                            }
+                            Row(horizontalArrangement = Arrangement.spacedBy(1.dp)) {
+                                RibbonSmallButton("Merge cells", accent, glyph = "▭") { mergeSel() }
+                            }
+                        }
                     }
-                    ToolChip("↵ Wrap", st.wrap) { val on = !all { it.wrap }; styleSel { it.copy(wrap = on) } }
-                    ToolChip("▦ Border", st.border) { val on = !all { it.border }; styleSel { it.copy(border = on) } }
-                    ToolChip("A+", false) { styleSel { it.copy(size = (it.size + 1f).coerceAtMost(36f)) } }
-                    ToolChip("A−", false) { styleSel { it.copy(size = (it.size - 1f).coerceAtLeast(7f)) } }
-                    ToolChip("Clear", false) { snapshot(); for (r in sel.top..sel.bottom) for (c in sel.left..sel.right) sheet.set(r, c, ""); changed(); loadEdit() }
-                    ToolChip("Clear format", false) { styleSel { CellStyle.DEFAULT } }
-                    ToolChip("Copy", false) { copySel() }
-                    ToolChip("Paste", false) { pasteSel() }
-                    ToolChip("Merge cells", false) { mergeSel() }
+                    RibbonGroup("Number") {
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(1.dp)) {
+                                Box {
+                                    RibbonSmallButton("Format ▾", accent, glyph = "123") { fmtMenu = true }
+                                    DropdownMenu(fmtMenu, { fmtMenu = false }) {
+                                        listOf("general" to "General", "0" to "Number 0", "0.00" to "Number 0.00", "#,##0.00" to "Thousands 1,234.00", "0%" to "Percent 12%",
+                                            "0.00%" to "Percent 12.34%", "currency" to "Rupees Rs", "usd" to "Dollars $", "date" to "Date", "datetime" to "Date & time", "text" to "Text").forEach { (k, l) ->
+                                            DropdownMenuItem(text = { Text(l) }, onClick = { fmtMenu = false; styleSel { s -> s.copy(format = k) } })
+                                        }
+                                    }
+                                }
+                            }
+                            Row(horizontalArrangement = Arrangement.spacedBy(1.dp)) {
+                                RibbonSmallButton("%", accent, glyph = "%", active = st.format == "0%") { styleSel { it.copy(format = "0%") } }
+                                RibbonSmallButton("Rs", accent, glyph = "Rs", active = st.format == "currency") { styleSel { it.copy(format = "currency") } }
+                                RibbonSmallButton(".00", accent, glyph = ".0", active = st.format == "0.00") { styleSel { it.copy(format = "0.00") } }
+                                RibbonSmallButton("General", accent, glyph = "G", active = st.format == "general") { styleSel { it.copy(format = "general") } }
+                            }
+                        }
+                    }
+                    RibbonGroup("Cells") {
+                        RibbonStack {
+                            RibbonSmallButton("Clear", accent, glyph = "⌫") { clearSel() }
+                            RibbonSmallButton("Clear format", accent, glyph = "A⌫") { styleSel { CellStyle.DEFAULT } }
+                        }
+                    }
+                    RibbonGroup("Editing") {
+                        RibbonButton("Find", accent, icon = Icons.Rounded.Search) { findDialog = true }
+                        RibbonStack {
+                            RibbonSmallButton("Summary", accent, glyph = "Σ") { selectionSummary() }
+                            RibbonSmallButton("Fill ↓", accent, glyph = "↓") { fillPattern(true) }
+                            RibbonSmallButton("Fill →", accent, glyph = "→") { fillPattern(false) }
+                        }
+                    }
                 }
                 "Insert" -> {
-                    ToolChip("Σ Sum", false) {
-                    // sum of the numbers above (or to the left)
-                    var r0 = sel.r - 1
-                    while (r0 >= 0 && ev.value(r0, sel.c) is Double) r0--
-                    val f = if (r0 < sel.r - 1) "=SUM(${CellRef.name(r0 + 1, sel.c)}:${CellRef.name(sel.r - 1, sel.c)})" else {
-                    var c0 = sel.c - 1
-                    while (c0 >= 0 && ev.value(sel.r, c0) is Double) c0--
-                    if (c0 < sel.c - 1) "=SUM(${CellRef.name(sel.r, c0 + 1)}:${CellRef.name(sel.r, sel.c - 1)})" else "=SUM()"
+                    RibbonGroup("Rows & Columns") {
+                        RibbonStack {
+                            RibbonSmallButton("+ Row", accent, glyph = "↧") { snapshot(); sheet.insertRow(sel.top); changed(); loadEdit() }
+                            RibbonSmallButton("− Row", accent, glyph = "↥") { snapshot(); for (k in sel.bottom downTo sel.top) sheet.deleteRow(k); changed(); loadEdit() }
+                        }
+                        RibbonStack {
+                            RibbonSmallButton("+ Column", accent, glyph = "↦") { snapshot(); sheet.insertCol(sel.left); changed(); loadEdit() }
+                            RibbonSmallButton("− Column", accent, glyph = "↤") { snapshot(); for (k in sel.right downTo sel.left) sheet.deleteCol(k); changed(); loadEdit() }
+                        }
                     }
-                    edit = TextFieldValue(f, androidx.compose.ui.text.TextRange(f.length)); commit(false)
+                    RibbonGroup("Charts") {
+                        RibbonButton("Bar chart", accent, icon = Icons.Rounded.TableChart) { chartType = "bar" }
+                        RibbonButton("Line chart", accent, icon = Icons.Rounded.Timeline) { chartType = "line" }
+                        RibbonButton("Pie chart", accent, glyph = "◔") { chartType = "pie" }
                     }
-                    ToolChip("fx", false) { fxDialog = true }
-                    ToolChip("+ Row", false) { snapshot(); sheet.insertRow(sel.top); changed(); loadEdit() }
-                    ToolChip("+ Col", false) { snapshot(); sheet.insertCol(sel.left); changed(); loadEdit() }
-                    ToolChip("− Row", false) { snapshot(); for (k in sel.bottom downTo sel.top) sheet.deleteRow(k); changed(); loadEdit() }
-                    ToolChip("− Col", false) { snapshot(); for (k in sel.right downTo sel.left) sheet.deleteCol(k); changed(); loadEdit() }
-                    ToolChip("Bar chart", false) { chartType = "bar" }
-                    ToolChip("Line chart", false) { chartType = "line" }
-                    ToolChip("Pie chart", false) { chartType = "pie" }
+                    RibbonGroup("Function") {
+                        RibbonButton("Function", accent, glyph = "fx") { fxDialog = true }
+                        RibbonButton("AutoSum", accent, glyph = "Σ") { insertAggregate("SUM") }
+                    }
+                }
+                "Formulas" -> {
+                    RibbonGroup("Function Library") {
+                        RibbonButton("Insert function", accent, glyph = "fx") { fxDialog = true }
+                        RibbonStack {
+                            RibbonSmallButton("Sum", accent, glyph = "Σ") { insertAggregate("SUM") }
+                            RibbonSmallButton("Average", accent, glyph = "x̄") { insertAggregate("AVERAGE") }
+                            RibbonSmallButton("Count", accent, glyph = "#") { insertAggregate("COUNT") }
+                        }
+                        RibbonStack {
+                            RibbonSmallButton("Max", accent, glyph = "↑") { insertAggregate("MAX") }
+                            RibbonSmallButton("Min", accent, glyph = "↓") { insertAggregate("MIN") }
+                        }
+                    }
+                    RibbonGroup("Calculation") {
+                        RibbonButton("Summary", accent, glyph = "Σ=") { selectionSummary() }
+                    }
                 }
                 "Data" -> {
-                    ToolChip("Sort A→Z", false) {
-                    snapshot()
-                    val r0 = if (sel.single) maxOf(sheet.freezeRows, 0) else sel.top
-                    val r1 = if (sel.single) sheet.usedRows() - 1 else sel.bottom
-                    if (r1 > r0) sheet.sortRows(r0, r1, sel.c, true, book); changed(); loadEdit()
+                    RibbonGroup("Sort & Filter") {
+                        RibbonButton("Sort A→Z", accent, icon = Icons.AutoMirrored.Rounded.Sort) { sortSel(true) }
+                        RibbonStack {
+                            RibbonSmallButton("Sort Z→A", accent, glyph = "Z↓") { sortSel(false) }
+                            RibbonSmallButton("Filter", accent, icon = Icons.Rounded.Tune) { filterDialog = true }
+                            RibbonSmallButton("Show all rows", accent, glyph = "☰") { sheet.hiddenRows.clear(); changed() }
+                        }
                     }
-                    ToolChip("Sort Z→A", false) {
-                    snapshot()
-                    val r0 = if (sel.single) maxOf(sheet.freezeRows, 0) else sel.top
-                    val r1 = if (sel.single) sheet.usedRows() - 1 else sel.bottom
-                    if (r1 > r0) sheet.sortRows(r0, r1, sel.c, false, book); changed(); loadEdit()
+                    RibbonGroup("Data Tools") {
+                        RibbonStack {
+                            RibbonSmallButton("Fill ↓", accent, glyph = "↓") { fillPattern(true) }
+                            RibbonSmallButton("Fill →", accent, glyph = "→") { fillPattern(false) }
+                            RibbonSmallButton("Find & replace", accent, icon = Icons.Rounded.Search) { findDialog = true }
+                        }
+                        RibbonStack {
+                            RibbonSmallButton("Conditional", accent, glyph = "▦") { condDialog = true }
+                            RibbonSmallButton("Clear conditional", accent, glyph = "∅") { snapshot(); sheet.condRules.clear(); changed() }
+                        }
                     }
-                    ToolChip("Fill ↓", false) { fillPattern(true); return@ToolChip
-                    
-                    if (!sel.single) {
-                    snapshot()
-                    for (c in sel.left..sel.right) {
-                    val src = sheet.raw(sel.top, c); val stl = sheet.style(sel.top, c)
-                    for (r in sel.top + 1..sel.bottom) { sheet.set(r, c, shiftFormula(src, r - sel.top, 0)); sheet.setStyle(r, c, stl) }
-                    }
-                    changed()
-                    } else vm.say("Long-press another cell to select a range first")
-                    }
-                    ToolChip("Fill →", false) { fillPattern(false) }
-                    ToolChip("Filter…", false) { filterDialog = true }
-                    ToolChip("Show all rows", false) { sheet.hiddenRows.clear(); changed() }
-                    ToolChip("Conditional…", false) { condDialog = true }
-                    ToolChip("Clear conditional", false) { snapshot(); sheet.condRules.clear(); changed() }
-                    ToolChip("Find & replace", false) { findDialog = true }
                 }
-                "View" -> {
-                    ToolChip("Width −", false) { val w = sheet.colWidths[sel.c] ?: 96f; sheet.colWidths[sel.c] = (w - 16f).coerceAtLeast(36f); changed() }
-                    ToolChip("Width +", false) { val w = sheet.colWidths[sel.c] ?: 96f; sheet.colWidths[sel.c] = (w + 16f).coerceAtMost(480f); changed() }
-                    ToolChip(if (sheet.freezeRows > 0) "Unfreeze row" else "Freeze top row", sheet.freezeRows > 0) { sheet.freezeRows = if (sheet.freezeRows > 0) 0 else 1; changed() }
-                    ToolChip(if (sheet.freezeCols > 0) "Unfreeze column" else "Freeze first column", sheet.freezeCols > 0) { sheet.freezeCols = if (sheet.freezeCols > 0) 0 else 1; changed() }
-                    ToolChip("Height +", false) { val h = sheet.rowHeights[sel.r] ?: 30f; sheet.rowHeights[sel.r] = (h + 8f).coerceAtMost(200f); changed() }
-                    ToolChip("Height −", false) { val h = sheet.rowHeights[sel.r] ?: 30f; sheet.rowHeights[sel.r] = (h - 8f).coerceAtLeast(14f); changed() }
-                    ToolChip("Hide row", false) { sheet.hiddenRows.add(sel.r); changed() }
-                    ToolChip("Top left", false) { scrollX = 0f; scrollY = 0f }
+                else -> { // View
+                    RibbonGroup("Zoom") {
+                        RibbonButton("Fit page", accent, icon = Icons.Rounded.Description) { zoom = fitColumnsZoom(); scrollX = 0f; scrollY = 0f }
+                        RibbonStack {
+                            RibbonSmallButton("Fit width", accent, glyph = "↔") { zoom = fitColumnsZoom(); scrollX = 0f }
+                            RibbonSmallButton("100%", accent, glyph = "%") { zoom = 1f }
+                        }
+                        RibbonStack {
+                            RibbonSmallButton("Zoom in", accent, icon = Icons.Rounded.ZoomIn) { zoom = (zoom * 1.25f).coerceAtMost(3f) }
+                            RibbonSmallButton("Zoom out", accent, icon = Icons.Rounded.ZoomOut) { zoom = (zoom / 1.25f).coerceAtLeast(0.4f) }
+                        }
+                    }
+                    RibbonGroup("Show") {
+                        RibbonStack {
+                            RibbonSmallButton(if (sheet.freezeRows > 0) "Unfreeze row" else "Freeze top row", accent, glyph = "▤", active = sheet.freezeRows > 0) { sheet.freezeRows = if (sheet.freezeRows > 0) 0 else 1; changed() }
+                            RibbonSmallButton(if (sheet.freezeCols > 0) "Unfreeze column" else "Freeze first column", accent, glyph = "▥", active = sheet.freezeCols > 0) { sheet.freezeCols = if (sheet.freezeCols > 0) 0 else 1; changed() }
+                            RibbonSmallButton("Top left", accent, glyph = "⌖") { scrollX = 0f; scrollY = 0f }
+                        }
+                        RibbonStack {
+                            RibbonSmallButton("Width −", accent, glyph = "↔−") { val w = sheet.colWidths[sel.c] ?: 96f; sheet.colWidths[sel.c] = (w - 16f).coerceAtLeast(36f); changed() }
+                            RibbonSmallButton("Width +", accent, glyph = "↔+") { val w = sheet.colWidths[sel.c] ?: 96f; sheet.colWidths[sel.c] = (w + 16f).coerceAtMost(480f); changed() }
+                            RibbonSmallButton("Hide ribbon", accent, glyph = "⌃") { ribbonCollapsed = true }
+                        }
+                        RibbonStack {
+                            RibbonSmallButton("Height +", accent, glyph = "↕+") { val h = sheet.rowHeights[sel.r] ?: 30f; sheet.rowHeights[sel.r] = (h + 8f).coerceAtMost(200f); changed() }
+                            RibbonSmallButton("Height −", accent, glyph = "↕−") { val h = sheet.rowHeights[sel.r] ?: 30f; sheet.rowHeights[sel.r] = (h - 8f).coerceAtLeast(14f); changed() }
+                            RibbonSmallButton("Hide row", accent, glyph = "∅") { sheet.hiddenRows.add(sel.r); changed() }
+                        }
+                    }
                 }
             }
         }
 
-        // formula bar
-        Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.width(64.dp).height(40.dp).clip(RoundedCornerShape(10.dp)).background(cs.surfaceContainerHigh), contentAlignment = Alignment.Center) {
-                Text(if (sel.single) CellRef.name(sel.r, sel.c) else CellRef.name(sel.top, sel.left) + ":" + CellRef.name(sel.bottom, sel.right), fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
-            }
-            Text(" fx ", fontStyle = FontStyle.Italic, color = cs.primary, fontWeight = FontWeight.Bold)
+        // Name Box + formula bar, desktop style
+        Row(
+            Modifier.fillMaxWidth().background(OfficePalette.Chrome)
+                .padding(horizontal = 6.dp, vertical = 5.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
             Box(
-                Modifier.weight(1f).heightIn(min = 40.dp).clip(RoundedCornerShape(10.dp)).background(cs.surfaceContainerHigh)
-                    .border(1.dp, cs.outline.copy(alpha = 0.3f), RoundedCornerShape(10.dp)).padding(horizontal = 10.dp, vertical = 9.dp)
+                Modifier.width(82.dp).height(34.dp).background(Color.White)
+                    .border(1.dp, OfficePalette.ChromeBorder)
+                    .clickable { gotoCell = true }
+                    .padding(horizontal = 8.dp),
+                contentAlignment = Alignment.CenterStart
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        if (sel.single) CellRef.name(sel.r, sel.c)
+                        else CellRef.name(sel.top, sel.left) + ":" + CellRef.name(sel.bottom, sel.right),
+                        fontSize = 13.sp, fontWeight = FontWeight.Medium, color = OfficePalette.Ink,
+                        maxLines = 1, modifier = Modifier.weight(1f)
+                    )
+                    Text("▾", fontSize = 11.sp, color = OfficePalette.Muted)
+                }
+            }
+            Text("  fx  ", fontStyle = FontStyle.Italic, color = OfficePalette.Muted, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+            Box(
+                Modifier.weight(1f).heightIn(min = 34.dp).background(Color.White)
+                    .border(1.dp, OfficePalette.ChromeBorder)
+                    .padding(horizontal = 10.dp, vertical = 7.dp)
             ) {
                 BasicTextField(
                     edit, { edit = it }, singleLine = true,
-                    textStyle = TextStyle(color = cs.onSurface, fontSize = 15.sp), cursorBrush = SolidColor(cs.primary),
+                    textStyle = TextStyle(color = OfficePalette.Ink, fontSize = 15.sp), cursorBrush = SolidColor(accent),
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
                     keyboardActions = KeyboardActions(onNext = { commit(true) }, onDone = { commit(true) }),
                     modifier = Modifier.fillMaxWidth().focusRequester(focus)
                 )
             }
-            IconButton(onClick = { loadEdit() }) { Icon(Icons.Rounded.Close, "Cancel") }
-            IconButton(onClick = { commit(true) }) { Icon(Icons.Rounded.Check, "Enter", tint = cs.primary) }
+            IconButton(onClick = { loadEdit() }, modifier = Modifier.size(36.dp)) { Icon(Icons.Rounded.Close, "Cancel", tint = OfficePalette.Muted) }
+            IconButton(onClick = { commit(true) }, modifier = Modifier.size(36.dp)) { Icon(Icons.Rounded.Check, "Enter", tint = accent) }
         }
+        Box(Modifier.fillMaxWidth().height(1.dp).background(OfficePalette.ChromeBorder))
 
         // grid
         val density = LocalDensity.current
-        val dark = look.dark
-        val gridBg = if (dark) Color(0xFF15181E) else Color.White
-        val gridLine = if (dark) Color(0xFF2C313B) else Color(0xFFE1E4EA)
-        val headBg = if (dark) Color(0xFF1E222A) else Color(0xFFF3F5F8)
-        val textCol = if (dark) Color(0xFFE8EAEE) else Color(0xFF1B1F27)
-        val accent = cs.primary
+        val dark = false
+        val gridBg = Color.White
+        val gridLine = Color(0xFFD6D9DE)
+        val headBg = Color(0xFFF2F3F5)
+        val textCol = OfficePalette.Ink
+        val accent = OfficePalette.Excel
         val rowH = with(density) { 30.dp.toPx() } * zoom
         val headW = with(density) { 46.dp.toPx() } * zoom
         val headH = with(density) { 26.dp.toPx() } * zoom
@@ -682,7 +827,67 @@ fun SheetEditor(vm: VaultViewModel, file: FileEntity, onClose: () -> Unit) {
             }
         }
 
-        ZoomBar(zoom, 0.4f, 3f, onZoom = { setZoomAnchored(it) },
+        // sheet tabs, desktop style: active sheet is a white tab with a green rule
+        Row(
+            Modifier.fillMaxWidth().background(OfficePalette.Chrome).padding(start = 4.dp, end = 4.dp, top = 3.dp),
+            verticalAlignment = Alignment.Bottom
+        ) {
+            LazyRow(
+                Modifier.weight(1f),
+                horizontalArrangement = Arrangement.spacedBy(2.dp),
+                verticalAlignment = Alignment.Bottom
+            ) {
+                items(book.sheets.size) { i ->
+                    var tabMenu by remember { mutableStateOf(false) }
+                    Box {
+                        Column(
+                            Modifier.width(IntrinsicSize.Max).combinedClickable(
+                                onClick = { commit(false); sheetIdx = i; scrollX = 0f; scrollY = 0f; select(0, 0) },
+                                onLongClick = { tabMenu = true }
+                            )
+                        ) {
+                            Box(Modifier.fillMaxWidth().height(3.dp).background(if (i == sheetIdx) accent else Color.Transparent))
+                            Box(
+                                Modifier.background(if (i == sheetIdx) Color.White else Color.Transparent)
+                                    .border(1.dp, if (i == sheetIdx) OfficePalette.ChromeBorder else Color.Transparent)
+                                    .padding(horizontal = 16.dp, vertical = 7.dp)
+                            ) {
+                                Text(
+                                    book.sheets[i].name, fontSize = 13.sp,
+                                    fontWeight = if (i == sheetIdx) FontWeight.SemiBold else FontWeight.Normal,
+                                    color = if (i == sheetIdx) accent else OfficePalette.Muted
+                                )
+                            }
+                        }
+                        DropdownMenu(tabMenu, { tabMenu = false }) {
+                            DropdownMenuItem(text = { Text("Rename") }, onClick = { tabMenu = false; renameSheet = i })
+                            DropdownMenuItem(text = { Text("Move left") }, onClick = {
+                                tabMenu = false
+                                if (i > 0) { val t = book.sheets.removeAt(i); book.sheets.add(i - 1, t); sheetIdx = i - 1; changed() }
+                            })
+                            DropdownMenuItem(text = { Text("Move right") }, onClick = {
+                                tabMenu = false
+                                if (i < book.sheets.size - 1) { val t = book.sheets.removeAt(i); book.sheets.add(i + 1, t); sheetIdx = i + 1; changed() }
+                            })
+                            DropdownMenuItem(text = { Text("Duplicate") }, onClick = {
+                                tabMenu = false; val cp = book.sheets[i].copy(); cp.name = book.sheets[i].name + " (2)"; book.sheets.add(i + 1, cp); changed()
+                            })
+                            if (book.sheets.size > 1) DropdownMenuItem(text = { Text("Delete") }, onClick = {
+                                tabMenu = false; book.sheets.removeAt(i); sheetIdx = 0; changed(); select(0, 0)
+                            })
+                        }
+                    }
+                }
+            }
+            IconButton(onClick = {
+                if (isCsv) vm.say("CSV files hold one sheet. Save a copy as Excel to add sheets.") else {
+                    book.sheets.add(Sheet("Sheet${book.sheets.size + 1}")); sheetIdx = book.sheets.size - 1; changed(); select(0, 0)
+                }
+            }, modifier = Modifier.size(36.dp)) { Icon(Icons.Rounded.Add, "Add sheet", tint = accent) }
+        }
+
+        OfficeStatusBar(
+            accent, zoom, 0.4f, 3f, onZoom = { setZoomAnchored(it) },
             onFitPage = {
                 val cols = sheet.usedCols().coerceIn(1, 100)
                 val rows = sheet.usedRows().coerceIn(1, 500)
@@ -692,53 +897,42 @@ fun SheetEditor(vm: VaultViewModel, file: FileEntity, onClose: () -> Unit) {
                 setZoomAnchored(minOf((vwDp / wDp).toFloat(), (vhDp / hDp).toFloat()).coerceIn(0.2f, 2f))
                 scrollX = 0f; scrollY = 0f
             },
-            onFitWidth = {
-                val cols = sheet.usedCols().coerceIn(1, 100)
-                val width = (0 until cols).sumOf { (sheet.colWidths[it] ?: 96f).toDouble() }
-                setZoomAnchored(((ctx.resources.configuration.screenWidthDp / (46.0 + width)).toFloat()).coerceIn(.4f, 2f))
-                scrollX = 0f
-            },
-            onActualSize = { setZoomAnchored(1f) })
-
-        // sheet tabs
-        LazyRow(Modifier.fillMaxWidth().background(cs.surfaceContainer), contentPadding = androidx.compose.foundation.layout.PaddingValues(6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            items(book.sheets.size) { i ->
-                var tabMenu by remember { mutableStateOf(false) }
-                Box {
-                    Surface(
-                        shape = RoundedCornerShape(12.dp),
-                        color = if (i == sheetIdx) cs.primaryContainer else cs.surfaceContainerHigh,
-                        modifier = Modifier.combinedClickable(onClick = { commit(false); sheetIdx = i; scrollX = 0f; scrollY = 0f; select(0, 0) }, onLongClick = { tabMenu = true })
-                    ) { Text(book.sheets[i].name, Modifier.padding(horizontal = 14.dp, vertical = 8.dp), fontWeight = if (i == sheetIdx) FontWeight.SemiBold else FontWeight.Normal) }
-                    DropdownMenu(tabMenu, { tabMenu = false }) {
-                        DropdownMenuItem(text = { Text("Rename") }, onClick = { tabMenu = false; renameSheet = i })
-                        DropdownMenuItem(text = { Text("Move left") }, onClick = {
-                            tabMenu = false
-                            if (i > 0) { val t = book.sheets.removeAt(i); book.sheets.add(i - 1, t); sheetIdx = i - 1; changed() }
-                        })
-                        DropdownMenuItem(text = { Text("Move right") }, onClick = {
-                            tabMenu = false
-                            if (i < book.sheets.size - 1) { val t = book.sheets.removeAt(i); book.sheets.add(i + 1, t); sheetIdx = i + 1; changed() }
-                        })
-                        DropdownMenuItem(text = { Text("Duplicate") }, onClick = {
-                            tabMenu = false; val cp = book.sheets[i].copy(); cp.name = book.sheets[i].name + " (2)"; book.sheets.add(i + 1, cp); changed()
-                        })
-                        if (book.sheets.size > 1) DropdownMenuItem(text = { Text("Delete") }, onClick = {
-                            tabMenu = false; book.sheets.removeAt(i); sheetIdx = 0; changed(); select(0, 0)
-                        })
-                    }
-                }
-            }
-            item {
-                Surface(shape = CircleShape, color = cs.surfaceContainerHigh, onClick = {
-                    if (isCsv) vm.say("CSV files hold one sheet. Save a copy as Excel to add sheets.") else {
-                        book.sheets.add(Sheet("Sheet${book.sheets.size + 1}")); sheetIdx = book.sheets.size - 1; changed(); select(0, 0)
-                    }
-                }) { Icon(Icons.Rounded.Add, "Add sheet", Modifier.padding(6.dp)) }
+            onFitWidth = { setZoomAnchored(fitColumnsZoom()); scrollX = 0f },
+            onActualSize = { setZoomAnchored(1f) }
+        ) {
+            if (selNums.size > 1) {
+                StatusText("Avg ${Fmt.general(selNums.average())} · Count ${selNums.size} · Sum ${Fmt.general(selNums.sum())}")
+            } else {
+                StatusText("Ready")
+                if (!sel.single) StatusText("${sel.bottom - sel.top + 1}R × ${sel.right - sel.left + 1}C")
             }
         }
     }
 
+    if (gotoCell) {
+        var ref by remember { mutableStateOf(CellRef.name(sel.r, sel.c)) }
+        AlertDialog(
+            onDismissRequest = { gotoCell = false },
+            title = { Text("Go to cell") },
+            text = { OutlinedTextField(ref, { ref = it }, label = { Text("Cell, e.g. B12") }, singleLine = true) },
+            confirmButton = {
+                TextButton(onClick = {
+                    val target = CellRef.parse(ref)
+                    if (target != null) {
+                        val (r, c) = target
+                        if (r >= sheet.rows) sheet.rows = r + 50
+                        if (c >= sheet.cols) sheet.cols = c + 5
+                        commit(false)
+                        select(r, c)
+                        scrollX = ((0 until c).sumOf { (sheet.colWidths[it] ?: 96f).toDouble() } * uiDensity * zoom).toFloat()
+                        scrollY = (r * 30f * uiDensity * zoom)
+                    } else vm.say("Type a cell like B12")
+                    gotoCell = false
+                }) { Text("Go") }
+            },
+            dismissButton = { TextButton(onClick = { gotoCell = false }) { Text("Cancel") } }
+        )
+    }
     if (confirmExit) {
         AlertDialog(
             onDismissRequest = { confirmExit = false },
@@ -1093,7 +1287,8 @@ private fun DrawScope.drawGrid(
                 }
             }
         }
-        if (r in top..bottom && c in left..right) drawRect(accent.copy(alpha = 0.10f), Offset(x, y), Size(w, rowH))
+        if (r == ar && c == ac) { if (st.fill == null) drawRect(Color.White, Offset(x, y), Size(w, rowH)) }
+        else if (r in top..bottom && c in left..right) drawRect(accent.copy(alpha = 0.10f), Offset(x, y), Size(w, rowH))
         drawRect(line, Offset(x, y), Size(w, rowH), style = Stroke(1f))
         if (st.border) drawRect(textCol.copy(alpha = 0.8f), Offset(x, y), Size(w, rowH), style = Stroke(1.5f))
         val v = ev.value(r, c) ?: return
@@ -1130,21 +1325,27 @@ private fun DrawScope.drawGrid(
     clipRect(headW, headH, size.width, size.height) {
         drawRect(accent, Offset(selX, selY), Size(selW, selH), style = Stroke(2.2f * density))
         drawRect(accent, Offset(cx(ac) + 1f, cy(ar) + 1f), Size(colStarts[ac + 1] - colStarts[ac] - 2f, rh(ar) - 2f), style = Stroke(1.2f * density))
+        // fill handle: small accent square with a white edge at the corner
+        drawRect(Color.White, Offset(selX + selW - 5f * density, selY + selH - 5f * density), Size(10f * density, 10f * density))
         drawRect(accent, Offset(selX + selW - 4f * density, selY + selH - 4f * density), Size(8f * density, 8f * density))
     }
     if (fr > 0) drawLine(accent.copy(alpha = 0.6f), Offset(headW, headH + fh), Offset(size.width, headH + fh), 2f)
     if (fc > 0) drawLine(accent.copy(alpha = 0.6f), Offset(headW + fw, headH), Offset(headW + fw, size.height), 2f)
 
     // headers
-    val hs = TextStyle(color = textCol.copy(alpha = 0.7f), fontSize = (11f * zoom).sp)
+    val hs = TextStyle(color = textCol.copy(alpha = 0.75f), fontSize = (11f * zoom).sp)
+    val hsSel = TextStyle(color = accent, fontSize = (11f * zoom).sp, fontWeight = FontWeight.Bold)
     drawRect(headBg, Offset(0f, 0f), Size(size.width, headH))
     clipRect(headW, 0f, size.width, headH) {
         val cols = (0 until fc) + (firstCol..lastCol)
         for (c in cols) {
             val x = cx(c); val w = colStarts[c + 1] - colStarts[c]
-            if (c in left..right) drawRect(accent.copy(alpha = 0.18f), Offset(x, 0f), Size(w, headH))
+            if (c in left..right) {
+                drawRect(accent.copy(alpha = 0.22f), Offset(x, 0f), Size(w, headH))
+                drawRect(accent, Offset(x, headH - 2.5f * density), Size(w, 2.5f * density))
+            }
             drawRect(line, Offset(x, 0f), Size(w, headH), style = Stroke(1f))
-            val l = tm.measure(CellRef.colName(c), hs)
+            val l = tm.measure(CellRef.colName(c), if (c in left..right) hsSel else hs)
             drawText(l, topLeft = Offset(x + (w - l.size.width) / 2f, (headH - l.size.height) / 2f))
         }
     }
@@ -1154,9 +1355,12 @@ private fun DrawScope.drawGrid(
         for (r in rows) {
             if (rh(r) <= 0f) continue
             val y = cy(r)
-            if (r in top..bottom) drawRect(accent.copy(alpha = 0.18f), Offset(0f, y), Size(headW, rh(r)))
+            if (r in top..bottom) {
+                drawRect(accent.copy(alpha = 0.22f), Offset(0f, y), Size(headW, rh(r)))
+                drawRect(accent, Offset(headW - 2.5f * density, y), Size(2.5f * density, rh(r)))
+            }
             drawRect(line, Offset(0f, y), Size(headW, rh(r)), style = Stroke(1f))
-            val l = tm.measure((r + 1).toString(), hs)
+            val l = tm.measure((r + 1).toString(), if (r in top..bottom) hsSel else hs)
             drawText(l, topLeft = Offset((headW - l.size.width) / 2f, y + (rh(r) - l.size.height) / 2f))
         }
     }
@@ -1169,12 +1373,10 @@ fun ToolChip(
     label: String, active: Boolean, bold: Boolean = false, italic: Boolean = false, underline: Boolean = false, strike: Boolean = false,
     color: Color? = null, onClick: () -> Unit
 ) {
-    val cs = MaterialTheme.colorScheme
-    val art = com.blacklabs.linkbin.ui.theme.Studio.parse(com.blacklabs.linkbin.ui.common.LocalPill.current)
-    val frame = art?.shape ?: RoundedCornerShape(14.dp, 14.dp, 14.dp, 5.dp)
     Box(
-        Modifier.height(42.dp).clip(frame).background(if (active) cs.primary else cs.surfaceContainerLowest)
-            .border(1.dp, cs.primary.copy(alpha = .22f), frame).ornament(art, if (active) cs.onPrimary else cs.primary)
+        Modifier.height(38.dp).clip(RoundedCornerShape(4.dp))
+            .background(if (active) OfficePalette.Excel.copy(alpha = 0.16f) else Color.White)
+            .border(1.dp, if (active) OfficePalette.Excel else OfficePalette.ChromeBorder, RoundedCornerShape(4.dp))
             .clickable(onClick = onClick).padding(horizontal = 11.dp),
         contentAlignment = Alignment.Center
     ) {
@@ -1184,7 +1386,7 @@ fun ToolChip(
                 fontWeight = if (bold) FontWeight.ExtraBold else FontWeight.Medium,
                 fontStyle = if (italic) FontStyle.Italic else FontStyle.Normal,
                 textDecoration = when { underline -> TextDecoration.Underline; strike -> TextDecoration.LineThrough; else -> null },
-                color = if (active) cs.onPrimary else cs.onSurface
+                color = OfficePalette.Ink
             )
             if (color != null) Box(Modifier.width(18.dp).height(3.dp).background(color))
         }

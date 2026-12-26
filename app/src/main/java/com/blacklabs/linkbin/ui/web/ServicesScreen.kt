@@ -1,6 +1,15 @@
 package com.blacklabs.linkbin.ui.web
 
 import com.blacklabs.linkbin.ui.common.ToolPill
+import com.blacklabs.linkbin.ui.hub.ToolCard
+import com.blacklabs.linkbin.ui.hub.ToolEmpty
+import com.blacklabs.linkbin.ui.hub.ToolGradientButton
+import com.blacklabs.linkbin.ui.hub.ToolHero
+import com.blacklabs.linkbin.ui.hub.ToolIconTile
+import com.blacklabs.linkbin.ui.hub.ToolSearch
+import com.blacklabs.linkbin.ui.hub.ToolSection
+import androidx.compose.material.icons.rounded.Apps
+import androidx.compose.material.icons.rounded.SortByAlpha
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -107,38 +116,47 @@ fun ServicesScreen(vm: VaultViewModel) {
                 PageHeader("Apps & services", "${items.size} attached · tap to open, hold for options", onBack = { vm.page = null }) {
                     TextButton(onClick = { vm.openWeb("https://www.google.com") }) { Text("Browser") }
                 }
-                androidx.compose.material3.OutlinedTextField(search, { search = it }, Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-                    placeholder = { Text("Find a service, folder or site") }, shape = RoundedCornerShape(20.dp), singleLine = true,
-                    trailingIcon = { TextButton({ order = if (order == "My order") "A–Z" else "My order"; prefs.saveCustom("services.order", order) }) { Text(order) } })
+                Box(Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
+                    ToolHero(Icons.Rounded.Apps, "${items.size} apps & services",
+                        "${folders.size} folders · tap to open, hold for options", Color(0xFF00A8A8))
+                }
+                ToolSearch(search, { search = it }, "Find a service, folder or site",
+                    Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) {
+                    TextButton({ order = if (order == "My order") "A–Z" else "My order"; prefs.saveCustom("services.order", order) }) {
+                        Icon(Icons.Rounded.SortByAlpha, null, Modifier.size(16.dp)); Text(" " + order, fontWeight = FontWeight.Bold)
+                    }
+                }
                 LazyRow(contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     item { ToolPill(selected = folder == "*", onClick = { folder = "*" }, label = { Text("All") }) }
                     items(folders, key = { it }) { f ->
                         val sel = folder == f
                         Row(
-                            Modifier.height(32.dp).clip(RoundedCornerShape(8.dp))
-                                .background(if (sel) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent)
-                                .border(1.dp, if (sel) Color.Transparent else MaterialTheme.colorScheme.outline, RoundedCornerShape(8.dp))
+                            Modifier.height(36.dp).clip(RoundedCornerShape(50))
+                                .background(if (sel) Brush.horizontalGradient(listOf(Color(0xFF00A8A8), Color(0xFF0B7A75))) else Brush.horizontalGradient(listOf(MaterialTheme.colorScheme.surfaceContainer, MaterialTheme.colorScheme.surfaceContainer)))
+                                .border(1.dp, if (sel) Color.Transparent else MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(50))
                                 .combinedClickable(onClick = { folder = f }, onLongClick = { folderMenu = f })
                                 .padding(horizontal = 12.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Icon(Icons.Rounded.Folder, null, Modifier.size(16.dp))
-                            Text(" $f", fontSize = 14.sp)
+                            Icon(Icons.Rounded.Folder, null, Modifier.size(16.dp), tint = if (sel) Color.White else MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(" $f", fontSize = 13.5.sp, fontWeight = FontWeight.Bold, color = if (sel) Color.White else MaterialTheme.colorScheme.onSurface)
                         }
                     }
                     item { ToolPill(selected = false, onClick = { newFolder = true }, label = { Text("New folder") }, leadingIcon = { Icon(Icons.Rounded.CreateNewFolder, null, Modifier.size(16.dp)) }) }
                 }
                 if (shown.isEmpty()) {
-                    Column(Modifier.fillMaxWidth().padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                        Icon(Icons.Rounded.Language, null, Modifier.size(56.dp), tint = look.accent)
-                        Text(if (items.isEmpty()) "Attach Canva, Adobe, Gemini, YouTube and more" else "This folder is empty", fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 12.dp))
-                        Text(
-                            if (items.isEmpty()) "They open in their own app when it is installed, or right here inside LinkBin. Put them in folders and on your home screen."
-                            else "Hold a service and pick \"Move to folder\".",
-                            fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center
-                        )
-                        Spacer(Modifier.height(16.dp))
-                        Button(onClick = { catalog = true }) { Text("Add services") }
+                    Box(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
+                        ToolEmpty(
+                            Icons.Rounded.Language,
+                            if (items.isEmpty()) "Attach your favourite apps" else "This folder is empty",
+                            if (items.isEmpty()) "Canva, Adobe, Gemini, YouTube and more — they open in their own app when installed, or right here inside LinkBin."
+                            else "Hold a service and pick \"Move to folder\", or add new ones below.",
+                            Color(0xFF00A8A8)
+                        ) {
+                            Box(Modifier.padding(top = 10.dp)) {
+                                ToolGradientButton("Add services", Icons.Rounded.Add, Color(0xFF00A8A8), Color(0xFF0B7A75)) { catalog = true }
+                            }
+                        }
                     }
                 }
                 LazyVerticalGrid(
@@ -154,6 +172,7 @@ fun ServicesScreen(vm: VaultViewModel) {
             ExtendedFloatingActionButton(
                 onClick = { catalog = true },
                 icon = { Icon(Icons.Rounded.Add, null) }, text = { Text("Add services") },
+                containerColor = Color(0xFF00A8A8), contentColor = Color.White,
                 modifier = Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(20.dp)
             )
         }
@@ -256,15 +275,30 @@ fun ServicesScreen(vm: VaultViewModel) {
 
 @Composable
 private fun ServiceTile(s: Service, modifier: Modifier) {
-    Column(modifier.clip(RoundedCornerShape(16.dp)).padding(4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+    val color = Color(s.color)
+    Column(
+        modifier.clip(RoundedCornerShape(22.dp))
+            .background(Brush.linearGradient(listOf(color.copy(alpha = 0.13f), MaterialTheme.colorScheme.surfaceContainer)))
+            .border(1.dp, color.copy(alpha = 0.28f), RoundedCornerShape(22.dp))
+            .padding(horizontal = 6.dp, vertical = 13.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
         Box(
-            Modifier.size(60.dp).clip(RoundedCornerShape(18.dp)).background(Color.White).border(1.dp, Color(s.color).copy(alpha = 0.35f), RoundedCornerShape(18.dp)),
+            Modifier.size(58.dp).clip(RoundedCornerShape(19.dp)).background(Color.White)
+                .border(1.dp, color.copy(alpha = 0.35f), RoundedCornerShape(19.dp)),
             contentAlignment = Alignment.Center
         ) {
-            Text(s.name.take(1), color = Color(s.color), fontWeight = FontWeight.Bold, fontSize = 22.sp)
-            AsyncImage(s.iconUrl, s.name, Modifier.size(36.dp))
+            Text(s.name.take(1), color = color, fontWeight = FontWeight.ExtraBold, fontSize = 23.sp)
+            AsyncImage(s.iconUrl, s.name, Modifier.size(37.dp))
         }
-        Text(s.name, fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 6.dp))
+        Text(s.name, fontSize = 12.5.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis,
+            textAlign = TextAlign.Center, modifier = Modifier.padding(top = 8.dp))
+        Text(s.host, fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1,
+            overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
+        if (s.folder.isNotBlank()) Box(
+            Modifier.padding(top = 6.dp).clip(RoundedCornerShape(50)).background(color.copy(alpha = 0.14f))
+                .padding(horizontal = 8.dp, vertical = 2.dp)
+        ) { Text(s.folder, fontSize = 9.5.sp, fontWeight = FontWeight.Bold, color = color, maxLines = 1) }
     }
 }
 
@@ -286,32 +320,53 @@ private fun CatalogDialog(vm: VaultViewModel, have: List<Service>, folder: Strin
                 PageHeader("Add services", "Tap to attach" + if (folder.isNotBlank()) " to $folder" else "", onBack = onClose) {
                     TextButton(onClick = { custom = true }) { Text("Your own") }
                 }
-                OutlinedTextField(
-                    query, { query = it }, singleLine = true, placeholder = { Text("Search Canva, Gemini, YouTube…") },
-                    leadingIcon = { Icon(Icons.Rounded.Search, null) },
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp), shape = RoundedCornerShape(24.dp)
-                )
+                Box(Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
+                    ToolHero(Icons.Rounded.Apps, "Add services",
+                        "Tap to attach" + if (folder.isNotBlank()) " to $folder" else " — they open inside LinkBin or in their own app",
+                        Color(0xFF00A8A8))
+                }
+                ToolSearch(query, { query = it }, "Search Canva, Gemini, YouTube…",
+                    Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
                 LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     ServiceCatalog.groups.forEach { g ->
                         val list = g.items.filter { query.isBlank() || it.name.contains(query, true) || it.host.contains(query, true) }
                         if (list.isNotEmpty()) {
-                            item(key = "h" + g.title) { Text(g.title.uppercase(), fontSize = 12.sp, letterSpacing = 1.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 10.dp)) }
+                            item(key = "h" + g.title) { ToolSection(g.title, "${list.size} services") }
                             items(list, key = { g.title + it.id }) { s ->
                                 val on = s.url in added
                                 Row(
-                                    Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).clickable {
-                                        if (!on) { ServiceStore.add(prefs, s, folder); added = added + s.url; vm.say(s.name + " attached") }
-                                    }.padding(8.dp),
+                                    Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp))
+                                        .background(if (on) Color(0xFF2E9E5B).copy(alpha = 0.10f) else MaterialTheme.colorScheme.surfaceContainer)
+                                        .border(1.dp, if (on) Color(0xFF2E9E5B).copy(alpha = 0.45f) else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f), RoundedCornerShape(20.dp))
+                                        .clickable {
+                                            if (!on) { ServiceStore.add(prefs, s, folder); added = added + s.url; vm.say(s.name + " attached") }
+                                        }.padding(horizontal = 12.dp, vertical = 10.dp),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Box(Modifier.size(40.dp).clip(CircleShape).background(Color.White), contentAlignment = Alignment.Center) {
-                                        AsyncImage(s.iconUrl, null, Modifier.size(26.dp))
+                                    Box(
+                                        Modifier.size(46.dp).clip(RoundedCornerShape(15.dp)).background(Color.White)
+                                            .border(1.dp, Color(s.color).copy(alpha = 0.3f), RoundedCornerShape(15.dp)),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text(s.name.take(1), color = Color(s.color), fontWeight = FontWeight.ExtraBold, fontSize = 18.sp)
+                                        AsyncImage(s.iconUrl, null, Modifier.size(29.dp))
                                     }
                                     Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
-                                        Text(s.name, fontWeight = FontWeight.SemiBold)
-                                        Text(s.host, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        Text(s.name, fontWeight = FontWeight.Bold, maxLines = 1)
+                                        Text(s.host, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
                                     }
-                                    Icon(if (on) Icons.Rounded.CheckCircle else Icons.Rounded.Add, null, tint = if (on) Color(0xFF2E9E5B) else MaterialTheme.colorScheme.primary)
+                                    Box(
+                                        Modifier.clip(RoundedCornerShape(50))
+                                            .background(if (on) Color(0xFF2E9E5B).copy(alpha = 0.15f) else MaterialTheme.colorScheme.primary.copy(alpha = 0.13f))
+                                            .padding(horizontal = 10.dp, vertical = 5.dp)
+                                    ) {
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            Icon(if (on) Icons.Rounded.CheckCircle else Icons.Rounded.Add, null,
+                                                tint = if (on) Color(0xFF2E9E5B) else MaterialTheme.colorScheme.primary, modifier = Modifier.size(15.dp))
+                                            Text(if (on) " Added" else " Add", fontSize = 11.5.sp, fontWeight = FontWeight.Bold,
+                                                color = if (on) Color(0xFF2E9E5B) else MaterialTheme.colorScheme.primary)
+                                        }
+                                    }
                                 }
                             }
                         }

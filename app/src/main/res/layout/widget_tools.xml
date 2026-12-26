@@ -1,69 +1,77 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- LinkBin tools: eight logo tiles under the LinkBin header. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent" android:layout_height="match_parent"
-    android:orientation="vertical" android:background="@drawable/widget_bg" android:padding="8dp">
-    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical" android:paddingBottom="4dp">
-        <ImageView android:id="@+id/w_logo" android:layout_width="30dp" android:layout_height="30dp" android:src="@drawable/ic_widget_logo" android:contentDescription="LinkBin" />
-        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="LinkBin tools" android:textSize="14sp" android:textStyle="bold" android:textColor="#FF12857A" android:layout_marginStart="6dp" />
+    android:orientation="vertical" android:background="@drawable/widget_bg" android:padding="10dp">
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal"
+        android:gravity="center_vertical" android:paddingStart="2dp" android:paddingBottom="6dp">
+        <ImageView android:id="@+id/w_logo" android:layout_width="34dp" android:layout_height="34dp"
+            android:src="@drawable/ic_widget_logo" android:contentDescription="LinkBin" />
+        <LinearLayout android:layout_width="wrap_content" android:layout_height="wrap_content" android:orientation="vertical" android:layout_marginStart="7dp">
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="LinkBin tools"
+                android:textSize="15sp" android:textStyle="bold" android:textColor="#FF0B7A75" android:maxLines="1" />
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Your everyday mini apps"
+                android:textSize="11sp" android:textColor="#FF5B6B7B" android:maxLines="1" />
+        </LinearLayout>
     </LinearLayout>
     <LinearLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:orientation="horizontal">
         <LinearLayout android:id="@+id/w_t1" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1"
-            android:orientation="vertical" android:gravity="center" android:background="?android:attr/selectableItemBackground">
-            <ImageView android:layout_width="40dp" android:layout_height="40dp" android:padding="9dp" android:src="@drawable/ic_ww_clean"
-                android:background="@drawable/bg_w_green" android:contentDescription="Cleaner" />
+            android:orientation="vertical" android:gravity="center" android:background="?android:attr/selectableItemBackgroundBorderless">
+            <ImageView android:layout_width="46dp" android:layout_height="46dp" android:src="@drawable/ic_sc_cleaner"
+                android:contentDescription="Cleaner" />
             <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Cleaner" android:textSize="11sp"
-                android:textColor="#FF2B3446" android:maxLines="1" android:layout_marginTop="3dp" />
+                android:textStyle="bold" android:textColor="#FF1E2A38" android:maxLines="1" android:ellipsize="end" android:layout_marginTop="4dp" />
         </LinearLayout>
         <LinearLayout android:id="@+id/w_t2" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1"
-            android:orientation="vertical" android:gravity="center" android:background="?android:attr/selectableItemBackground">
-            <ImageView android:layout_width="40dp" android:layout_height="40dp" android:padding="9dp" android:src="@drawable/ic_ww_sleep"
-                android:background="@drawable/bg_w_navy" android:contentDescription="Hibernate" />
+            android:orientation="vertical" android:gravity="center" android:background="?android:attr/selectableItemBackgroundBorderless">
+            <ImageView android:layout_width="46dp" android:layout_height="46dp" android:src="@drawable/ic_sc_hibernate"
+                android:contentDescription="Hibernate" />
             <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Hibernate" android:textSize="11sp"
-                android:textColor="#FF2B3446" android:maxLines="1" android:layout_marginTop="3dp" />
+                android:textStyle="bold" android:textColor="#FF1E2A38" android:maxLines="1" android:ellipsize="end" android:layout_marginTop="4dp" />
         </LinearLayout>
         <LinearLayout android:id="@+id/w_t3" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1"
-            android:orientation="vertical" android:gravity="center" android:background="?android:attr/selectableItemBackground">
-            <ImageView android:layout_width="40dp" android:layout_height="40dp" android:src="@drawable/chat_mark"
-                android:contentDescription="Chat" />
-            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Chat" android:textSize="11sp"
-                android:textColor="#FF2B3446" android:maxLines="1" android:layout_marginTop="3dp" />
+            android:orientation="vertical" android:gravity="center" android:background="?android:attr/selectableItemBackgroundBorderless">
+            <ImageView android:layout_width="46dp" android:layout_height="46dp" android:src="@drawable/ic_sc_souls"
+                android:contentDescription="LinkSouls" />
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="LinkSouls" android:textSize="11sp"
+                android:textStyle="bold" android:textColor="#FF1E2A38" android:maxLines="1" android:ellipsize="end" android:layout_marginTop="4dp" />
         </LinearLayout>
         <LinearLayout android:id="@+id/w_t4" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1"
-            android:orientation="vertical" android:gravity="center" android:background="?android:attr/selectableItemBackground">
-            <ImageView android:layout_width="40dp" android:layout_height="40dp" android:padding="9dp" android:src="@drawable/ic_ww_web"
-                android:background="@drawable/bg_w_blue" android:contentDescription="Browser" />
+            android:orientation="vertical" android:gravity="center" android:background="?android:attr/selectableItemBackgroundBorderless">
+            <ImageView android:layout_width="46dp" android:layout_height="46dp" android:src="@drawable/ic_sc_browser"
+                android:contentDescription="Browser" />
             <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Browser" android:textSize="11sp"
-                android:textColor="#FF2B3446" android:maxLines="1" android:layout_marginTop="3dp" />
+                android:textStyle="bold" android:textColor="#FF1E2A38" android:maxLines="1" android:ellipsize="end" android:layout_marginTop="4dp" />
         </LinearLayout>
     </LinearLayout>
     <LinearLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:orientation="horizontal">
         <LinearLayout android:id="@+id/w_t5" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1"
-            android:orientation="vertical" android:gravity="center" android:background="?android:attr/selectableItemBackground">
-            <ImageView android:layout_width="40dp" android:layout_height="40dp" android:padding="9dp" android:src="@drawable/ic_ww_apps"
-                android:background="@drawable/bg_w_purple" android:contentDescription="Services" />
+            android:orientation="vertical" android:gravity="center" android:background="?android:attr/selectableItemBackgroundBorderless">
+            <ImageView android:layout_width="46dp" android:layout_height="46dp" android:src="@drawable/ic_sc_services"
+                android:contentDescription="Services" />
             <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Services" android:textSize="11sp"
-                android:textColor="#FF2B3446" android:maxLines="1" android:layout_marginTop="3dp" />
+                android:textStyle="bold" android:textColor="#FF1E2A38" android:maxLines="1" android:ellipsize="end" android:layout_marginTop="4dp" />
         </LinearLayout>
         <LinearLayout android:id="@+id/w_t6" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1"
-            android:orientation="vertical" android:gravity="center" android:background="?android:attr/selectableItemBackground">
-            <ImageView android:layout_width="40dp" android:layout_height="40dp" android:padding="9dp" android:src="@drawable/ic_ww_folder"
-                android:background="@drawable/bg_w_orange" android:contentDescription="Files" />
-            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Files" android:textSize="11sp"
-                android:textColor="#FF2B3446" android:maxLines="1" android:layout_marginTop="3dp" />
+            android:orientation="vertical" android:gravity="center" android:background="?android:attr/selectableItemBackgroundBorderless">
+            <ImageView android:layout_width="46dp" android:layout_height="46dp" android:src="@drawable/ic_sc_linkfiles"
+                android:contentDescription="LinkFiles" />
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="LinkFiles" android:textSize="11sp"
+                android:textStyle="bold" android:textColor="#FF1E2A38" android:maxLines="1" android:ellipsize="end" android:layout_marginTop="4dp" />
         </LinearLayout>
         <LinearLayout android:id="@+id/w_t7" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1"
-            android:orientation="vertical" android:gravity="center" android:background="?android:attr/selectableItemBackground">
-            <ImageView android:layout_width="40dp" android:layout_height="40dp" android:padding="9dp" android:src="@drawable/ic_ww_cloud"
-                android:background="@drawable/bg_w_slate" android:contentDescription="Backup" />
+            android:orientation="vertical" android:gravity="center" android:background="?android:attr/selectableItemBackgroundBorderless">
+            <ImageView android:layout_width="46dp" android:layout_height="46dp" android:src="@drawable/ic_sc_backup"
+                android:contentDescription="Backup" />
             <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Backup" android:textSize="11sp"
-                android:textColor="#FF2B3446" android:maxLines="1" android:layout_marginTop="3dp" />
+                android:textStyle="bold" android:textColor="#FF1E2A38" android:maxLines="1" android:ellipsize="end" android:layout_marginTop="4dp" />
         </LinearLayout>
         <LinearLayout android:id="@+id/w_t8" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1"
-            android:orientation="vertical" android:gravity="center" android:background="?android:attr/selectableItemBackground">
-            <ImageView android:layout_width="40dp" android:layout_height="40dp" android:padding="9dp" android:src="@drawable/ic_ww_palette"
-                android:background="@drawable/bg_w_pink" android:contentDescription="Themes" />
+            android:orientation="vertical" android:gravity="center" android:background="?android:attr/selectableItemBackgroundBorderless">
+            <ImageView android:layout_width="46dp" android:layout_height="46dp" android:src="@drawable/ic_sc_themes"
+                android:contentDescription="Themes" />
             <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Themes" android:textSize="11sp"
-                android:textColor="#FF2B3446" android:maxLines="1" android:layout_marginTop="3dp" />
+                android:textStyle="bold" android:textColor="#FF1E2A38" android:maxLines="1" android:ellipsize="end" android:layout_marginTop="4dp" />
         </LinearLayout>
     </LinearLayout>
 </LinearLayout>

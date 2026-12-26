@@ -1,5 +1,6 @@
 package com.blacklabs.linkbin.clone
 
+import android.accounts.AccountManager
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
@@ -57,6 +58,32 @@ object MicroG {
         val hasGoogleCore: Boolean get() = core.kind == Kind.GOOGLE
         val hasCompanion: Boolean get() = companion.isMicroG
         val hasAurora: Boolean get() = aurora.present
+
+        /**
+         * True when cloned apps have something that can answer Google
+         * sign-in / Drive restore requests: microG core, or Google's own
+         * Play services that already came with the phone. On a normal
+         * (stock) phone Play services is built in and microG cannot be
+         * installed over it, so clones simply use Google's services and
+         * the Google account(s) already on the phone.
+         */
+        val hasGoogleServices: Boolean get() = hasMicroGCore || hasGoogleCore
+
+        /** True when there is no Google-services provider at all and microG is worth installing. */
+        val needsMicroG: Boolean get() = core.kind == Kind.MISSING
+    }
+
+    /**
+     * Best-effort count of Google accounts Android lets LinkBin see.
+     * Android hides accounts from ordinary apps, so this is normally 0 even
+     * when the user is signed in; a positive number is real evidence of a
+     * signed-in account, but 0 proves nothing and must never be shown as
+     * "not signed in". No account names are read or returned.
+     */
+    fun visibleGoogleAccountCount(ctx: Context): Int = try {
+        AccountManager.get(ctx).getAccountsByType("com.google").size
+    } catch (_: Exception) {
+        0
     }
 
     fun status(ctx: Context): Status = Status(

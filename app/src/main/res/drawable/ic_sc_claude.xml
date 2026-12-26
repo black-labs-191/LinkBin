@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- LinkBin shortcut logo: claude. Colourful tile, glyph only, no letters. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <path android:fillColor="#FFD97757" android:pathData="M28,2 h52 a26,26 0 0 1 26,26 v52 a26,26 0 0 1 -26,26 h-52 a26,26 0 0 1 -26,-26 v-52 a26,26 0 0 1 26,-26 z" />
+    <path android:fillColor="#FFFFFF" android:fillAlpha="0.14" android:pathData="M58,14 a34,34 0 1 0 68,0 a34,34 0 1 0 -68,0 z" />
+    <path android:fillColor="#FFFFFF" android:fillAlpha="0.10" android:pathData="M-16,98 a26,26 0 1 0 52,0 a26,26 0 1 0 -52,0 z" />
+    <path android:fillColor="#FFFFFFFF" android:pathData="M54,22 Q61.04,46.96 86,54 Q61.04,61.04 54,86 Q46.96,61.04 22,54 Q46.96,46.96 54,22 z" />
+    <path android:fillColor="#FFD97757" android:pathData="M54,39 Q57.3,50.7 69,54 Q57.3,57.3 54,69 Q50.7,57.3 39,54 Q50.7,50.7 54,39 z" />
+    <path android:fillColor="#FFFFFFFF" android:pathData="M49,54 a5,5 0 1 0 10,0 a5,5 0 1 0 -10,0 z" />
+</vector>

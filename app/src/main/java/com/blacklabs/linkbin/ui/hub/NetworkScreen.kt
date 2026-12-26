@@ -19,6 +19,8 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -286,12 +288,21 @@ private fun SpeedTab(vm: VaultViewModel) {
             val shownTarget = when (phase) { "down", "up", "compare" -> live; "done" -> (down ?: 0.0).toFloat(); else -> 0f }
             val shown by animateFloatAsState(shownTarget, tween(tickMs.toInt().coerceIn(300, 1200)), label = "num")
             val col = if (phase == "up") Color(0xFFFFBA73) else Color(0xFF56E5CE)
-            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(30.dp))
-                .background(Brush.linearGradient(listOf(Color(0xFF112D48), Color(0xFF0A162A), Color(0xFF10393E))))
-                .padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(32.dp))
+                .background(Brush.linearGradient(listOf(Color(0xFF142F52), Color(0xFF081426), Color(0xFF0B3B42))))
+                .drawBehindDecor()
+                .padding(18.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Text(server?.place ?: "Auto server", Modifier.weight(1f), color = Color.White, fontWeight = FontWeight.Bold)
-                    Text(mb(used) + " used", color = col, fontSize = 12.sp)
+                    Box(Modifier.size(34.dp).clip(RoundedCornerShape(11.dp)).background(col.copy(alpha = 0.18f)), contentAlignment = Alignment.Center) {
+                        Icon(Icons.Rounded.Speed, null, tint = col, modifier = Modifier.size(19.dp))
+                    }
+                    Column(Modifier.weight(1f).padding(start = 10.dp)) {
+                        Text(server?.name ?: "Speed test", color = Color.White, fontWeight = FontWeight.ExtraBold, maxLines = 1)
+                        Text(server?.place ?: "Best server picked for you", color = Color(0xFFB7D6EC), fontSize = 11.5.sp, maxLines = 1)
+                    }
+                    Box(Modifier.clip(RoundedCornerShape(50)).background(Color.White.copy(alpha = 0.10f)).padding(horizontal = 10.dp, vertical = 5.dp)) {
+                        Text(mb(used) + " used", color = col, fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
+                    }
                 }
                 val compactGauge = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp < 700
                 Box(Modifier.widthIn(max = if (compactGauge) 234.dp else 320.dp).fillMaxWidth().aspectRatio(1f), contentAlignment = Alignment.Center) {
@@ -307,9 +318,10 @@ private fun SpeedTab(vm: VaultViewModel) {
                             Modifier.padding(top = 8.dp).clip(RoundedCornerShape(12.dp)).background(col.copy(alpha = 0.14f)).padding(horizontal = 12.dp, vertical = 4.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
+                            if (running) Box(Modifier.size(8.dp).clip(CircleShape).background(col))
                             Text(
-                                when (phase) { "ping" -> "Pinging…"; "down" -> "↓ Download"; "up" -> "↑ Upload"; "compare" -> "Comparing…"; "done" -> "Test done"; else -> "Ready" },
-                                fontWeight = FontWeight.SemiBold, color = col, fontSize = 13.sp, maxLines = 1
+                                when (phase) { "ping" -> " Pinging…"; "down" -> " ↓ Download"; "up" -> " ↑ Upload"; "compare" -> " Comparing…"; "done" -> "✓ Test done"; else -> "Ready" },
+                                fontWeight = FontWeight.Bold, color = col, fontSize = 13.sp, maxLines = 1
                             )
                         }
                     }
@@ -319,13 +331,19 @@ private fun SpeedTab(vm: VaultViewModel) {
                     Text("1 GB at this speed · ${seconds / 60}m ${seconds % 60}s", color = Color.White,
                         modifier = Modifier.padding(bottom = 10.dp), fontSize = 14.sp)
                 }
-                if (!running) GoButton(phase == "done", Modifier.padding(top = 4.dp)) { start() }
+                GoButton(phase == "done", running, Modifier.padding(top = 4.dp)) {
+                    if (running) { job?.cancel(); phase = "done"; live = 0f } else start()
+                }
             }
         }
         if (running) item {
-            Column {
-                LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(3.dp)))
-                TextButton(onClick = { job?.cancel(); phase = "done"; live = 0f }, modifier = Modifier.align(Alignment.CenterHorizontally)) { Text("Stop") }
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(when (phase) { "ping" -> "Finding the fastest server…"; "down" -> "Measuring download…"; "up" -> "Measuring upload…"; else -> "Comparing servers…" },
+                        Modifier.weight(1f), fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                    Text("${(progress * 100).toInt()}%", fontSize = 13.sp, fontWeight = FontWeight.ExtraBold, color = MaterialTheme.colorScheme.primary)
+                }
+                LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(4.dp)))
             }
         }
         // results
@@ -343,8 +361,8 @@ private fun SpeedTab(vm: VaultViewModel) {
         if (down != null && phase == "done") item { Verdict(down ?: 0.0, ping ?: 0.0) }
         server?.let { s ->
             item {
-                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(MaterialTheme.colorScheme.surfaceContainer).padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text(s.flag, fontSize = 22.sp)
+                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(MaterialTheme.colorScheme.surfaceContainer).border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f), RoundedCornerShape(22.dp)).padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.size(46.dp).clip(RoundedCornerShape(15.dp)).background(MaterialTheme.colorScheme.surfaceContainerHigh), contentAlignment = Alignment.Center) { Text(s.flag, fontSize = 23.sp) }
                     Column(Modifier.weight(1f).padding(start = 10.dp)) {
                         Text(s.name, fontWeight = FontWeight.SemiBold); Text(s.place + if (s.id == "cf" && where["colo"] != null) " (${where["colo"]})" else "", fontSize = 12.sp)
                     }
@@ -353,8 +371,8 @@ private fun SpeedTab(vm: VaultViewModel) {
             }
         }
         if (pingTable.isNotEmpty() && mode == "default") item {
-            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(MaterialTheme.colorScheme.surfaceContainer).padding(12.dp)) {
-                Text("Servers checked", fontWeight = FontWeight.SemiBold)
+            ToolCard(Modifier.fillMaxWidth()) {
+                Text("Servers checked", fontWeight = FontWeight.ExtraBold)
                 pingTable.forEach { (s, p) -> Row { Text("${s.flag} ${s.name} · ${s.place}", Modifier.weight(1f), fontSize = 13.sp); Text(if (p >= 9999) "no answer" else "%.0f ms".format(p), fontSize = 13.sp) } }
             }
         }
@@ -362,9 +380,9 @@ private fun SpeedTab(vm: VaultViewModel) {
             item { Text("Results (fastest first)", fontWeight = FontWeight.Bold) }
             val best = compare.maxOf { it.third }.coerceAtLeast(0.1)
             items(compare.sortedByDescending { it.third }, key = { it.first.id }) { (s, p, d) ->
-                Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(MaterialTheme.colorScheme.surfaceContainer).padding(12.dp)) {
+                ToolCard(Modifier.fillMaxWidth()) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(s.flag, fontSize = 20.sp)
+                        Box(Modifier.size(42.dp).clip(RoundedCornerShape(14.dp)).background(MaterialTheme.colorScheme.surfaceContainerHigh), contentAlignment = Alignment.Center) { Text(s.flag, fontSize = 21.sp) }
                         Column(Modifier.weight(1f).padding(start = 8.dp)) { Text(s.name, fontWeight = FontWeight.SemiBold); Text(s.place, fontSize = 12.sp) }
                         Column(horizontalAlignment = Alignment.End) {
                             Text(fmt(d, unit).let { "${it.first} ${it.second}" }, fontWeight = FontWeight.Bold)
@@ -377,8 +395,8 @@ private fun SpeedTab(vm: VaultViewModel) {
         }
         // settings
         if (mode == "custom" || mode == "compare") item {
-            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(MaterialTheme.colorScheme.surfaceContainer).padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(if (mode == "custom") "Server" else "Servers to compare", fontWeight = FontWeight.Bold)
+            ToolCard(Modifier.fillMaxWidth()) {
+                Text(if (mode == "custom") "Server" else "Servers to compare", fontWeight = FontWeight.ExtraBold, fontSize = 16.sp)
                 if (mode == "custom") Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     ToolPill(selected = serverId == "auto", onClick = { serverId = "auto" }, label = { Text("Best (auto)") })
                     ToolPill(selected = serverId == "url", onClick = { serverId = "url" }, label = { Text("My own URL") })
@@ -420,13 +438,39 @@ private fun SpeedTab(vm: VaultViewModel) {
 }
 
 @Composable
-private fun GoButton(again: Boolean, modifier: Modifier, onClick: () -> Unit) {
-    Box(modifier.fillMaxWidth().height(52.dp).clip(RoundedCornerShape(16.dp))
-        .background(Brush.horizontalGradient(listOf(Color(0xFF65EACB), Color(0xFF96D5FF))))
-        .clickable(onClick = onClick), contentAlignment = Alignment.Center) {
-        Text(if (again) "Test again" else "Start speed test", color = Color(0xFF0E233D), fontWeight = FontWeight.Bold, fontSize = 17.sp)
+private fun GoButton(again: Boolean, running: Boolean, modifier: Modifier, onClick: () -> Unit) {
+    val pulse = if (running) {
+        val t = rememberInfiniteTransition(label = "pulse")
+        val a by t.animateFloat(0.75f, 1f, infiniteRepeatable(tween(650), RepeatMode.Reverse), label = "a")
+        a
+    } else 1f
+    Row(
+        modifier.fillMaxWidth().height(56.dp).scale(pulse).clip(RoundedCornerShape(19.dp))
+            .background(
+                if (running) Brush.horizontalGradient(listOf(Color(0xFFE5484D), Color(0xFFF76B15)))
+                else Brush.horizontalGradient(listOf(Color(0xFF2BD9B4), Color(0xFF56B8F5)))
+            )
+            .clickable(onClick = onClick),
+        horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(if (running) Icons.Rounded.Stop else if (again) Icons.Rounded.Refresh else Icons.Rounded.PlayArrow, null,
+            tint = Color.White, modifier = Modifier.size(23.dp))
+        Text(if (running) "  Stop test" else if (again) "  Test again" else "  Start speed test",
+            color = Color.White, fontWeight = FontWeight.ExtraBold, fontSize = 17.sp)
     }
 }
+
+/** Soft decorative rings/glow behind the gauge hero. */
+private fun Modifier.drawBehindDecor(): Modifier = this.then(
+    Modifier.drawBehind {
+        repeat(4) { i ->
+            drawCircle(Color.White.copy(alpha = 0.05f), (40 + i * 30).dp.toPx(),
+                Offset(size.width, 0f), style = Stroke(2.dp.toPx()))
+        }
+        drawCircle(Color(0xFF2BD9B4).copy(alpha = 0.13f), 90.dp.toPx(), Offset(size.width * 0.08f, size.height * 1.05f))
+        drawCircle(Color(0xFF56B8F5).copy(alpha = 0.11f), 70.dp.toPx(), Offset(size.width * 0.95f, size.height * 0.9f))
+    }
+)
 
 @Composable
 private fun Gauge(mbps: Float, color: Color, color2: Color, tickMs: Long, modifier: Modifier) {
@@ -440,6 +484,15 @@ private fun Gauge(mbps: Float, color: Color, color2: Color, tickMs: Long, modifi
         val tl = Offset((size.width - d) / 2, (size.height - d) / 2)
         val c = Offset(size.width / 2, size.height / 2); val r = d / 2
         drawArc(track, 135f, 270f, false, tl, Size(d, d), style = Stroke(stroke, cap = StrokeCap.Round))
+        if (frac > 0.002f) drawArc(color.copy(alpha = 0.22f), 135f, 270f * frac, false, tl, Size(d, d), style = Stroke(stroke * 1.9f, cap = StrokeCap.Round))
+        // minor ticks between the labelled stops
+        repeat(55) { i ->
+            val a = Math.toRadians(135.0 + 270.0 * i / 54)
+            val ca = cos(a).toFloat(); val sa = sin(a).toFloat()
+            drawLine(tickCol.copy(alpha = 0.35f),
+                Offset(c.x + (r + stroke * 0.85f) * ca, c.y + (r + stroke * 0.85f) * sa),
+                Offset(c.x + (r + stroke * 1.15f) * ca, c.y + (r + stroke * 1.15f) * sa), stroke * 0.07f, cap = StrokeCap.Round)
+        }
         if (frac > 0.002f) drawArc(
             Brush.sweepGradient(0f to color2, 0.125f to color2, 0.375f to color, 1f to color2, center = c),
             135f, 270f * frac, false, tl, Size(d, d), style = Stroke(stroke, cap = StrokeCap.Round)
@@ -475,17 +528,24 @@ private fun Gauge(mbps: Float, color: Color, color2: Color, tickMs: Long, modifi
 
 @Composable
 private fun Stat(label: String, value: String, unit: String, icon: androidx.compose.ui.graphics.vector.ImageVector, color: Color, modifier: Modifier) {
-    Column(modifier.clip(RoundedCornerShape(18.dp)).background(color.copy(alpha = 0.12f)).padding(10.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) { Icon(icon, null, tint = color, modifier = Modifier.size(16.dp)); Text(" $label", fontSize = 11.sp, color = color, fontWeight = FontWeight.SemiBold) }
-        Row(verticalAlignment = Alignment.Bottom) { Text(value, fontSize = 20.sp, fontWeight = FontWeight.Bold); Text(" $unit", fontSize = 11.sp, modifier = Modifier.padding(bottom = 3.dp)) }
-    }
+    ToolStat(icon, label, value, unit, color, modifier)
 }
 
 @Composable
 private fun SpeedGraph(down: List<Float>, up: List<Float>, c1: Color, c2: Color) {
     val grid = MaterialTheme.colorScheme.outlineVariant
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(MaterialTheme.colorScheme.surfaceContainer).padding(12.dp)) {
-        Text("Speed over time", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+    ToolCard(Modifier.fillMaxWidth()) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            ToolIconTile(Icons.Rounded.Timeline, c1, 34.dp)
+            Column(Modifier.weight(1f).padding(start = 10.dp)) {
+                Text("Live throughput", fontWeight = FontWeight.ExtraBold, fontSize = 14.sp)
+                Text("Peak ↓ ${"%.1f".format(down.maxOrNull() ?: 0f)} Mbps" + if (up.isNotEmpty()) " · ↑ ${"%.1f".format(up.maxOrNull() ?: 0f)} Mbps" else "",
+                    fontSize = 11.5.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            Box(Modifier.clip(RoundedCornerShape(50)).background(c1.copy(alpha = 0.14f)).padding(horizontal = 9.dp, vertical = 4.dp)) {
+                Text("● LIVE", color = c1, fontSize = 10.sp, fontWeight = FontWeight.ExtraBold)
+            }
+        }
         Canvas(Modifier.fillMaxWidth().height(110.dp).padding(top = 6.dp)) {
             val max = ((down + up).maxOrNull() ?: 1f).coerceAtLeast(1f)
             repeat(4) { i -> val y = size.height * i / 3; drawLine(grid, Offset(0f, y), Offset(size.width, y), 1f) }
@@ -499,22 +559,49 @@ private fun SpeedGraph(down: List<Float>, up: List<Float>, c1: Color, c2: Color)
                     fill.lineTo(size.width, size.height); fill.close()
                     drawPath(fill, Brush.verticalGradient(listOf(col.copy(alpha = 0.35f), Color.Transparent)))
                     drawPath(p, col, style = Stroke(4f, cap = StrokeCap.Round))
+                    val peakI = list.indices.maxByOrNull { list[it] } ?: 0
+                    val px = size.width * peakI / (list.size - 1); val py = size.height - size.height * (list[peakI] / max)
+                    drawCircle(Color.White, 9f, Offset(px, py)); drawCircle(col, 6f, Offset(px, py))
+                    val lastY = size.height - size.height * (list.last() / max)
+                    drawCircle(col.copy(alpha = 0.35f), 11f, Offset(size.width, lastY)); drawCircle(col, 5f, Offset(size.width, lastY))
                 }
             }
         }
-        Row { Text("● Download  ", color = c1, fontSize = 11.sp); if (up.isNotEmpty()) Text("● Upload", color = c2, fontSize = 11.sp) }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 8.dp)) {
+            Box(Modifier.clip(RoundedCornerShape(50)).background(c1.copy(alpha = 0.13f)).padding(horizontal = 10.dp, vertical = 4.dp)) {
+                Text("↓ Download", color = c1, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+            }
+            if (up.isNotEmpty()) Box(Modifier.clip(RoundedCornerShape(50)).background(c2.copy(alpha = 0.13f)).padding(horizontal = 10.dp, vertical = 4.dp)) {
+                Text("↑ Upload", color = c2, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+            }
+        }
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun Verdict(down: Double, ping: Double) {
     val good = listOf(
         "Web & WhatsApp" to (down >= 1), "HD video (720p)" to (down >= 5), "Full HD (1080p)" to (down >= 10), "4K video" to (down >= 25),
         "Video calls" to (down >= 3 && ping < 150), "Online games" to (ping < 60 && down >= 5), "Big downloads" to (down >= 50)
     )
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(MaterialTheme.colorScheme.surfaceContainer).padding(12.dp)) {
-        Text("Good enough for", fontWeight = FontWeight.SemiBold)
-        good.forEach { (t, ok) -> Row(verticalAlignment = Alignment.CenterVertically) { Icon(if (ok) Icons.Rounded.CheckCircle else Icons.Rounded.Cancel, null, tint = if (ok) Color(0xFF2E9E5B) else Color(0xFFE5484D), modifier = Modifier.size(16.dp)); Text("  $t", fontSize = 13.sp) } }
+    ToolCard(Modifier.fillMaxWidth()) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            ToolIconTile(Icons.Rounded.Verified, Color(0xFF2E9E5B), 34.dp)
+            Text("  Good enough for", fontWeight = FontWeight.ExtraBold, fontSize = 15.sp)
+        }
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 12.dp)) {
+            good.forEach { (t, ok) ->
+                val c = if (ok) Color(0xFF2E9E5B) else Color(0xFFE5484D)
+                Row(
+                    Modifier.clip(RoundedCornerShape(50)).background(c.copy(alpha = 0.12f)).padding(horizontal = 11.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(if (ok) Icons.Rounded.CheckCircle else Icons.Rounded.Cancel, null, tint = c, modifier = Modifier.size(15.dp))
+                    Text("  $t", fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold)
+                }
+            }
+        }
     }
 }
 
@@ -522,15 +609,19 @@ private fun Verdict(down: Double, ping: Double) {
 
 @Composable
 private fun InfoCard(title: String, icon: androidx.compose.ui.graphics.vector.ImageVector, color: Color, rows: List<NetInfo.Row>, action: (@Composable () -> Unit)? = null) {
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(MaterialTheme.colorScheme.surfaceContainer).padding(14.dp)) {
+    ToolCard(Modifier.fillMaxWidth()) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(34.dp).clip(RoundedCornerShape(10.dp)).background(color), contentAlignment = Alignment.Center) { Icon(icon, null, tint = Color.White, modifier = Modifier.size(19.dp)) }
-            Text("  $title", fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+            ToolIconTile(icon, color, 38.dp)
+            Text("  $title", fontWeight = FontWeight.ExtraBold, fontSize = 16.sp, modifier = Modifier.weight(1f))
         }
-        rows.forEach { r ->
-            Row(Modifier.fillMaxWidth().padding(top = 8.dp)) {
-                Text(r.label, Modifier.width(130.dp), fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Text(r.value, Modifier.weight(1f), fontSize = 13.sp, fontWeight = FontWeight.Medium)
+        rows.forEachIndexed { i, r ->
+            Row(
+                Modifier.fillMaxWidth().padding(top = 7.dp).clip(RoundedCornerShape(13.dp))
+                    .background(if (i % 2 == 0) MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.55f) else Color.Transparent)
+                    .padding(horizontal = 10.dp, vertical = 7.dp)
+            ) {
+                Text(r.label, Modifier.width(128.dp), fontSize = 12.5.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(r.value, Modifier.weight(1f), fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
             }
         }
         action?.invoke()
@@ -608,8 +699,8 @@ private fun SignalTab(vm: VaultViewModel) {
                 if (Build.VERSION.SDK_INT < 28) "Needs Android 9 or newer" else "No mobile signal")
         }
         item {
-            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(MaterialTheme.colorScheme.surfaceContainer).padding(14.dp)) {
-                Text("What the numbers mean", fontWeight = FontWeight.Bold)
+            ToolCard(Modifier.fillMaxWidth()) {
+                Text("What the numbers mean", fontWeight = FontWeight.ExtraBold, fontSize = 15.sp)
                 Text("Wi-Fi: −30 to −55 dBm excellent · −55 to −67 good · −67 to −75 fair · below −80 poor.\nMobile: above −85 dBm excellent · −85 to −100 good · −100 to −110 fair · below −110 poor.\nWalk around while watching the graph to find the best spot.", fontSize = 12.sp)
             }
         }
@@ -629,7 +720,7 @@ private fun SignalTab(vm: VaultViewModel) {
                 Text("Least crowded 2.4 GHz channel: $best · 5 GHz is usually faster and less crowded.", fontSize = 12.sp, color = look.accent)
             }
             items(nearby.take(40)) { w ->
-                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(MaterialTheme.colorScheme.surfaceContainer).padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(MaterialTheme.colorScheme.surfaceContainer).padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
                     Icon(
                         when { w.dbm > -55 -> Icons.Rounded.SignalWifi4Bar; w.dbm > -67 -> Icons.Rounded.NetworkWifi3Bar; w.dbm > -75 -> Icons.Rounded.NetworkWifi2Bar; else -> Icons.Rounded.NetworkWifi1Bar },
                         null, tint = Color(0xFF0BA5C4)
@@ -647,10 +738,15 @@ private fun SignalTab(vm: VaultViewModel) {
 
 @Composable
 private fun SignalMeter(title: String, icon: androidx.compose.ui.graphics.vector.ImageVector, dbm: Int?, pct: Int?, hist: List<Float>, color: Color, empty: String) {
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(color.copy(alpha = 0.1f)).padding(14.dp)) {
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp))
+        .background(Brush.linearGradient(listOf(color.copy(alpha = 0.16f), MaterialTheme.colorScheme.surfaceContainer)))
+        .border(1.dp, color.copy(alpha = 0.30f), RoundedCornerShape(24.dp)).padding(16.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Icon(icon, null, tint = color); Text("  $title", fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-            if (pct != null) Text(when { pct >= 75 -> "Excellent"; pct >= 50 -> "Good"; pct >= 25 -> "Fair"; else -> "Poor" }, color = color, fontWeight = FontWeight.SemiBold)
+            ToolIconTile(icon, color, 38.dp)
+            Text("  $title", fontWeight = FontWeight.ExtraBold, fontSize = 16.sp, modifier = Modifier.weight(1f))
+            if (pct != null) Box(Modifier.clip(RoundedCornerShape(50)).background(color.copy(alpha = 0.15f)).padding(horizontal = 10.dp, vertical = 4.dp)) {
+                Text(when { pct >= 75 -> "Excellent"; pct >= 50 -> "Good"; pct >= 25 -> "Fair"; else -> "Poor" }, color = color, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+            }
         }
         if (dbm == null && pct == null) Text(empty, fontSize = 13.sp, modifier = Modifier.padding(top = 8.dp))
         else {
@@ -664,8 +760,13 @@ private fun SignalMeter(title: String, icon: androidx.compose.ui.graphics.vector
             }
             if (hist.size > 1) Canvas(Modifier.fillMaxWidth().height(70.dp).padding(top = 8.dp)) {
                 val lo = (hist.minOrNull() ?: -100f) - 5; val hi = (hist.maxOrNull() ?: -40f) + 5
-                val p = Path()
-                hist.forEachIndexed { i, v -> val x = size.width * i / 59f; val y = size.height - size.height * (v - lo) / (hi - lo); if (i == 0) p.moveTo(x, y) else p.lineTo(x, y) }
+                val p = Path(); val fill = Path()
+                hist.forEachIndexed { i, v ->
+                    val x = size.width * i / 59f; val y = size.height - size.height * (v - lo) / (hi - lo)
+                    if (i == 0) { p.moveTo(x, y); fill.moveTo(x, size.height); fill.lineTo(x, y) } else { p.lineTo(x, y); fill.lineTo(x, y) }
+                }
+                fill.lineTo(size.width * (hist.size - 1) / 59f, size.height); fill.close()
+                drawPath(fill, Brush.verticalGradient(listOf(color.copy(alpha = 0.32f), Color.Transparent)))
                 drawPath(p, color, style = Stroke(4f, cap = StrokeCap.Round))
             }
         }
@@ -707,8 +808,8 @@ private fun ToolsTab(vm: VaultViewModel) {
             }
         }
         item {
-            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(MaterialTheme.colorScheme.surfaceContainer).padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Ping & DNS", fontWeight = FontWeight.Bold)
+            ToolCard(Modifier.fillMaxWidth()) {
+                Text("Ping & DNS", fontWeight = FontWeight.ExtraBold, fontSize = 16.sp)
                 OutlinedTextField(host, { host = it.trim() }, singleLine = true, label = { Text("Website or IP") }, modifier = Modifier.fillMaxWidth())
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) { listOf("google.com", "1.1.1.1", "8.8.8.8", "youtube.com", "facebook.com").forEach { h -> ToolPill(selected = host == h, onClick = { host = h }, label = { Text(h) }) } }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -726,8 +827,8 @@ private fun ToolsTab(vm: VaultViewModel) {
             }
         }
         item {
-            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(MaterialTheme.colorScheme.surfaceContainer).padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text("Network modes & settings", fontWeight = FontWeight.Bold)
+            ToolCard(Modifier.fillMaxWidth()) {
+                Text("Network modes & settings", fontWeight = FontWeight.ExtraBold, fontSize = 16.sp)
                 ModeRow(Icons.Rounded.SettingsInputAntenna, "Force 4G / 5G / 3G only", "Opens the phone's hidden 'Phone info' menu where many phones let you pick the network type") {
                     val ok = open(Intent().setComponent(ComponentName("com.android.phone", "com.android.phone.settings.RadioInfo"))) ||
                         open(Intent().setComponent(ComponentName("com.android.settings", "com.android.settings.RadioInfo"))) ||
@@ -762,8 +863,8 @@ private fun speedText(bytesPerSec: Long): String = when {
 
 @Composable
 private fun ModeRow(icon: androidx.compose.ui.graphics.vector.ImageVector, title: String, sub: String, onClick: () -> Unit) {
-    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable(onClick = onClick).padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-        Icon(icon, null, tint = MaterialTheme.colorScheme.primary)
+    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).clickable(onClick = onClick).padding(vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
+        ToolIconTile(icon, MaterialTheme.colorScheme.primary, 40.dp)
         Column(Modifier.weight(1f).padding(start = 12.dp)) { Text(title, fontWeight = FontWeight.Medium); Text(sub, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant) }
         Icon(Icons.Rounded.ChevronRight, null)
     }
@@ -777,7 +878,9 @@ private fun HistoryTab(vm: VaultViewModel) {
     val unit = vm.prefs.custom("net.unit", "Mbps")
     val df = remember { java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.MEDIUM, java.text.DateFormat.SHORT) }
     LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        if (list.isEmpty()) item { Text("No tests yet. Run a speed test and it shows up here.", Modifier.fillMaxWidth().padding(24.dp), textAlign = TextAlign.Center) }
+        if (list.isEmpty()) item {
+            ToolEmpty(Icons.Rounded.Speed, "No tests yet", "Run a speed test and your results will be saved here.", Color(0xFF0BA5C4))
+        }
         else {
             item {
                 val peak = list.maxByOrNull { it.downMbps }!!
@@ -791,17 +894,24 @@ private fun HistoryTab(vm: VaultViewModel) {
                 }
             }
             items(list, key = { it.time }) { r ->
-                Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(MaterialTheme.colorScheme.surfaceContainer).padding(12.dp)) {
-                    Row {
-                        Text(df.format(java.util.Date(r.time)), Modifier.weight(1f), fontSize = 12.sp)
-                        Text(r.network, fontSize = 12.sp, color = MaterialTheme.colorScheme.primary)
+                ToolCard(Modifier.fillMaxWidth()) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        ToolIconTile(Icons.Rounded.Speed, Color(0xFF0BA5C4), 38.dp)
+                        Column(Modifier.weight(1f).padding(start = 10.dp)) {
+                            Text(df.format(java.util.Date(r.time)), fontSize = 12.5.sp, fontWeight = FontWeight.Bold)
+                            Text(r.server, fontSize = 11.5.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+                        }
+                        Box(Modifier.clip(RoundedCornerShape(50)).background(MaterialTheme.colorScheme.primary.copy(alpha = 0.13f)).padding(horizontal = 9.dp, vertical = 4.dp)) {
+                            Text(r.network, fontSize = 11.sp, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold, maxLines = 1)
+                        }
                     }
-                    Row(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                        Text("↓ ${fmt(r.downMbps, unit).first}", fontWeight = FontWeight.Bold, fontSize = 18.sp)
-                        Text("↑ ${r.upMbps?.let { fmt(it, unit).first } ?: "—"}", fontWeight = FontWeight.Bold, fontSize = 18.sp)
-                        Text("${"%.0f".format(r.pingMs)} ms", fontSize = 14.sp, modifier = Modifier.align(Alignment.CenterVertically))
+                    Row(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        ToolStat(Icons.Rounded.Download, "Download", fmt(r.downMbps, unit).first, fmt(r.downMbps, unit).second, Color(0xFF0BA5C4), Modifier.weight(1f))
+                        ToolStat(Icons.Rounded.Upload, "Upload", r.upMbps?.let { fmt(it, unit).first } ?: "—", fmt(0.0, unit).second, Color(0xFFF2A60D), Modifier.weight(1f))
+                        ToolStat(Icons.Rounded.NetworkPing, "Ping", "%.0f".format(r.pingMs), "ms", Color(0xFF8259DC), Modifier.weight(1f))
                     }
-                    Text("${r.server} · jitter ${"%.1f".format(r.jitterMs)} ms · loss ${r.lossPct}% · ${mb(r.usedBytes)}", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("Jitter ${"%.1f".format(r.jitterMs)} ms · loss ${r.lossPct}% · ${mb(r.usedBytes)} used",
+                        fontSize = 11.5.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 9.dp))
                 }
             }
         }

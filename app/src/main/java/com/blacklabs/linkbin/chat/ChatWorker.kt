@@ -139,21 +139,28 @@ class ChatWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, 
             )
             val remoteInput = RemoteInput.Builder(KEY_REPLY).setLabel("Reply on LinkSouls").build()
             val builder = NotificationCompat.Builder(ctx, CHANNEL)
-                .setSmallIcon(R.drawable.chat_mark)
-                .setColor(0xFF12857A.toInt())
+                // LinkBin chain-link silhouette in the status bar (Android tints it
+                // monochrome); the full-colour LinkBin logo sits on the right.
+                .setSmallIcon(R.drawable.ic_stat_link)
+                .setColor(0xFF0B7A75.toInt())
+                .setSubText("LinkSouls")
+                .setLargeIcon(try { android.graphics.BitmapFactory.decodeResource(ctx.resources, R.drawable.linkbin_logo)?.let { source ->
+                    val side = (minOf(source.width, source.height) * .90f).toInt().coerceAtLeast(1)
+                    android.graphics.Bitmap.createBitmap(source, (source.width - side) / 2, (source.height - side) / 2, side, side)
+                } } catch (e: Throwable) { null })
                 .setContentTitle(title)
                 .setContentText(text)
-                .setStyle(NotificationCompat.BigTextStyle().bigText(text))
+                .setStyle(NotificationCompat.BigTextStyle().setBigContentTitle(title).bigText(text))
                 .setAutoCancel(true)
                 .setNumber(unreadTotal)
                 .setPriority(if (popup) NotificationCompat.PRIORITY_HIGH else NotificationCompat.PRIORITY_DEFAULT)
                 .setCategory(NotificationCompat.CATEGORY_MESSAGE)
                 .setContentIntent(open)
                 .addAction(
-                    NotificationCompat.Action.Builder(R.drawable.chat_mark, "Reply", replyIntent)
+                    NotificationCompat.Action.Builder(R.drawable.ic_stat_link, "Reply", replyIntent)
                         .addRemoteInput(remoteInput).build()
                 )
-                .addAction(R.drawable.chat_mark, "Mark read", markReadIntent)
+                .addAction(R.drawable.ic_stat_link, "Mark read", markReadIntent)
             if (vibrate) builder.setVibrate(longArrayOf(0, 180, 80, 180))
             if (tone.isNotBlank()) try { builder.setSound(Uri.parse(tone)) } catch (_: Exception) { }
             try { nm.notify(notifId, builder.build()) } catch (_: SecurityException) { }

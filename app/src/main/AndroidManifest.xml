@@ -23,6 +23,12 @@
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <!-- Network tools: Wi-Fi name, nearby Wi-Fi, mobile signal and 4G/5G type (asked only when used) -->
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
+    <uses-permission android:name="android.permission.NEARBY_WIFI_DEVICES" android:usesPermissionFlags="neverForLocation" tools:targetApi="33" />
+    <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />
+    <uses-permission android:name="android.permission.VIBRATE" />
+    <uses-permission android:name="android.permission.ACTIVITY_RECOGNITION" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
     <uses-permission android:name="android.permission.CHANGE_WIFI_STATE" />
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
@@ -103,7 +109,7 @@
         <activity-alias
             android:name="${launcherNamespace}.IconSystemCream"
             android:targetActivity="com.blacklabs.linkbin.MainActivity"
-            android:enabled="true"
+            android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_lb_system_cream"
             android:label="@string/app_name">
@@ -148,7 +154,7 @@
         <activity-alias
             android:name="${launcherNamespace}.IconSoftCream"
             android:targetActivity="com.blacklabs.linkbin.MainActivity"
-            android:enabled="false"
+            android:enabled="true"
             android:exported="true"
             android:icon="@mipmap/ic_lb_soft_cream"
             android:label="@string/app_name">
@@ -4267,6 +4273,38 @@
             </intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_search_info" />
         </receiver>
+
+        <receiver
+            android:name="com.blacklabs.linkbin.widgets.ShortcutsWidget"
+            android:exported="true"
+            android:label="LinkBin shortcuts">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_shortcuts_info" />
+        </receiver>
+
+        <service
+            android:name="com.blacklabs.linkbin.share.LinkShareService"
+            android:exported="false"
+            android:foregroundServiceType="dataSync" />
+
+        <service
+            android:name="com.blacklabs.linkbin.keyboard.LinkKeysService"
+            android:label="LinkKeys"
+            android:icon="@drawable/ic_linkkeys"
+            android:exported="true"
+            android:permission="android.permission.BIND_INPUT_METHOD">
+            <intent-filter>
+                <action android:name="android.view.InputMethod" />
+            </intent-filter>
+            <meta-data android:name="android.view.im" android:resource="@xml/linkkeys_method" />
+        </service>
+        <activity
+            android:name="com.blacklabs.linkbin.keyboard.LinkKeysVaultActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
 
         <receiver
             android:name="com.blacklabs.linkbin.apps.InstallReceiver"

@@ -151,7 +151,14 @@ private inline fun DrawScope.openingFrame(content: DrawScope.(Boolean) -> Unit) 
             withTransform({
                 translate(panel.x, panel.y)
                 scale(panel.sx, panel.sy, Offset.Zero)
-            }) { content(panel.sourceTop == 0f) }
+            }) {
+                // The basket logo is baked into the artwork; a gentle extra zoom of the
+                // sky panel (seam sits in the blank paper below the basket) makes the
+                // logo noticeably bigger while ropes, flyers and poster stay aligned.
+                if (panel.sourceTop == 0f) {
+                    withTransform({ scale(1.1f, 1.1f, Offset(432f, 685f)) }) { content(true) }
+                } else content(false)
+            }
         }
     }
 }

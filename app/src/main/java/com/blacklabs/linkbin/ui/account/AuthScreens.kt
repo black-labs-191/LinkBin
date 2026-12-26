@@ -34,7 +34,6 @@ import androidx.compose.material3.CircularProgressIndicator
 import com.blacklabs.linkbin.ui.common.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -109,6 +108,7 @@ private fun SocialButton(p: SocialProvider, modifier: Modifier, busy: Boolean, o
     ) {
         Row(Modifier.padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
             if (p == SocialProvider.GOOGLE) {
+                Text("Continue with ", color = Color(0xFF1F1F1F), fontWeight = FontWeight.Medium, fontSize = 16.sp)
                 val inks = listOf(0xFF2763D4, 0xFFCE3629, 0xFFB97500, 0xFF2763D4, 0xFF168445, 0xFFCE3629)
                 Text(androidx.compose.ui.text.buildAnnotatedString {
                     "Google".forEachIndexed { i, c ->
@@ -147,13 +147,18 @@ fun AuthScreen(vm: VaultViewModel, firstRun: Boolean) {
         vm.prefs.saveOnboarded(true)
     }
     fun run(block: suspend () -> Result<Unit>) {
-        if (!auth.configured) { error = "Online sign-in is not set up in this build yet. Add google-services.json (see setup notes), or continue without an account."; return }
+        if (!auth.configured) { error = "Online sign-in isn't available in this build — see the note above, or continue without an account. Everything works offline."; return }
         busy = true; error = null
         scope.launch {
             val r = block()
             busy = false
             if (r.isSuccess) finish() else error = r.exceptionOrNull()?.message ?: "Sign-in failed"
         }
+    }
+    fun continueOffline() {
+        vm.prefs.saveCustom("backup.resume", System.currentTimeMillis().toString())
+        vm.prefs.saveOnboarded(true)
+        vm.page = null
     }
     fun social(p: SocialProvider) {
         val act = ctx.findActivity() ?: return
@@ -174,7 +179,7 @@ fun AuthScreen(vm: VaultViewModel, firstRun: Boolean) {
         ) {
             // the LinkBin artwork from the opening screen
             val display = androidx.compose.ui.platform.LocalConfiguration.current
-            val heroWidth = (display.screenHeightDp * .50f / display.screenWidthDp.coerceAtLeast(1)).coerceAtMost(1f)
+            val heroWidth = (display.screenHeightDp * .57f / display.screenWidthDp.coerceAtLeast(1)).coerceAtMost(1f)
             Box(Modifier.fillMaxWidth(heroWidth)) {
                 LinkBinHero(Modifier.fillMaxWidth().clip(RoundedCornerShape(bottomStart = 36.dp, bottomEnd = 36.dp)))
                 Box(
@@ -182,7 +187,7 @@ fun AuthScreen(vm: VaultViewModel, firstRun: Boolean) {
                         .background(Brush.verticalGradient(0.7f to Color.Transparent, 1f to look.bg.first().copy(alpha = 0.55f)))
                 )
             }
-            Text("LinkBin", fontSize = 40.sp, fontWeight = FontWeight.ExtraBold, color = cs.onBackground, modifier = Modifier.padding(top = 6.dp))
+            Text("LinkBin", fontSize = 46.sp, fontWeight = FontWeight.ExtraBold, color = cs.onBackground, modifier = Modifier.padding(top = 6.dp))
             Text("BLACK LABS TECH", fontSize = 11.sp, letterSpacing = 2.sp, color = cs.onSurfaceVariant)
             val features = listOf(
                 "Chat" to Icons.Rounded.Forum, "Web & AI" to Icons.Rounded.Public,
@@ -214,7 +219,7 @@ fun AuthScreen(vm: VaultViewModel, firstRun: Boolean) {
                                 ) {
                                     Box(Modifier.size(30.dp).clip(RoundedCornerShape(11.dp))
                                         .background(if (index == 0) Color.White else tint), contentAlignment = Alignment.Center) {
-                                        if (index == 0) com.blacklabs.linkbin.ui.common.ChatMark(Modifier.size(29.dp))
+                                        if (index == 0) com.blacklabs.linkbin.ui.common.ChatMark(Modifier.size(30.dp))
                                         else Icon(symbol, null, Modifier.size(18.dp), tint = Color.White)
                                     }
                                     Text(label, style = MaterialTheme.typography.labelLarge, fontSize = 13.sp, lineHeight = 16.sp,
@@ -231,10 +236,21 @@ fun AuthScreen(vm: VaultViewModel, firstRun: Boolean) {
                     RestoreProgressCard(vm.restoreProgress, vm.backupStatus)
                 }
             }
+            if (!auth.configured) {
+                OfflineSignInCard(
+                    accent = look.accent, accent2 = look.accent2,
+                    onContinue = { continueOffline() }
+                )
+                Spacer(Modifier.height(12.dp))
+            }
             com.blacklabs.linkbin.ui.home.GlassCard(Modifier.fillMaxWidth().padding(horizontal = 16.dp), corner = 28.dp, topLine = true) {
                 Text(if (signup) "Create your account" else "Welcome to LinkBin", fontWeight = FontWeight.Bold, fontSize = 20.sp, color = cs.onSurface)
                 Text(
-                    if (signup) "One account for your backups and profile." else "Sign in to back up to Google Drive and show your profile.",
+                    when {
+                        !auth.configured -> "Sign-in needs the official build (see above). You can still look around — or continue without an account below."
+                        signup -> "One account for your backups and profile."
+                        else -> "Sign in to back up to Google Drive and show your profile."
+                    },
                     fontSize = 13.sp, color = cs.onSurfaceVariant, modifier = Modifier.padding(bottom = 12.dp)
                 )
                 SocialButton(SocialProvider.GOOGLE, Modifier.fillMaxWidth(), busy) { social(SocialProvider.GOOGLE) }
@@ -276,10 +292,25 @@ fun AuthScreen(vm: VaultViewModel, firstRun: Boolean) {
                 }
             }
             Spacer(Modifier.height(12.dp))
-            OutlinedButton(
-                onClick = { vm.prefs.saveCustom("backup.resume", System.currentTimeMillis().toString()); vm.prefs.saveOnboarded(true); vm.page = null },
-                shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).height(50.dp)
-            ) { Text(if (firstRun) "Continue without an account" else "Not now") }
+            Box(
+                Modifier.fillMaxWidth().padding(horizontal = 16.dp).height(58.dp).clip(RoundedCornerShape(20.dp))
+                    .background(Brush.horizontalGradient(listOf(look.accent, look.accent2)))
+                    .clickable { continueOffline() },
+                contentAlignment = Alignment.Center
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Rounded.Home, null, Modifier.size(22.dp), tint = Color.White)
+                    Text(
+                        if (firstRun) "  Continue without an account" else "  Not now — continue offline",
+                        color = Color.White, fontWeight = FontWeight.Bold, fontSize = 17.sp
+                    )
+                }
+            }
+            Text(
+                "Works fully offline. Your links, files and themes stay on this phone.",
+                style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant,
+                textAlign = TextAlign.Center, modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp)
+            )
             Text(
                 "Your links and files always stay on this phone. An account only adds cloud backup.", style = MaterialTheme.typography.bodySmall,
                 color = cs.onSurfaceVariant, textAlign = TextAlign.Center, modifier = Modifier.padding(horizontal = 24.dp, vertical = 12.dp)
@@ -290,6 +321,84 @@ fun AuthScreen(vm: VaultViewModel, firstRun: Boolean) {
                     .border(1.dp, cs.outline.copy(alpha = 0.3f), RoundedCornerShape(14.dp)).padding(horizontal = 16.dp, vertical = 7.dp)
             )
         }
+    }
+}
+
+/**
+ * Shown when this build has no online account service wired in (no Firebase config).
+ * Explains plainly what is missing, how the official build fixes it, and that the app
+ * is fully usable offline meanwhile — instead of a scary setup error.
+ */
+@Composable
+private fun OfflineSignInCard(accent: Color, accent2: Color, onContinue: () -> Unit) {
+    val cs = MaterialTheme.colorScheme
+    val shape = RoundedCornerShape(28.dp)
+    Column(
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp).clip(shape)
+            .background(Brush.linearGradient(listOf(accent.copy(alpha = 0.16f), accent2.copy(alpha = 0.10f), cs.surface)))
+            .border(1.5.dp, Brush.linearGradient(listOf(accent.copy(alpha = 0.65f), accent2.copy(alpha = 0.45f))), shape)
+            .padding(18.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                Modifier.size(46.dp).clip(RoundedCornerShape(15.dp))
+                    .background(Brush.linearGradient(listOf(accent, accent2))),
+                contentAlignment = Alignment.Center
+            ) { Icon(Icons.Rounded.CloudOff, null, Modifier.size(26.dp), tint = Color.White) }
+            Column(Modifier.padding(start = 12.dp)) {
+                Text("Online sign-in isn't in this build", fontWeight = FontWeight.ExtraBold, fontSize = 18.sp, color = cs.onSurface)
+                Text("Nothing is broken — here's the short story", fontSize = 12.5.sp, color = cs.onSurfaceVariant)
+            }
+        }
+        Text(
+            "This copy of LinkBin was built without the online account service, so Google and email " +
+                "sign-in can't connect yet. Your phone, your links and your files are all fine.",
+            fontSize = 13.5.sp, lineHeight = 19.sp, color = cs.onSurface
+        )
+        val steps = listOf(
+            "Install the official LinkBin build — it includes online sign-in.",
+            "Open LinkBin and sign in with Google or your email.",
+            "Cloud backup, your profile and LinkSouls chat switch on automatically."
+        )
+        steps.forEachIndexed { i, step ->
+            Row(verticalAlignment = Alignment.Top) {
+                Box(
+                    Modifier.size(24.dp).clip(CircleShape)
+                        .background(Brush.linearGradient(listOf(accent, accent2))),
+                    contentAlignment = Alignment.Center
+                ) { Text("${i + 1}", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 13.sp) }
+                Text(step, fontSize = 13.5.sp, lineHeight = 19.sp, color = cs.onSurface, modifier = Modifier.padding(start = 10.dp, top = 2.dp))
+            }
+        }
+        Row(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp))
+                .background(cs.surface.copy(alpha = 0.75f)).padding(12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(Icons.Rounded.CheckCircle, null, Modifier.size(22.dp), tint = Color(0xFF2E9E5B))
+            Text(
+                "  Until then, everything else works fully offline — links, files, AppClone, " +
+                    "office & media editors, themes and local backup.",
+                fontSize = 13.sp, lineHeight = 18.sp, color = cs.onSurface
+            )
+        }
+        Box(
+            Modifier.fillMaxWidth().height(54.dp).clip(RoundedCornerShape(18.dp))
+                .background(Brush.horizontalGradient(listOf(accent, accent2)))
+                .clickable { onContinue() },
+            contentAlignment = Alignment.Center
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Rounded.Home, null, Modifier.size(21.dp), tint = Color.White)
+                Text("  Continue without an account", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+            }
+        }
+        Text(
+            "No account needed to use LinkBin. You can sign in later in the official build.",
+            fontSize = 12.sp, color = cs.onSurfaceVariant, textAlign = TextAlign.Center,
+            modifier = Modifier.fillMaxWidth()
+        )
     }
 }
 

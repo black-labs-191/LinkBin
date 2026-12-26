@@ -45,7 +45,7 @@ private val PLANET_O = Piece(R.drawable.spl_planet_o, 668f, 447f, 44f, 44f)
 private val MOUTH = Offset(378f, 598f)
 // The original poster has a basket baked into the sky. Keep its stars and footer,
 // and render the logo separately so the opening and sign-in art stay in sync.
-private val LOGO = Piece(R.drawable.linkbin_logo, 153f, 390f, 450f, 450f)
+private val LOGO = Piece(R.drawable.linkbin_logo, 88f, 262f, 580f, 580f)
 
 private fun DrawScope.drawBrandSky(logo: ImageBitmap) {
     drawRect(
@@ -57,7 +57,7 @@ private fun DrawScope.drawBrandSky(logo: ImageBitmap) {
         ), Offset(0f, 230f), Size(IW, 640f)
     )
     val center = Offset(MOUTH.x, MOUTH.y)
-    drawCircle(Brush.radialGradient(listOf(Color.White, Color.Transparent), center, 320f), 320f, center)
+    drawCircle(Brush.radialGradient(listOf(Color.White, Color.Transparent), center, 400f), 400f, center)
     piece(logo, LOGO)
 }
 

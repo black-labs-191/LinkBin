@@ -1,7 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- LinkBin 1x1: the LinkBin logo with an add badge, one tap to add a link. -->
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/w_basket" android:layout_width="match_parent" android:layout_height="match_parent"
-    android:background="@drawable/widget_bg" android:padding="6dp">
-    <ImageView android:layout_width="match_parent" android:layout_height="match_parent" android:src="@drawable/basket_plus"
-        android:scaleType="fitCenter" android:contentDescription="Add to LinkBin" />
+    android:background="@drawable/widget_bg" android:padding="5dp">
+    <LinearLayout android:layout_width="match_parent" android:layout_height="match_parent"
+        android:orientation="vertical" android:gravity="center">
+        <ImageView android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1"
+            android:src="@drawable/ic_widget_logo" android:scaleType="fitCenter" android:contentDescription="Add to LinkBin" />
+        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Add link"
+            android:textSize="10sp" android:textStyle="bold" android:textColor="#FF0B7A75" android:maxLines="1" />
+    </LinearLayout>
+    <ImageView android:layout_width="22dp" android:layout_height="22dp" android:layout_gravity="top|end"
+        android:src="@drawable/ic_sc_add" android:contentDescription="Add" />
 </FrameLayout>

@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- LinkKeys mark: a rounded keyboard slab with key dots and a link arc. No letters. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:fillColor="#101828"
+        android:pathData="M20,14h68a14,14 0,0 1,14 14v52a14,14 0,0 1,-14 14h-68a14,14 0,0 1,-14 -14v-52a14,14 0,0 1,14 -14z" />
+    <path
+        android:fillColor="#7C5CFF"
+        android:pathData="M18,34h72v6h-72z" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M22,50h10v9h-10zM38,50h10v9h-10zM54,50h10v9h-10zM70,50h10v9h-10zM30,65h10v9h-10zM46,65h10v9h-10zM62,65h10v9h-10z" />
+    <path
+        android:fillColor="#22C3E6"
+        android:pathData="M38,81h32v7h-32z" />
+    <path
+        android:strokeColor="#7C5CFF"
+        android:strokeWidth="4"
+        android:strokeLineCap="round"
+        android:pathData="M40,26a16,10 0,0 1,28 0" />
+</vector>

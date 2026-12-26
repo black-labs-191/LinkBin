@@ -1,22 +1,25 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- Long-press shortcuts: five of the everyday six, each with its own logo-style icon.
+     Launchers cap static shortcuts at five per app, so LinkShare (the sixth default)
+     is offered in the in-app shortcuts picker instead of here. -->
 <shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
-    <shortcut android:shortcutId="appclone" android:enabled="true" android:icon="@drawable/ic_linkbin_mark"
+    <shortcut android:shortcutId="appclone" android:enabled="true" android:icon="@drawable/ic_sc_clone"
         android:shortcutShortLabel="@string/shortcut_clone_short" android:shortcutLongLabel="@string/shortcut_clone_long">
         <intent android:action="com.blacklabs.linkbin.OPEN_CLONE" android:targetPackage="app.blacklabs.linkbin" android:targetClass="com.blacklabs.linkbin.MainActivity" />
     </shortcut>
-    <shortcut android:shortcutId="passwords" android:enabled="true" android:icon="@drawable/ic_ww_key"
+    <shortcut android:shortcutId="passwords" android:enabled="true" android:icon="@drawable/ic_sc_passwords"
         android:shortcutShortLabel="@string/shortcut_passwords_short" android:shortcutLongLabel="@string/shortcut_passwords_long">
         <intent android:action="com.blacklabs.linkbin.OPEN_PASSWORDS" android:targetPackage="app.blacklabs.linkbin" android:targetClass="com.blacklabs.linkbin.MainActivity" />
     </shortcut>
-    <shortcut android:shortcutId="speed_test" android:enabled="true" android:icon="@drawable/ic_tile"
+    <shortcut android:shortcutId="speed_test" android:enabled="true" android:icon="@drawable/ic_sc_speed"
         android:shortcutShortLabel="@string/shortcut_speed_short" android:shortcutLongLabel="@string/shortcut_speed_long">
         <intent android:action="com.blacklabs.linkbin.OPEN_SPEED" android:targetPackage="app.blacklabs.linkbin" android:targetClass="com.blacklabs.linkbin.MainActivity" />
     </shortcut>
-    <shortcut android:shortcutId="explorer" android:enabled="true" android:icon="@drawable/ic_ww_folder"
+    <shortcut android:shortcutId="explorer" android:enabled="true" android:icon="@drawable/ic_sc_explorer"
         android:shortcutShortLabel="@string/shortcut_explorer_short" android:shortcutLongLabel="@string/shortcut_explorer_long">
         <intent android:action="com.blacklabs.linkbin.OPEN_EXPLORER" android:targetPackage="app.blacklabs.linkbin" android:targetClass="com.blacklabs.linkbin.MainActivity" />
     </shortcut>
-    <shortcut android:shortcutId="cleaner" android:enabled="true" android:icon="@drawable/ic_ww_clean"
+    <shortcut android:shortcutId="cleaner" android:enabled="true" android:icon="@drawable/ic_sc_cleaner"
         android:shortcutShortLabel="@string/shortcut_cleaner_short" android:shortcutLongLabel="@string/shortcut_cleaner_long">
         <intent android:action="com.blacklabs.linkbin.OPEN_CLEANER" android:targetPackage="app.blacklabs.linkbin" android:targetClass="com.blacklabs.linkbin.MainActivity" />
     </shortcut>

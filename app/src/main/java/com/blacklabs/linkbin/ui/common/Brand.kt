@@ -43,10 +43,10 @@ import com.blacklabs.linkbin.auth.Account
 @Composable
 fun LogoTitle(
     modifier: Modifier = Modifier,
-    logo: Dp = 38.dp,
+    logo: Dp = 50.dp,
     title: String = "LinkBin",
     subtitle: String = "BLACK LABS TECH",
-    titleSize: Int = 24
+    titleSize: Int = 27
 ) {
     Row(modifier, verticalAlignment = Alignment.CenterVertically) {
         Image(painterResource(R.drawable.linkbin_logo), "LinkBin logo", Modifier.size(logo))
@@ -61,7 +61,7 @@ fun LogoTitle(
             if (subtitle.isNotEmpty()) {
                 Text(
                     subtitle,
-                    style = TextStyle(fontSize = 9.5.sp, lineHeight = 11.sp, letterSpacing = 1.6.sp, fontWeight = FontWeight.Medium),
+                    style = TextStyle(fontSize = 10.5.sp, lineHeight = 12.sp, letterSpacing = 1.6.sp, fontWeight = FontWeight.Medium),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1
                 )
@@ -102,11 +102,20 @@ fun ProfileAvatar(account: Account?, size: Dp = 40.dp, modifier: Modifier = Modi
 fun bigPhoto(url: String): String =
     if (url.contains("googleusercontent.com") && url.contains("=s")) url.replace(Regex("=s\\d+(-c)?"), "=s256-c") else url
 
-/** Keep the transparent Chat artwork in color, including on tinted tiles. */
+/**
+ * The LinkSouls mark: two interlocked speech bubbles with a heart where they link.
+ * Kept in full colour, including on tinted tiles. Every LinkSouls surface (header,
+ * home tile, pins, account) draws through here, so the icon stays the same everywhere.
+ */
 @Composable
 fun ChatMark(modifier: Modifier = Modifier, description: String? = null) {
     Image(
-        painterResource(R.drawable.chat_mark), description,
+        painterResource(R.drawable.ic_linksouls), description,
         modifier
     )
 }
+
+/** Same mark under its LinkSouls name, for new call sites. */
+@Composable
+fun LinkSoulsMark(modifier: Modifier = Modifier, description: String? = null) =
+    ChatMark(modifier, description)
