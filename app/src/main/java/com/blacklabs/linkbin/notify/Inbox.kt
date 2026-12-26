@@ -1,7 +1,11 @@
 package com.blacklabs.linkbin.notify
 
 import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.core.app.NotificationCompat
+import com.blacklabs.linkbin.R
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -82,5 +86,80 @@ object Inbox {
         val (text, target) = tips[shown]
         add(ctx, "tip", "Tip", text, target)
         s.edit().putInt("tips_shown", shown + 1).putLong("tip_time", System.currentTimeMillis()).apply()
+    }
+}
+
+/**
+ * LinkBin's notification face: the standard Android template, as LinkBin
+ * notifications originally looked — the chain-link small icon on the left
+ * (and in the status bar), title/text in the middle, the colourful LinkBin
+ * logo as the large icon on the right, system header and action buttons.
+ *
+ * No custom RemoteViews layout: a swapped logo-left / link-right custom
+ * view only added a second link mark next to the system small icon and
+ * read as clutter in the shade, so every LinkBin notification (quick save,
+ * LinkSouls messages, LinkShare transfers) goes through [apply] and gets
+ * exactly one link icon plus the logo.
+ */
+object LinkBinNotificationLayout {
+
+    /** Notification accent: deep indigo, picked to sit with the logo's orange. */
+    const val ACCENT = 0xFF4F46E5.toInt()
+
+    /** Older name for [ACCENT], kept so existing callers keep compiling. */
+    const val TEAL = ACCENT
+
+    @Volatile private var cachedLogo: Bitmap? = null
+
+    /** The full-colour logo, centre-cropped, shown as the large icon on the right. */
+    fun logoBitmap(ctx: Context): Bitmap? {
+        cachedLogo?.let { return it }
+        return try {
+            val source = BitmapFactory.decodeResource(ctx.resources, R.drawable.linkbin_logo) ?: return null
+            val side = (minOf(source.width, source.height) * 0.90f).toInt().coerceAtLeast(1)
+            val cropped = Bitmap.createBitmap(source, (source.width - side) / 2, (source.height - side) / 2, side, side)
+            val scaled = if (side > 160) Bitmap.createScaledBitmap(cropped, 160, 160, true) else cropped
+            cachedLogo = scaled
+            scaled
+        } catch (_: Throwable) { null }
+    }
+
+    /**
+     * Gives [builder] the standard LinkBin notification face: chain-link
+     * small icon, indigo accent, title/text with a big-text expanded view,
+     * and the colourful logo as the large icon on the right. The caller's
+     * content intent, category, priority and actions are untouched.
+     *
+     * [progress] is null for no bar, -1 for indeterminate, 0–100 otherwise;
+     * it is applied here as the builder's own progress bar.
+     * [clearSubText] drops a sub-text that would only repeat the app name
+     * the system header already shows.
+     *
+     * Always returns true: the standard layout needs no fallback, and
+     * callers that used the old custom-layout result to decide whether to
+     * add their own progress bar must not add a second one.
+     */
+    fun apply(
+        builder: NotificationCompat.Builder, ctx: Context,
+        title: String, text: String, bigText: String = text,
+        progress: Int? = null, clearSubText: Boolean = false
+    ): Boolean {
+        builder
+            .setSmallIcon(R.drawable.ic_stat_link)
+            .setColor(ACCENT)
+            .setContentTitle(title)
+            .setContentText(text)
+            .setStyle(
+                NotificationCompat.BigTextStyle()
+                    .setBigContentTitle(title)
+                    .bigText(bigText)
+            )
+            .setLargeIcon(logoBitmap(ctx))
+        if (progress != null) {
+            if (progress in 0..100) builder.setProgress(100, progress, false)
+            else builder.setProgress(0, 0, true)
+        }
+        if (clearSubText) builder.setSubText(null)
+        return true
     }
 }

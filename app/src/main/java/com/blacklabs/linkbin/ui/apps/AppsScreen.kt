@@ -134,6 +134,9 @@ fun AppsScreen(vm: VaultViewModel, padding: PaddingValues, onInstallFromPhone: (
     val files by vm.files.collectAsStateWithLifecycle()
     val backups = files.filter { it.kind == "apk" }
     var selectedBackups by remember { mutableStateOf(setOf<Long>()) }
+    com.blacklabs.linkbin.InnerBackHandler(detail != null) { detail = null }
+    com.blacklabs.linkbin.InnerBackHandler(detail == null && (selected.isNotEmpty() || selectedBackups.isNotEmpty())) { selected = emptySet(); selectedBackups = emptySet() }
+    com.blacklabs.linkbin.InnerBackHandler(detail == null && selected.isEmpty() && selectedBackups.isEmpty() && searching) { searching = false; query = "" }
 
     suspend fun reload() {
         loading = true

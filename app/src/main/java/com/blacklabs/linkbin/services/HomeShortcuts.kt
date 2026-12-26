@@ -1,7 +1,13 @@
 package com.blacklabs.linkbin.services
 
+import android.app.PendingIntent
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
+import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.LinearGradient
@@ -38,11 +44,13 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -59,9 +67,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.content.ContextCompat
 import androidx.core.content.pm.ShortcutInfoCompat
 import androidx.core.content.pm.ShortcutManagerCompat
 import androidx.core.graphics.drawable.IconCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.blacklabs.linkbin.MainActivity
 import com.blacklabs.linkbin.QuickSaveActivity
 import com.blacklabs.linkbin.R
@@ -103,6 +115,7 @@ object HomeShortcuts {
         Def("linkshare", "open:linkshare", "LinkShare", "Share apps & files nearby", R.drawable.ic_linkshare, 0xFFF76B15, true, "com.blacklabs.linkbin.OPEN_LINKSHARE"),
         Def("keyboard", "page:LINKKEYS", "Keyboard", "LinkKeys themes & typing", R.drawable.ic_linkkeys, 0xFF3949AB, true),
         // Everything else the user can pick.
+        Def("wallpapers", "page:WALLPAPERS", "Wallpapers", "Unlimited home & lock art", R.drawable.ic_wallpapers, 0xFF6C47E0),
         Def("browser", "web:https://www.google.com", "Browser", "Search & browse", R.drawable.ic_sc_browser, 0xFF1E6BD6),
         Def("souls", "page:CHATS", "LinkSouls", "Chat by Soul ID", R.drawable.ic_sc_souls, 0xFF0B7A75),
         Def("linkfiles", "tab:FILES", "LinkFiles", "Files & bins", R.drawable.ic_sc_linkfiles, 0xFF12857A),
@@ -145,9 +158,7 @@ object HomeShortcuts {
 
     fun pinDef(ctx: Context, def: Def): Boolean = pin(ctx, def.target, def.label, def.color)
 
-    /** target: "page:THEME", "tab:FILES", "web:https://…", "service:<id>", "action:add", "action:save" */
-    fun pin(ctx: Context, target: String, label: String, color: Long, icon: Bitmap? = null): Boolean {
-        if (!supported(ctx)) return false
+    private fun buildInfo(ctx: Context, target: String, label: String, color: Long, icon: Bitmap? = null): ShortcutInfoCompat {
         val def = byTarget(target)
         val intent = if (def?.intentAction != null) {
             Intent(ctx, MainActivity::class.java).setAction(def.intentAction)
@@ -163,13 +174,167 @@ object HomeShortcuts {
             def != null -> IconCompat.createWithResource(ctx, def.iconRes)
             else -> IconCompat.createWithBitmap(badge(label, color, icon))
         }
-        val info = ShortcutInfoCompat.Builder(ctx, def?.let { "pin-sc-" + it.id } ?: ("pin-" + target.hashCode()))
+        return ShortcutInfoCompat.Builder(ctx, def?.let { "pin-sc-" + it.id } ?: ("pin-" + target.hashCode()))
             .setShortLabel(label.take(24))
             .setLongLabel(if (def != null) "Open " + def.label + " in LinkBin" else label)
             .setIcon(shortcutIcon)
             .setIntent(intent)
             .build()
-        return try { ShortcutManagerCompat.requestPinShortcut(ctx, info, null) } catch (e: Exception) { false }
+    }
+
+    /** target: "page:THEME", "tab:FILES", "web:https://…", "service:<id>", "action:add", "action:save" */
+    fun pin(ctx: Context, target: String, label: String, color: Long, icon: Bitmap? = null): Boolean {
+        if (!supported(ctx)) return false
+        return try {
+            ShortcutManagerCompat.requestPinShortcut(ctx, buildInfo(ctx, target, label, color, icon), null)
+        } catch (e: Exception) { false }
+    }
+
+    // ------------------------------------------------------------ pin queue
+    //
+    // Launchers only show ONE pin confirmation at a time: firing several
+    // requestPinShortcut calls back to back drops all but one. So selected
+    // shortcuts are queued and sent one at a time. Each request carries a
+    // callback PendingIntent; when the launcher confirms that shortcut the
+    // callback advances the queue. If the user cancels the launcher dialog
+    // no callback arrives, so the queue also advances when the host screen
+    // resumes (dialog dismissed), on a long timeout, or when the user taps
+    // "Next" — cancelling one shortcut never drops the rest.
+
+    /** Live queue progress for the picker UI: "Adding [current] of [total]". */
+    class PinProgress(val current: Int, val total: Int, val label: String, val confirmed: Int)
+
+    var pinProgress by mutableStateOf<PinProgress?>(null)
+        private set
+
+    private const val ACTION_PIN_RESULT = "com.blacklabs.linkbin.PIN_RESULT"
+    private const val EXTRA_PIN_TOKEN = "pin_token"
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private var queueCtx: Context? = null
+    private var queue: List<Def> = emptyList()
+    private var queueIndex = 0
+    private var queueConfirmed = 0
+    private var queueTotal = 0
+    private var awaitingToken = 0
+    private var nextToken = 1
+    private var sentAtMs = 0L
+    private var queueDone: ((confirmed: Int, total: Int) -> Unit)? = null
+    private var pinReceiver: BroadcastReceiver? = null
+    private var timeoutRunnable: Runnable? = null
+
+    val pinQueueActive: Boolean get() = pinProgress != null
+
+    /**
+     * Queues [defs] and asks the launcher to pin them one by one.
+     * [onDone] runs on the main thread with how many the launcher confirmed
+     * out of the total queued. Returns false when a queue is already
+     * running, the list is empty, or the launcher cannot pin shortcuts.
+     */
+    fun pinMany(ctx: Context, defs: List<Def>, onDone: (confirmed: Int, total: Int) -> Unit): Boolean {
+        if (pinQueueActive || defs.isEmpty() || !supported(ctx)) return false
+        queueCtx = ctx.applicationContext
+        queue = defs.distinctBy { it.id }
+        queueIndex = 0
+        queueConfirmed = 0
+        queueTotal = queue.size
+        queueDone = onDone
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(context: Context?, intent: Intent?) {
+                advanceQueue(intent?.getIntExtra(EXTRA_PIN_TOKEN, 0) ?: 0, confirmed = true)
+            }
+        }
+        pinReceiver = receiver
+        try {
+            ContextCompat.registerReceiver(
+                queueCtx!!, receiver, IntentFilter(ACTION_PIN_RESULT),
+                ContextCompat.RECEIVER_NOT_EXPORTED
+            )
+        } catch (e: Exception) {
+            // No callback channel: the resume/timeout path still advances.
+            pinReceiver = null
+        }
+        sendNextPin()
+        return true
+    }
+
+    private fun sendNextPin() {
+        val ctx = queueCtx ?: return
+        if (queueIndex >= queue.size) { finishQueue(); return }
+        val def = queue[queueIndex]
+        pinProgress = PinProgress(queueIndex + 1, queueTotal, def.label, queueConfirmed)
+        val token = nextToken++
+        awaitingToken = token
+        sentAtMs = System.currentTimeMillis()
+        val callback = PendingIntent.getBroadcast(
+            ctx, token,
+            Intent(ACTION_PIN_RESULT).setPackage(ctx.packageName).putExtra(EXTRA_PIN_TOKEN, token),
+            PendingIntent.FLAG_UPDATE_CURRENT or
+                if (Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_MUTABLE else 0
+        )
+        val sent = try {
+            ShortcutManagerCompat.requestPinShortcut(
+                ctx, buildInfo(ctx, def.target, def.label, def.color), callback.intentSender
+            )
+        } catch (e: Exception) { false }
+        if (!sent) {
+            // Launcher refused this one outright; move on to the next.
+            mainHandler.post { advanceQueue(token, confirmed = false) }
+            return
+        }
+        // Safety net: if neither the callback nor a resume arrives (some
+        // launchers swallow both), do not stall the queue forever.
+        val timeout = Runnable { advanceQueue(token, confirmed = false) }
+        timeoutRunnable = timeout
+        mainHandler.postDelayed(timeout, 60_000L)
+    }
+
+    private fun advanceQueue(token: Int, confirmed: Boolean) {
+        if (token == 0 || token != awaitingToken) return
+        awaitingToken = 0
+        timeoutRunnable?.let { mainHandler.removeCallbacks(it) }
+        timeoutRunnable = null
+        if (confirmed) queueConfirmed++
+        queueIndex++
+        sendNextPin()
+    }
+
+    /**
+     * Call when the screen that started the queue resumes. The launcher
+     * confirmation dialog pauses that screen; resuming without a callback
+     * means the user cancelled (or the launcher never sends callbacks), so
+     * after a short grace period for a late callback the queue moves on.
+     */
+    fun onHostResumed() {
+        val token = awaitingToken
+        if (token == 0) return
+        if (System.currentTimeMillis() - sentAtMs < 1_500L) return
+        mainHandler.postDelayed({ advanceQueue(token, confirmed = false) }, 1_200L)
+    }
+
+    /** Skips the shortcut currently being confirmed (e.g. it was cancelled). */
+    fun skipCurrentPin() = advanceQueue(awaitingToken, confirmed = false)
+
+    /** Stops the queue; shortcuts already confirmed stay on the home screen. */
+    fun cancelPinQueue() {
+        if (!pinQueueActive) return
+        awaitingToken = 0
+        queueIndex = queue.size
+        finishQueue()
+    }
+
+    private fun finishQueue() {
+        timeoutRunnable?.let { mainHandler.removeCallbacks(it) }
+        timeoutRunnable = null
+        pinReceiver?.let { receiver ->
+            try { queueCtx?.unregisterReceiver(receiver) } catch (e: Exception) { }
+        }
+        pinReceiver = null
+        pinProgress = null
+        val done = queueDone
+        val confirmed = queueConfirmed
+        val total = queueTotal
+        queue = emptyList(); queueCtx = null; queueDone = null
+        done?.invoke(confirmed, total)
     }
 
     /**
@@ -228,6 +393,17 @@ fun ShortcutSheet(
     val ctx = LocalContext.current
     var selected by remember { mutableStateOf(HomeShortcuts.parseSelection(savedSelection)) }
     val canPin = remember { HomeShortcuts.supported(ctx) }
+    val pinProgress = HomeShortcuts.pinProgress
+    // The launcher confirmation dialog pauses this screen; when it resumes
+    // without a pin callback the user cancelled, so the queue moves on.
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) HomeShortcuts.onHostResumed()
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
 
     fun toggle(id: String) {
         selected = if (id in selected) selected - id else selected + id
@@ -235,7 +411,9 @@ fun ShortcutSheet(
     }
 
     ModalBottomSheet(
-        onDismissRequest = onDismiss,
+        // While shortcuts are being added the sheet stays up so the
+        // "Adding 3 of 8" progress and Stop button remain reachable.
+        onDismissRequest = { if (pinProgress == null) onDismiss() },
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = MaterialTheme.colorScheme.surface
     ) {
@@ -290,30 +468,68 @@ fun ShortcutSheet(
                 Spacer(Modifier.height(6.dp))
             }
 
-            Text(
-                "Your launcher will ask you to confirm each shortcut as it is added.",
-                color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp,
-                modifier = Modifier.padding(top = 4.dp, bottom = 10.dp)
-            )
+            if (pinProgress != null) {
+                Column(
+                    Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 10.dp)
+                        .clip(RoundedCornerShape(18.dp))
+                        .background(BrandTeal.copy(alpha = 0.10f))
+                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(7.dp)
+                ) {
+                    Text(
+                        "Adding ${pinProgress.current} of ${pinProgress.total} — ${pinProgress.label}",
+                        fontWeight = FontWeight.ExtraBold, fontSize = 15.sp,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    LinearProgressIndicator(
+                        progress = { pinProgress.current.toFloat() / pinProgress.total.coerceAtLeast(1) },
+                        color = BrandTeal,
+                        modifier = Modifier.fillMaxWidth().height(7.dp).clip(RoundedCornerShape(50))
+                    )
+                    Text(
+                        "Android only lets your launcher add one shortcut at a time, so it will ask " +
+                            "you to confirm each one separately. Confirm or cancel — the next " +
+                            "shortcut follows either way, and cancelling one does not cancel the rest.",
+                        color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp, lineHeight = 16.sp
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        TextButton(onClick = { HomeShortcuts.skipCurrentPin() }) { Text("Skip this one") }
+                        TextButton(onClick = { HomeShortcuts.cancelPinQueue() }) { Text("Stop adding") }
+                    }
+                }
+            } else {
+                Text(
+                    "Your launcher will ask you to confirm each shortcut one by one — " +
+                        "pick as many as you like and they are added in turn.",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp,
+                    modifier = Modifier.padding(top = 4.dp, bottom = 10.dp)
+                )
+            }
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                TextButton(onClick = {
+                TextButton(enabled = pinProgress == null, onClick = {
                     selected = HomeShortcuts.defaults.map { it.id }.toSet()
                     onPersist(HomeShortcuts.formatSelection(selected))
                 }) { Text("Defaults") }
                 Button(
                     onClick = {
                         val picked = HomeShortcuts.catalog.filter { it.id in selected }
-                        var sent = 0
-                        picked.forEach { if (HomeShortcuts.pinDef(ctx, it)) sent++ }
                         onPersist(HomeShortcuts.formatSelection(selected))
-                        when {
-                            sent == picked.size && sent == 1 -> onMessage("${picked.first().label} shortcut sent to your home screen")
-                            sent > 0 -> onMessage("Confirm each shortcut on your home screen")
-                            else -> onMessage("Your launcher does not allow shortcuts")
+                        val started = HomeShortcuts.pinMany(ctx, picked) { confirmed, total ->
+                            when {
+                                total == 1 && confirmed == 1 ->
+                                    onMessage("${picked.first().label} shortcut added to your home screen")
+                                confirmed == total ->
+                                    onMessage("All $total shortcuts added to your home screen")
+                                confirmed > 0 ->
+                                    onMessage("Added $confirmed of $total shortcuts to your home screen")
+                                else ->
+                                    onMessage("No shortcuts were added — confirm each one when your launcher asks")
+                            }
+                            if (confirmed > 0) onDismiss()
                         }
-                        if (sent > 0) onDismiss()
+                        if (!started) onMessage("Your launcher does not allow shortcuts")
                     },
-                    enabled = canPin && selected.isNotEmpty(),
+                    enabled = canPin && selected.isNotEmpty() && pinProgress == null,
                     shape = RoundedCornerShape(16.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = BrandTeal, contentColor = Color.White),
                     modifier = Modifier.weight(1f).height(52.dp)
@@ -321,7 +537,11 @@ fun ShortcutSheet(
                     Icon(Icons.Rounded.AddToHomeScreen, null, Modifier.size(20.dp))
                     Spacer(Modifier.width(8.dp))
                     Text(
-                        if (selected.isEmpty()) "Pick at least one" else "Add selected (${selected.size})",
+                        when {
+                            pinProgress != null -> "Adding ${pinProgress.current} of ${pinProgress.total}…"
+                            selected.isEmpty() -> "Pick at least one"
+                            else -> "Add selected (${selected.size})"
+                        },
                         fontWeight = FontWeight.Bold, fontSize = 15.sp
                     )
                 }

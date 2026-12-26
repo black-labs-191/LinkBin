@@ -132,6 +132,9 @@ class Prefs(context: Context) {
         private set
     var splashTapSkip by mutableStateOf(sp.getBoolean("splash_tap_skip", true))
         private set
+    /** First-run feature tour (sliding tiles after the opening screen). */
+    var tourSeen by mutableStateOf(sp.getBoolean("tour_seen", false))
+        private set
     /** Home page sections. The older default is moved once to the new one (pinned shortcuts, My files tile, services). */
     var homeSections by mutableStateOf(
         (sp.getString("home_sections", null) ?: HOME_DEFAULT).let { if (it == "chips,quick,tiles,tools,recent") HOME_DEFAULT else it }
@@ -179,6 +182,7 @@ class Prefs(context: Context) {
     fun saveBasketPlus(v: String) { basketPlus = v; sp.edit().putString("basket_plus", v).apply() }
     fun saveSplashSeconds(v: Int) { splashSeconds = v; sp.edit().putInt("splash_seconds_v2", v).apply() }
     fun saveSplashTapSkip(v: Boolean) { splashTapSkip = v; sp.edit().putBoolean("splash_tap_skip", v).apply() }
+    fun saveTourSeen(v: Boolean) { tourSeen = v; sp.edit().putBoolean("tour_seen", v).apply() }
     fun saveHomeSections(v: String) { homeSections = v; sp.edit().putString("home_sections", v).apply() }
     fun saveHomeTileStyle(v: String) { homeTileStyle = v; sp.edit().putString("home_tile_style", v).apply() }
     fun saveLinkCardStyle(v: String) { linkCardStyle = v; sp.edit().putString("link_card_style", v).apply() }

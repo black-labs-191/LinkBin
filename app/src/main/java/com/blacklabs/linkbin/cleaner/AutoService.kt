@@ -191,15 +191,17 @@ open class AutoService : AccessibilityService() {
                         if (target != null && !target.isEnabled) { done++; results += "$name — cache already empty"; advance(); return }
                         if (tap(clear)) {
                             step = 2
+                            val pkg = j.pkgs[index].first
                             // Some phones ask to confirm. Only confirm a dialog that is
                             // clearly about cache; anything else is left untouched.
                             main.postDelayed({
+                                if (job !== j) return@postDelayed   // cancelled meanwhile
                                 val r = rootInActiveWindow
                                 val dialogText = r?.let { collectText(it) } ?: ""
                                 if (dialogText.contains("cache") && !dialogText.contains("uninstall")) {
                                     find(r, listOf("ok", "clear cache", "delete cache"))?.let { tap(it) }
                                 }
-                                val after = cacheBytes(j.pkgs[index].first)
+                                val after = cacheBytes(pkg)
                                 if (cacheBefore > 0 && after in 0 until cacheBefore) freedBytes += cacheBefore - after
                                 done++; results += "$name — cache cleared"; advance()
                             }, 500)

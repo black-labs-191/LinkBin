@@ -24,10 +24,11 @@ import kotlin.math.sin
 import kotlin.random.Random
 
 /**
- * Full-screen screen shown while LinkBin hibernates apps or clears caches: real progress
- * (percent, current app, done/total, MB freed), a Cancel button, and a small tap-the-junk
- * game so waiting is not boring. Plain Android drawing so it works from the accessibility
- * helper on every Android version; the game is purely visual and never touches the job.
+ * The classic full-screen cleaning screen shown while LinkBin hibernates apps or
+ * clears caches: progress ring + percent, the current app (icon, name, done/total),
+ * MB freed so far, a Cancel button, and the tap-the-junk mini game so waiting is
+ * not boring. Plain Android drawing so it works from the accessibility helper on
+ * every Android version; the game is purely visual and never touches the job.
  */
 class CleanerView(context: Context, private val onCancel: () -> Unit) : View(context) {
     var title = "Cleaning"
@@ -134,7 +135,8 @@ class CleanerView(context: Context, private val onCancel: () -> Unit) : View(con
         c.drawText("${(shown * 100).toInt()}%", cx, cy + rad + 44 * dp, text)
         text.typeface = Typeface.DEFAULT; text.textSize = 15 * dp
         c.drawText("$mode ${minOf(done + 1, total)} of $total · ${appName.take(26)}", cx, cy + rad + 68 * dp, text)
-        if (freedBytes > 0) {
+        if (mode != "Hibernating") {
+            // Always shown while cleaning, even before anything is freed.
             text.textSize = 14 * dp; text.color = Color.argb(220, 255, 255, 255)
             c.drawText("Freed so far: " + sizeText(freedBytes), cx, cy + rad + 90 * dp, text)
             text.color = Color.WHITE

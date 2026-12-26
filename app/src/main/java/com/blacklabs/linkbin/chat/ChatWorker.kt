@@ -140,17 +140,11 @@ class ChatWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, 
             val remoteInput = RemoteInput.Builder(KEY_REPLY).setLabel("Reply on LinkSouls").build()
             val builder = NotificationCompat.Builder(ctx, CHANNEL)
                 // LinkBin chain-link silhouette in the status bar (Android tints it
-                // monochrome); the full-colour LinkBin logo sits on the right.
+                // monochrome); in the shade the colourful logo sits on the left
+                // and the link mark on the right (see LinkBinNotificationLayout).
                 .setSmallIcon(R.drawable.ic_stat_link)
-                .setColor(0xFF0B7A75.toInt())
+                .setColor(com.blacklabs.linkbin.notify.LinkBinNotificationLayout.TEAL)
                 .setSubText("LinkSouls")
-                .setLargeIcon(try { android.graphics.BitmapFactory.decodeResource(ctx.resources, R.drawable.linkbin_logo)?.let { source ->
-                    val side = (minOf(source.width, source.height) * .90f).toInt().coerceAtLeast(1)
-                    android.graphics.Bitmap.createBitmap(source, (source.width - side) / 2, (source.height - side) / 2, side, side)
-                } } catch (e: Throwable) { null })
-                .setContentTitle(title)
-                .setContentText(text)
-                .setStyle(NotificationCompat.BigTextStyle().setBigContentTitle(title).bigText(text))
                 .setAutoCancel(true)
                 .setNumber(unreadTotal)
                 .setPriority(if (popup) NotificationCompat.PRIORITY_HIGH else NotificationCompat.PRIORITY_DEFAULT)
@@ -161,6 +155,10 @@ class ChatWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, 
                         .addRemoteInput(remoteInput).build()
                 )
                 .addAction(R.drawable.ic_stat_link, "Mark read", markReadIntent)
+            // Swapped face: colourful logo left, link mark right (custom layout,
+            // Reply / Mark-read actions stay system-rendered below it); falls
+            // back to the standard layout if the custom views cannot build.
+            com.blacklabs.linkbin.notify.LinkBinNotificationLayout.apply(builder, ctx, title, text)
             if (vibrate) builder.setVibrate(longArrayOf(0, 180, 80, 180))
             if (tone.isNotBlank()) try { builder.setSound(Uri.parse(tone)) } catch (_: Exception) { }
             try { nm.notify(notifId, builder.build()) } catch (_: SecurityException) { }
