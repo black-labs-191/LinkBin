@@ -124,9 +124,9 @@ fun IconSample(shape: String, color: String, size: Dp, selected: Boolean = false
     ) {
         // Preview geometry matches the real icon: [size] is the masked 72dp
         // launcher view of the 108dp canvas, and the logo bitmap box is
-        // 52dp there (artwork ~48dp = 66% of the mask) or 48dp over a shape
-        // tile. The old 0.88-0.92 previews promised a far bigger logo than
-        // the drawer ever showed.
+        // 54dp there (artwork ~50.6dp tall = 70% of the mask) or 48dp over
+        // a shape tile. The old 0.88-0.92 previews promised a far bigger
+        // logo than the drawer ever showed.
         when {
             // Opaque backdrop, exactly like the launcher icon: cream, or night for the glow variant.
             shape == "none" || shape == "nonelight" -> Box(
@@ -134,7 +134,7 @@ fun IconSample(shape: String, color: String, size: Dp, selected: Boolean = false
                     .background(if (shape == "nonelight") AppIcons.brushOf("night") else AppIcons.brushOf("cream")),
                 contentAlignment = Alignment.Center
             ) {
-                Image(painterResource(R.drawable.linkbin_logo), null, Modifier.size(size * 0.72f).then(glow))
+                Image(painterResource(R.drawable.linkbin_logo), null, Modifier.size(size * 0.75f).then(glow))
             }
             // "Extra round + Cream" is the default icon itself (no inner tile).
             shape == "system" || (shape == "soft" && color == "cream") -> Box(
@@ -142,7 +142,7 @@ fun IconSample(shape: String, color: String, size: Dp, selected: Boolean = false
                     .then(if (color == "white" || color == "cream") Modifier.border(0.5.dp, Color.Black.copy(alpha = 0.12f), RoundedCornerShape(30)) else Modifier),
                 contentAlignment = Alignment.Center
             ) {
-                Image(painterResource(R.drawable.linkbin_logo), null, Modifier.size(size * 0.72f).then(glow))
+                Image(painterResource(R.drawable.linkbin_logo), null, Modifier.size(size * 0.75f).then(glow))
             }
             else -> {
                 // Cream tile behind the shape (night/black/graphite keep their dark tile),

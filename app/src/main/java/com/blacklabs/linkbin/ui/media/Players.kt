@@ -277,7 +277,7 @@ private fun RingtoneDialog(vm: VaultViewModel, file: FileEntity, onClose: () -> 
         onDismissRequest = onClose,
         title = { Text("Set as…") },
         text = {
-            Column(Modifier.verticalScroll(rememberScrollState())) {
+            Column() {
                 TextButton(onClick = { run(com.blacklabs.linkbin.media.Ringtones.Kind.RINGTONE, true) }) { Text("Phone ringtone") }
                 TextButton(onClick = { run(com.blacklabs.linkbin.media.Ringtones.Kind.NOTIFICATION, true) }) { Text("Phone notification sound") }
                 TextButton(onClick = { run(com.blacklabs.linkbin.media.Ringtones.Kind.ALARM, true) }) { Text("Alarm sound") }

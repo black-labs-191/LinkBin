@@ -1,9 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Basket artwork over a shape tile (tile spans ~22..86 of the 108dp
-     canvas): bitmap box 48dp, so the artwork itself is ~44dp = 69% of
-     the tile and 61% of the 72dp safe zone. The old 38dp inset left a
-     32dp box / ~29dp artwork (40% of the masked icon) floating in a
-     near-blank cream tile. -->
-<inset xmlns:android="http://schemas.android.com/apk/res/android"
-    android:drawable="@drawable/linkbin_logo"
-    android:inset="30dp" />
+<!-- Full-canvas 108dp bitmap with the basket artwork baked in at a 48dp
+     box (artwork ~42.4x45dp, 59%x62% of the 72dp safe zone).
+     No <inset> wrapper: some launchers (Samsung OneUI) mishandle inset
+     foregrounds, drawing the logo full-canvas and clipped in the drawer
+     or dropping it entirely in App info, leaving a blank cream tile. -->
+<bitmap xmlns:android="http://schemas.android.com/apk/res/android"
+    android:src="@drawable/ic_launcher_fg_tile" />

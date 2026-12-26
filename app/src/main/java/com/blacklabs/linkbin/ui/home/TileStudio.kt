@@ -13,9 +13,7 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -153,8 +151,11 @@ internal fun TileActions(vm: VaultViewModel, key: String, close: () -> Unit) {
         StylePicker(prefs, "tile.$key", close)
         return
     }
+    // No verticalScroll here: the popup already caps and scrolls its text slot,
+    // and a scrollable inside that scrollable is measured with infinite height
+    // and crashes on open. Plain column; the popup does the scrolling.
     AlertDialog(onDismissRequest = close, title = { Text(pin.label) }, text = {
-        Column(Modifier.verticalScroll(rememberScrollState())) {
+        Column {
             TextButton(onClick = {
                 val rest = home.filterNot { it.target == pin.target }
                 HomePins.save(prefs, if (pinned) rest else rest + pin)
@@ -170,6 +171,16 @@ internal fun TileActions(vm: VaultViewModel, key: String, close: () -> Unit) {
                 vm.pinAsk = PinAsk(pin.target, pin.label, pin.color)
             }) { Text("Add to phone home screen") }
             TextButton(onClick = { editing = true }) { Text("Style this tile") }
+            val order = HomeTiles.keys(prefs)
+            val at = order.indexOf(key)
+            if (at >= 0) {
+                fun move(to: Int) {
+                    prefs.saveCustom("home.tiles", order.toMutableList().also { it.add(to, it.removeAt(at)) }.joinToString(","))
+                    close()
+                }
+                if (at > 0) TextButton(onClick = { move(at - 1) }) { Text("Move tile earlier") }
+                if (at < order.lastIndex) TextButton(onClick = { move(at + 1) }) { Text("Move tile later") }
+            }
         }
     }, confirmButton = { TextButton(onClick = close) { Text("Close") } })
 }

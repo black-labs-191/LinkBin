@@ -877,7 +877,7 @@ private fun ImageEditorContent(vm: VaultViewModel, file: FileEntity, onClose: ()
             onDismissRequest = { saveDialog = false },
             title = { Text("Save photo") },
             text = {
-                Column(Modifier.verticalScroll(rememberScrollState())) {
+                Column() {
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         item { Pill("JPG", !exportPng) { exportPng = false } }
                         item { Pill("PNG", exportPng) { exportPng = true } }

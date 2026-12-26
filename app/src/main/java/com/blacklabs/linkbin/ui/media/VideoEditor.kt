@@ -15,6 +15,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.horizontalScroll
@@ -39,9 +40,11 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RangeSlider
@@ -66,6 +69,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -102,6 +106,7 @@ import androidx.media3.transformer.ExportResult
 import androidx.media3.transformer.ProgressHolder
 import androidx.media3.transformer.Transformer
 import androidx.media3.transformer.VideoEncoderSettings
+import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
 import com.blacklabs.linkbin.VaultViewModel
 import com.blacklabs.linkbin.data.FileEntity
@@ -168,7 +173,7 @@ private fun VideoEditorContent(vm: VaultViewModel, files: List<FileEntity>, onCl
     var fitMode by remember { mutableStateOf("crop") }        // crop = fill frame, fit = letterbox
     var bgColor by remember { mutableIntStateOf(0xFF000000.toInt()) }
     var playing by remember { mutableStateOf(true) }
-    var playAll by remember { mutableStateOf(false) }
+    var playAll by remember { mutableStateOf(true) }
     var playheadMs by remember { mutableLongStateOf(0L) }
     var zoom by remember { mutableFloatStateOf(42f) }         // dp per second on the timeline
     var exporting by remember { mutableStateOf(false) }
@@ -191,11 +196,64 @@ private fun VideoEditorContent(vm: VaultViewModel, files: List<FileEntity>, onCl
     var recordFile by remember { mutableStateOf<File?>(null) }
     var transformerRef by remember { mutableStateOf<Transformer?>(null) }
     val player = remember { ExoPlayer.Builder(ctx).build() }
+    // Live-preview sync state: where to land inside a clip once its media has
+    // (re)loaded, how far a photo clip has played, and whether the player is
+    // buffering. Seeks into another clip set pendingSeekMs before switching
+    // sel, so the preview opens at the tapped moment instead of clip start.
+    var pendingSeekMs by remember { mutableLongStateOf(-1L) }
+    var imageElapsedMs by remember { mutableLongStateOf(0L) }
+    var buffering by remember { mutableStateOf(false) }
+    var loadedTrimKey by remember { mutableStateOf("") }
+    val audioPlayers = remember { mutableStateListOf<ExoPlayer>() }
+    val timelineScroll = rememberScrollState()
+    var timelineViewportPx by remember { mutableIntStateOf(0) }
 
     val totalMs = clips.sumOf { it.outMs }
     val clip = clips.getOrNull(sel)
     val clipStartMs = clips.take(sel).sumOf { it.outMs }
     val overlay = overlays.getOrNull(selOverlay)
+
+    // Music / voiceover tracks play in the preview too, not only in the
+    // export: one small player per track, kept on the timeline clock.
+    DisposableEffect(audios.map { it.path }) {
+        val created = audios.map { a ->
+            ExoPlayer.Builder(ctx).build().apply {
+                setMediaItem(MediaItem.fromUri(Uri.fromFile(File(a.path))))
+                prepare()
+            }
+        }
+        audioPlayers.clear(); audioPlayers.addAll(created)
+        onDispose {
+            created.forEach { it.release() }
+            audioPlayers.removeAll(created)
+        }
+    }
+    fun syncAudioPreview() {
+        audios.forEachIndexed { i, a ->
+            val p = audioPlayers.getOrNull(i) ?: return@forEachIndexed
+            val local = playheadMs - a.offsetMs
+            val audibleLen = minOf(a.durationMs - a.trimStartMs, (totalMs - a.offsetMs).coerceAtLeast(0))
+            if (exporting || a.mute || local < 0 || audibleLen <= 0 || (!a.loop && local >= audibleLen)) {
+                if (p.isPlaying) p.pause()
+                p.playWhenReady = false
+                return@forEachIndexed
+            }
+            var target = a.trimStartMs + local
+            if (a.loop && a.durationMs > a.trimStartMs)
+                target = a.trimStartMs + local % (a.durationMs - a.trimStartMs)
+            if (abs(p.currentPosition - target) > 450)
+                p.seekTo(target.coerceIn(0, maxOf(0L, a.durationMs - 50)))
+            var vol = a.volume.coerceIn(0f, 1f)
+            if (a.fadeInMs > 0) vol *= (local.toFloat() / a.fadeInMs).coerceIn(0f, 1f)
+            if (a.fadeOutMs > 0) vol *= ((audibleLen - local).toFloat() / a.fadeOutMs).coerceIn(0f, 1f)
+            p.volume = vol
+            p.playWhenReady = playing
+        }
+    }
+    LaunchedEffect(
+        playing, playheadMs, exporting, audioPlayers.size,
+        audios.map { "${it.volume}|${it.mute}|${it.offsetMs}|${it.loop}|${it.fadeInMs}|${it.fadeOutMs}" }
+    ) { syncAudioPreview() }
 
     // ---- undo/redo + dirty tracking -------------------------------------
     // Every project mutation (pill, slider, drag, picker, draft) changes
@@ -301,15 +359,22 @@ private fun VideoEditorContent(vm: VaultViewModel, files: List<FileEntity>, onCl
         onDispose {
             player.release()
             try { recorder?.release() } catch (_: Exception) { }
+            try { transformerRef?.cancel() } catch (_: Exception) { }
         }
     }
     // advance to the next clip when playing the whole timeline
     DisposableEffect(playAll, sel) {
         val l = object : Player.Listener {
             override fun onPlaybackStateChanged(state: Int) {
+                buffering = state == Player.STATE_BUFFERING
                 if (state == Player.STATE_ENDED) {
-                    if (playAll && sel < clips.size - 1) sel++ else playing = false
+                    if (playAll && sel < clips.size - 1) { pendingSeekMs = 0; imageElapsedMs = 0; sel++ }
+                    else playing = false
                 }
+            }
+            override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
+                buffering = false; playing = false
+                vm.say("This clip could not be previewed — trimming and export may still work")
             }
         }
         player.addListener(l)
@@ -357,6 +422,7 @@ private fun VideoEditorContent(vm: VaultViewModel, files: List<FileEntity>, onCl
             r.setAudioEncoder(MediaRecorder.AudioEncoder.AAC)
             r.setAudioSamplingRate(44100)
             r.setOutputFile(out.absolutePath)
+            playing = false; player.pause()
             r.prepare(); r.start()
             recorder = r; recordFile = out; recording = true
             vm.say("Recording voiceover — tap Stop when done")
@@ -380,16 +446,46 @@ private fun VideoEditorContent(vm: VaultViewModel, files: List<FileEntity>, onCl
         else vm.say("Microphone permission was not granted, so voiceover cannot record")
     }
 
-    // preview media for the selected clip
-    LaunchedEffect(clip, clip?.start, clip?.end) {
-        val c = clip ?: return@LaunchedEffect
-        if (c.isImage) { player.pause(); playheadMs = clipStartMs; return@LaunchedEffect }
+    // ---- live preview ----------------------------------------------------
+    // The preview player always shows the selected clip at the playhead:
+    // selecting a clip, tapping/dragging the ruler, trimming, splitting and
+    // play-all all funnel through pendingSeekMs + this loader, so the frame
+    // on the stage and the timeline playhead can never drift apart.
+    fun loadPreviewClip(c: VClip) {
+        loadedTrimKey = "$sel|${c.path}|${c.start}|${c.end}"
         player.setMediaItem(
             MediaItem.Builder().setUri(Uri.fromFile(File(c.path)))
                 .setClippingConfiguration(MediaItem.ClippingConfiguration.Builder().setStartPositionMs(c.start).setEndPositionMs(c.end).build()).build()
         )
         player.prepare()
+        val within = (if (pendingSeekMs >= 0) pendingSeekMs else 0L).coerceIn(0, c.outMs)
+        pendingSeekMs = -1
+        if (within > 0) player.seekTo((within * c.speed).toLong())
+        playheadMs = clipStartMs + within
         player.playWhenReady = playing
+    }
+    LaunchedEffect(sel, clip?.path, clip?.isImage) {
+        val c = clip ?: return@LaunchedEffect
+        if (c.isImage) {
+            player.pause(); buffering = false
+            imageElapsedMs = (if (pendingSeekMs >= 0) pendingSeekMs else 0L).coerceIn(0, c.outMs)
+            pendingSeekMs = -1
+            playheadMs = clipStartMs + imageElapsedMs
+            return@LaunchedEffect
+        }
+        loadPreviewClip(c)
+    }
+    // Trimming reloads the clipped window once the drag settles (not on every
+    // slider tick), keeping the playhead where it was inside the clip.
+    LaunchedEffect(clip?.start, clip?.end) {
+        val c = clip ?: return@LaunchedEffect
+        if (c.isImage) return@LaunchedEffect
+        if ("$sel|${c.path}|${c.start}|${c.end}" == loadedTrimKey) return@LaunchedEffect
+        delay(400)
+        if (clips.getOrNull(sel) !== c) return@LaunchedEffect   // selection moved on meanwhile
+        if ("$sel|${c.path}|${c.start}|${c.end}" == loadedTrimKey) return@LaunchedEffect
+        if (pendingSeekMs < 0) pendingSeekMs = (playheadMs - clipStartMs).coerceIn(0, c.outMs)
+        loadPreviewClip(c)
     }
     LaunchedEffect(clip?.filter, clip?.filterIntensity, clip?.brightness, clip?.contrast, clip?.saturation,
         clip?.exposure, clip?.temperature, clip?.fade, clip?.rotate) {
@@ -402,39 +498,86 @@ private fun VideoEditorContent(vm: VaultViewModel, files: List<FileEntity>, onCl
         player.volume = if (c.mute) 0f else c.volume.coerceIn(0f, 1f)
         if (!c.isImage) player.playWhenReady = playing
     }
-    // playhead clock (also drives photo-clip playback)
-    LaunchedEffect(sel, playing, clip?.isImage) {
-        var imageElapsed = 0L
+    // Playhead clock: the player's own position drives video clips (so the
+    // line on the timeline is the frame on the stage); a simple timer drives
+    // photo clips, kept in state so pausing never jumps back to clip start.
+    LaunchedEffect(sel, playing, playAll, clip?.isImage) {
         while (true) {
             val c = clips.getOrNull(sel)
             if (c != null) {
                 if (c.isImage) {
                     if (playing) {
-                        delay(100); imageElapsed += 100
-                        if (imageElapsed >= c.outMs) {
-                            if (playAll && sel < clips.size - 1) { sel++; imageElapsed = 0 } else { playing = false; imageElapsed = c.outMs }
+                        delay(100); imageElapsedMs += 100
+                        if (imageElapsedMs >= c.outMs) {
+                            if (playAll && sel < clips.size - 1) { pendingSeekMs = 0; imageElapsedMs = 0; sel++ }
+                            else { playing = false; imageElapsedMs = c.outMs }
                         }
                     } else delay(150)
-                    playheadMs = clips.take(sel).sumOf { it.outMs } + imageElapsed
+                    playheadMs = clips.take(sel).sumOf { it.outMs } +
+                        imageElapsedMs.coerceIn(0, c.outMs)
                 } else {
-                    playheadMs = clips.take(sel).sumOf { it.outMs } + (player.currentPosition / c.speed).toLong()
+                    val within = (player.currentPosition / c.speed).toLong().coerceIn(0, c.outMs)
+                    playheadMs = clips.take(sel).sumOf { it.outMs } + within
                     delay(100)
                 }
             } else delay(200)
         }
     }
+    // Keep the playhead in view: while playing the timeline slides under it
+    // (CapCut-style, pinned about a third across); a paused seek scrolls
+    // just enough to reveal the new position.
+    val timelineDensity = LocalDensity.current
+    LaunchedEffect(playheadMs, playing, zoom, timelineViewportPx) {
+        if (timelineViewportPx <= 0 || totalMs <= 0) return@LaunchedEffect
+        val playheadPx = with(timelineDensity) { (8f + playheadMs / 1000f * zoom).dp.toPx() }
+        val start = timelineScroll.value.toFloat()
+        if (playing) {
+            val pin = start + timelineViewportPx * 0.35f
+            if (playheadPx > pin) timelineScroll.scrollTo(
+                (playheadPx - timelineViewportPx * 0.35f).toInt().coerceAtLeast(0)
+            )
+        } else if (playheadPx < start + 24f || playheadPx > start + timelineViewportPx - 48f) {
+            timelineScroll.scrollTo(
+                (playheadPx - timelineViewportPx * 0.35f).toInt().coerceAtLeast(0)
+            )
+        }
+    }
 
+    /** Seek the whole project: preview, playhead and audio tracks follow. */
     fun seekGlobal(ms: Long) {
+        if (clips.isEmpty()) return
+        val target = ms.coerceIn(0, totalMs)
         var acc = 0L
         clips.forEachIndexed { i, c ->
-            if (ms < acc + c.outMs || i == clips.size - 1) {
-                sel = i
-                val within = (ms - acc).coerceIn(0, c.outMs)
-                if (!c.isImage) player.seekTo((within * c.speed).toLong())
-                playheadMs = ms
+            if (target < acc + c.outMs || i == clips.size - 1) {
+                val within = (target - acc).coerceIn(0, c.outMs)
+                if (i == sel) {
+                    if (c.isImage) imageElapsedMs = within
+                    else player.seekTo((within * c.speed).toLong())
+                } else {
+                    // The loader applies this once the new clip's media is in.
+                    pendingSeekMs = within
+                    if (c.isImage) imageElapsedMs = within
+                    sel = i
+                }
+                playheadMs = target
                 return
             }
             acc += c.outMs
+        }
+    }
+    fun togglePlay() {
+        val c = clip ?: return
+        if (playing) {
+            playing = false
+            player.pause()
+        } else {
+            when {
+                totalMs > 0 && playheadMs >= totalMs - 50 -> seekGlobal(0)
+                !c.isImage && player.playbackState == Player.STATE_ENDED -> seekGlobal(clipStartMs)
+            }
+            playing = true
+            if (!c.isImage) player.play()
         }
     }
 
@@ -568,7 +711,7 @@ private fun VideoEditorContent(vm: VaultViewModel, files: List<FileEntity>, onCl
     }
 
     BoxWithConstraints(Modifier.fillMaxSize().background(EditorLight.Bg).statusBarsPadding().navigationBarsPadding()) {
-        val panelHeight = (maxHeight * 0.32f).coerceIn(170.dp, 330.dp)
+        val panelHeight = (maxHeight * 0.28f).coerceIn(150.dp, 290.dp)
         Column(Modifier.fillMaxSize()) {
         Row(
             Modifier.fillMaxWidth().background(EditorLight.Panel)
@@ -613,20 +756,49 @@ private fun VideoEditorContent(vm: VaultViewModel, files: List<FileEntity>, onCl
             }
         }
 
-        // ---- preview ----
+        // ---- live preview stage -------------------------------------------
+        // The player takes every dp the fixed bars below leave over, framed
+        // at the canvas shape (source shape, or the chosen 9:16 / 16:9 / 1:1
+        // / 4:5), so what plays here is what exports. Tap it to play/pause.
         val transitionP: Float = run {
             val c = clip
             if (c == null || sel == 0 || c.transition == "none" || c.transitionMs <= 0) 1f
             else ((playheadMs - clipStartMs).toFloat() / c.transitionMs).coerceIn(0f, 1f)
         }
-        Box(
-            Modifier.weight(1f).fillMaxWidth().background(EditorLight.Stage).padding(14.dp),
-            contentAlignment = Alignment.Center
+        BoxWithConstraints(
+            Modifier.weight(1f).fillMaxWidth().background(EditorLight.Stage)
+                .padding(horizontal = 14.dp, vertical = 10.dp)
         ) {
+            val clipAspect by produceState(16f / 9f, clip?.path, clip?.isImage) {
+                val c = clip
+                value = withContext(Dispatchers.IO) {
+                    try {
+                        val (w, h) = when {
+                            c == null -> 16 to 9
+                            c.isImage -> {
+                                val o = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                                android.graphics.BitmapFactory.decodeFile(c.path, o); o.outWidth to o.outHeight
+                            }
+                            else -> VideoFx.videoSize(c.path)
+                        }
+                        if (w > 0 && h > 0) w.toFloat() / h else 16f / 9f
+                    } catch (e: Exception) { 16f / 9f }
+                }
+            }
+            val sourceAspect = if (((clip?.rotate ?: 0) % 180) != 0) 1f / clipAspect else clipAspect
+            val frameAspect = when (aspect) {
+                "9:16" -> 9f / 16f; "16:9" -> 16f / 9f; "1:1" -> 1f; "4:5" -> 4f / 5f
+                else -> sourceAspect
+            }.coerceIn(0.4f, 2.6f)
+            val frameW = minOf(maxWidth, maxHeight * frameAspect)
+            val frameH = frameW / frameAspect
             Box(
-                Modifier.fillMaxSize().clip(RoundedCornerShape(20.dp))
+                Modifier.size(frameW, frameH).align(Alignment.Center)
+                    .shadow(10.dp, RoundedCornerShape(18.dp))
+                    .clip(RoundedCornerShape(18.dp))
                     .background(if (fitMode == "fit") Color(bgColor) else Color.Black)
-                    .border(1.dp, EditorLight.Hairline, RoundedCornerShape(20.dp))
+                    .border(1.dp, EditorLight.Hairline, RoundedCornerShape(18.dp))
+                    .clickable { togglePlay() }
             ) {
             Box(
                 Modifier.fillMaxSize().graphicsLayer {
@@ -656,6 +828,17 @@ private fun VideoEditorContent(vm: VaultViewModel, files: List<FileEntity>, onCl
                                 this.player = player; useController = false
                                 layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
                             }
+                        },
+                        update = { view ->
+                            if (view.player !== player) view.player = player
+                            // Fill-frame crops like the export; fit letterboxes
+                            // onto the chosen canvas colour.
+                            view.resizeMode = if (fitMode == "fit")
+                                AspectRatioFrameLayout.RESIZE_MODE_FIT
+                            else AspectRatioFrameLayout.RESIZE_MODE_ZOOM
+                            view.setShutterBackgroundColor(
+                                if (fitMode == "fit") bgColor else android.graphics.Color.BLACK
+                            )
                         },
                         modifier = Modifier.fillMaxSize()
                     )
@@ -728,6 +911,58 @@ private fun VideoEditorContent(vm: VaultViewModel, files: List<FileEntity>, onCl
                     }
                 }
             }
+            // stage badges (no pointer input of their own: taps reach the
+            // frame's play/pause underneath)
+            if (clip == null) {
+                Column(
+                    Modifier.align(Alignment.Center).padding(16.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    CircularProgressIndicator(color = EditorLight.Accent)
+                    Text("Loading your clips…", color = Color.White, fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold, softWrap = false)
+                    Pill("+ Add clip") { addPicker.launch(arrayOf("video/*", "image/*")) }
+                }
+            } else {
+                if (!playing) Box(
+                    Modifier.align(Alignment.Center).size(64.dp).clip(CircleShape)
+                        .background(Color.White.copy(alpha = 0.92f))
+                        .border(1.dp, EditorLight.Hairline, CircleShape),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text("▶", color = EditorLight.Ink, fontSize = 24.sp, softWrap = false)
+                }
+                if (buffering) Box(
+                    Modifier.align(Alignment.TopEnd).padding(10.dp).size(34.dp).clip(CircleShape)
+                        .background(Color.White.copy(alpha = 0.92f)),
+                    contentAlignment = Alignment.Center
+                ) { CircularProgressIndicator(Modifier.size(18.dp), color = EditorLight.Accent, strokeWidth = 2.dp) }
+                Text(
+                    "Clip ${sel + 1}/${clips.size}" + (clip?.name?.let { " · $it" } ?: ""),
+                    color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Medium,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.align(Alignment.TopStart).padding(10.dp)
+                        .clip(RoundedCornerShape(10.dp)).background(Color.Black.copy(alpha = 0.45f))
+                        .padding(horizontal = 8.dp, vertical = 4.dp)
+                )
+                Text(
+                    timeText(playheadMs) + " / " + timeText(totalMs),
+                    color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, softWrap = false,
+                    modifier = Modifier.align(Alignment.BottomStart).padding(10.dp)
+                        .clip(RoundedCornerShape(10.dp)).background(Color.Black.copy(alpha = 0.45f))
+                        .padding(horizontal = 8.dp, vertical = 4.dp)
+                )
+                val filterLabel = clip?.filter?.takeIf { it != "none" }
+                    ?.let { k -> VideoFilterNames.firstOrNull { it.first == k }?.second }
+                if (filterLabel != null) Text(
+                    filterLabel,
+                    color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Medium, softWrap = false,
+                    modifier = Modifier.align(Alignment.BottomEnd).padding(10.dp)
+                        .clip(RoundedCornerShape(10.dp)).background(Color.Black.copy(alpha = 0.45f))
+                        .padding(horizontal = 8.dp, vertical = 4.dp)
+                )
+            }
             }
         }
         // transport (scrolls sideways rather than clipping at large fonts)
@@ -742,13 +977,7 @@ private fun VideoEditorContent(vm: VaultViewModel, files: List<FileEntity>, onCl
             Text(
                 if (playing) "⏸ Pause" else "▶ Play",
                 Modifier.clip(RoundedCornerShape(14.dp)).background(EditorLight.Accent)
-                    .clickable {
-                        if (!playing && clip?.isImage != true &&
-                            player.playbackState == Player.STATE_ENDED
-                        ) seekGlobal(clipStartMs)
-                        playing = !playing
-                        if (playing && clip?.isImage != true) player.play()
-                    }
+                    .clickable { togglePlay() }
                     .padding(horizontal = 16.dp, vertical = 9.dp),
                 color = EditorLight.OnAccent, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, softWrap = false
             )
@@ -769,27 +998,48 @@ private fun VideoEditorContent(vm: VaultViewModel, files: List<FileEntity>, onCl
         ) {
             Text("Timeline", color = EditorLight.Ink, fontSize = 13.sp, fontWeight = FontWeight.Bold, softWrap = false)
             Spacer(Modifier.width(8.dp))
-            Text("Tap the ruler to seek · tap a clip to edit it", color = EditorLight.Muted, fontSize = 11.sp,
+            Text("Drag the ruler to scrub · tap a clip to preview it", color = EditorLight.Muted, fontSize = 11.sp,
                 modifier = Modifier.weight(1f))
         }
         val timelineWidthDp = (totalMs / 1000f * zoom).coerceAtLeast(120f)
+        // The timeline gets an exact, bounded height. This matters: the
+        // playhead line below uses fillMaxHeight, and inside an unbounded
+        // column child that claims the whole screen and squeezes the
+        // weight(1f) preview stage to nothing — the editor showed only the
+        // timeline. Bounded here, the stage always keeps the leftover space.
+        val timelineHeight = (96f +
+            (if (overlays.isNotEmpty()) 34f else 0f) +
+            (if (audios.isNotEmpty()) 32f else 0f) +
+            20f * (LocalDensity.current.fontScale - 1f).coerceAtLeast(0f)).dp
         Box(
-            Modifier.fillMaxWidth().background(EditorLight.Bg)
-                .horizontalScroll(rememberScrollState())
+            Modifier.fillMaxWidth().height(timelineHeight).background(EditorLight.Bg)
+                .onSizeChanged { timelineViewportPx = it.width }
+                .horizontalScroll(timelineScroll)
         ) {
-          Box(Modifier.width((timelineWidthDp + 76f).dp)) {
-            Column(Modifier.fillMaxWidth().padding(start = 8.dp, end = 8.dp, top = 4.dp, bottom = 6.dp)) {
-                // ruler
+          Box(Modifier.width((timelineWidthDp + 76f).dp).fillMaxHeight()) {
+            Column(Modifier.fillMaxSize().padding(start = 8.dp, end = 8.dp, top = 4.dp, bottom = 6.dp)) {
+                // ruler: tap or drag to scrub the preview frame by frame
                 Canvas(
-                    Modifier.fillMaxWidth().height(18.dp).pointerInput(clips.size, zoom) {
-                        detectTapGestures { o -> seekGlobal((o.x / zoom * 1000f / density).toLong()) }
-                    }
+                    Modifier.fillMaxWidth().height(18.dp)
+                        .pointerInput(clips.size, zoom) {
+                            detectTapGestures { o -> seekGlobal((o.x / zoom * 1000f / density).toLong()) }
+                        }
+                        .pointerInput(clips.size, zoom) {
+                            detectHorizontalDragGestures(
+                                onDragStart = { o -> seekGlobal((o.x / zoom * 1000f / density).toLong()) },
+                                onHorizontalDrag = { change, _ ->
+                                    change.consume()
+                                    seekGlobal((change.position.x / zoom * 1000f / density).toLong())
+                                }
+                            )
+                        }
                 ) {
                     val pxPerSec = zoom * density
                     var sec = 0
                     while (sec * pxPerSec < size.width) {
                         val x = sec * pxPerSec
-                        drawLine(Color(0xFFB9C2CC), Offset(x, size.height - 8f), Offset(x, size.height), 1.5f)
+                        val tick = if (sec % 5 == 0) size.height - 2f else 8f
+                        drawLine(Color(0xFFB9C2CC), Offset(x, size.height - tick), Offset(x, size.height), 1.5f)
                         sec++
                     }
                 }
@@ -869,10 +1119,15 @@ private fun VideoEditorContent(vm: VaultViewModel, files: List<FileEntity>, onCl
                     }
                 }
             }
-            // playhead, spanning the tracks at their natural height
+            // playhead spanning the (bounded) tracks, with a grab handle
             Box(
                 Modifier.offset(x = (8f + playheadMs / 1000f * zoom).dp).width(2.dp)
                     .fillMaxHeight().background(EditorLight.Playhead)
+            )
+            Box(
+                Modifier.offset(x = (3f + playheadMs / 1000f * zoom).dp, y = 1.dp)
+                    .size(12.dp).clip(CircleShape).background(EditorLight.Playhead)
+                    .border(2.dp, Color.White, CircleShape)
             )
           }
         }
@@ -1187,7 +1442,7 @@ private fun VideoEditorContent(vm: VaultViewModel, files: List<FileEntity>, onCl
             onDismissRequest = { exportDialog = false },
             title = { Text("Export video") },
             text = {
-                Column(Modifier.verticalScroll(rememberScrollState())) {
+                Column() {
                     Text("Resolution (capped by your source)", fontWeight = FontWeight.SemiBold)
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(vertical = 6.dp)) {
                         items(listOf(480 to "480p", 720 to "720p", 1080 to "1080p", 2160 to "4K")) { (v, l) ->
@@ -1234,7 +1489,7 @@ private fun VideoEditorContent(vm: VaultViewModel, files: List<FileEntity>, onCl
             onDismissRequest = { draftsDialog = false },
             title = { Text("Drafts") },
             text = {
-                Column(Modifier.verticalScroll(rememberScrollState())) {
+                Column() {
                     OutlinedTextField(draftName, { draftName = it }, label = { Text("Draft name") }, singleLine = true)
                     Button(
                         onClick = {

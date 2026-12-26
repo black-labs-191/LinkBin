@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- No-inner-tile variant foreground: same geometry as
-     ic_launcher_foreground (bitmap box 52dp, artwork ~48dp = 66% of the
-     72dp safe zone). A separate name so the percentage insets that used
-     to live in drawable-v26 cannot change its size. -->
-<inset xmlns:android="http://schemas.android.com/apk/res/android"
-    android:drawable="@drawable/linkbin_logo"
-    android:inset="28dp" />
+<!-- Full-canvas 108dp bitmap with the basket artwork baked in at a 54dp
+     box (artwork ~47.6x50.6dp, 66%x70% of the 72dp safe zone).
+     No <inset> wrapper: some launchers (Samsung OneUI) mishandle inset
+     foregrounds, drawing the logo full-canvas and clipped in the drawer
+     or dropping it entirely in App info, leaving a blank cream tile. -->
+<bitmap xmlns:android="http://schemas.android.com/apk/res/android"
+    android:src="@drawable/ic_launcher_fg_art" />

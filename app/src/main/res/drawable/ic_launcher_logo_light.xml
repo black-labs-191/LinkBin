@@ -1,4 +1,8 @@
-<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
-    <item android:drawable="@drawable/launcher_glow" />
-    <item android:drawable="@drawable/ic_launcher_logo" />
-</layer-list>
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Full-canvas 108dp bitmap with the basket artwork baked in at a 48dp
+     box (artwork ~42.4x45dp, 59%x62% of the 72dp safe zone).
+     No <inset> wrapper: some launchers (Samsung OneUI) mishandle inset
+     foregrounds, drawing the logo full-canvas and clipped in the drawer
+     or dropping it entirely in App info, leaving a blank cream tile. -->
+<bitmap xmlns:android="http://schemas.android.com/apk/res/android"
+    android:src="@drawable/ic_launcher_fg_tile_light" />

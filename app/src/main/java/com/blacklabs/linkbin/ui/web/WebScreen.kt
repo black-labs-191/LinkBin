@@ -1112,7 +1112,7 @@ private fun AddonsDialog(vm: VaultViewModel, onClose: () -> Unit, onFindScripts:
         onDismissRequest = onClose,
         title = { Text("Browser add-ons") },
         text = {
-            Column(Modifier.verticalScroll(rememberScrollState())) {
+            Column() {
                 @Composable
                 fun Toggle(label: String, detail: String, icon: androidx.compose.ui.graphics.vector.ImageVector, color: Color, key: String, def: String) {
                     var on by remember { mutableStateOf(prefs.custom(key, def) == "1") }

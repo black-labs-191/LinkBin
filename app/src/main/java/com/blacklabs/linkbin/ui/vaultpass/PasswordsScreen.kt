@@ -583,7 +583,7 @@ fun PasswordsScreen(vm: VaultViewModel) {
             onDismissRequest = { showing = null },
             title = { Text(p.title) },
             text = {
-                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         SiteTile(group.name, group.domain.ifBlank { p.host }, p.appPackage, 40.dp, group.customFolder)
                         Column(Modifier.weight(1f).padding(start = 10.dp)) {
@@ -654,7 +654,7 @@ fun PasswordsScreen(vm: VaultViewModel) {
             onDismissRequest = { moveFor = null },
             title = { Text(if (ids.size == 1) "Move login" else "Move ${ids.size} logins") },
             text = {
-                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     MoveOption(Icons.Rounded.AutoAwesome, "Automatic group", "By site or app — Facebook, Google…") { applyFolder(ids, "") }
                     folderNames.forEach { name ->
                         val count = items.count { PassGroups.customFolderOf(it).equals(name, true) }
@@ -1307,7 +1307,7 @@ private fun EditDialog(start: PassItem, folders: List<String>, others: List<Pass
         onDismissRequest = onClose,
         title = { Text(if (start.title.isBlank()) "New password" else "Edit") },
         text = {
-            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     val auto = PassGroups.groupOf(p.copy(folder = ""))
                     SiteTile(auto.name.ifBlank { p.title }, auto.domain.ifBlank { p.host }, p.appPackage, 44.dp)

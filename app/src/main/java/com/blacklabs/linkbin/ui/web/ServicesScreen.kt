@@ -199,7 +199,7 @@ fun ServicesScreen(vm: VaultViewModel) {
             onDismissRequest = { editing = null },
             title = { Text(s.name) },
             text = {
-                Column(Modifier.verticalScroll(rememberScrollState())) {
+                Column() {
                     Text("Open with", fontWeight = FontWeight.SemiBold)
                     val hasApp = ServiceOpener.installed(ctx, s.pkg)
                     RadioRow(if (hasApp) "Its app (installed)" else "Its app (not installed, opens inside LinkBin)", open == "app") { open = "app" }

@@ -780,7 +780,7 @@ private fun RulesDialog(vm: VaultViewModel, onDismiss: () -> Unit) {
         onDismissRequest = onDismiss,
         title = { Text("Domain rules") },
         text = {
-            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (rules.isEmpty()) Text("No rules yet.")
                 rules.forEach { r ->
                     Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {

@@ -306,7 +306,7 @@ fun ThemeGalleryScreen(vm: VaultViewModel) {
             onDismissRequest = { autoAsk = false },
             title = { Text("Change theme by itself") },
             text = {
-                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text("How often", fontWeight = FontWeight.SemiBold)
                     ThemeAuto.intervals.forEach { (k, l) -> RadioRow(l, every == k) { every = k } }
                     Text("Pick from", fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 8.dp))
