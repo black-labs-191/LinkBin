@@ -42,6 +42,7 @@ class LinkKeysPrefs(ctx: Context) {
     var hapticStrength: Int get() = sp.getInt("haptic_ms", 18); set(v) = put("haptic_ms", v) // 0..60 ms
     var keySound: Boolean get() = sp.getBoolean("sound", false); set(v) = put("sound", v)
     var soundPack: String get() = sp.getString("sound_pack", "click") ?: "click"; set(v) = put("sound_pack", v) // click|pop|type|soft
+    var soundVolume: Int get() = sp.getInt("sound_vol", 60); set(v) = put("sound_vol", v.coerceIn(0, 100)) // 0..100 %
     var keyPopup: Boolean get() = sp.getBoolean("popup", true); set(v) = put("popup", v)
     var popupStyle: String get() = sp.getString("popup_style", "bubble") ?: "bubble"; set(v) = put("popup_style", v) // bubble|flat|none
 
@@ -53,6 +54,10 @@ class LinkKeysPrefs(ctx: Context) {
     var customText: Int get() = sp.getInt("c_text", 0xFFFFFFFF.toInt()); set(v) = put("c_text", v)
     var customAccent: Int get() = sp.getInt("c_accent", 0xFF7C5CFF.toInt()); set(v) = put("c_accent", v)
     var customBgImage: String get() = sp.getString("c_bg_img", "") ?: ""; set(v) = put("c_bg_img", v)
+    var customScene: String get() = sp.getString("c_scene", "gradient") ?: "gradient"; set(v) = put("c_scene", v) // minimal|gradient|sunset|ocean|forest|city|flowers|hearts|sports|festive|neon|photo|space
+    var customShape: String get() = sp.getString("c_shape", "rounded") ?: "rounded"; set(v) = put("c_shape", v) // rounded|pill|square|circle
+    var customKeyAlpha: Int get() = sp.getInt("c_key_alpha", 85); set(v) = put("c_key_alpha", v.coerceIn(35, 100)) // 35..100 %
+    var customKeyBorder: Boolean get() = sp.getBoolean("c_key_border", true); set(v) = put("c_key_border", v)
     var keyBorders: Boolean get() = sp.getBoolean("borders", false); set(v) = put("borders", v)
     var fontStyle: String get() = sp.getString("font", "default") ?: "default"; set(v) = put("font", v) // default|serif|mono|condensed|rounded
 

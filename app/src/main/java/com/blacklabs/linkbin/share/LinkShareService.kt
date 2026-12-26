@@ -60,17 +60,25 @@ class LinkShareService : Service() {
                     .apply { description = "Progress for LinkShare file transfers" },
             )
         }
-        return NotificationCompat.Builder(this, CHANNEL_ID)
-            .setSmallIcon(R.drawable.ic_linkshare)
-            .setContentTitle(title)
-            .setContentText(text)
+        val builder = NotificationCompat.Builder(this, CHANNEL_ID)
+            // Link silhouette in the status bar, like every LinkBin notification;
+            // in the shade the colourful logo sits left, the link mark right.
+            .setSmallIcon(R.drawable.ic_stat_link)
+            .setColor(com.blacklabs.linkbin.notify.LinkBinNotificationLayout.TEAL)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
-            .apply {
-                if (progress in 0..100) setProgress(100, progress, false)
-                else setProgress(0, 0, true)
-            }
-            .build()
+        // Swapped face with the transfer bar inside the custom layout. Only
+        // when that falls back to the standard layout does the builder's own
+        // progress bar get set, so the bar never appears twice.
+        val custom = com.blacklabs.linkbin.notify.LinkBinNotificationLayout.apply(
+            builder, this, title, text,
+            progress = if (progress in 0..100) progress else -1
+        )
+        if (!custom) {
+            if (progress in 0..100) builder.setProgress(100, progress, false)
+            else builder.setProgress(0, 0, true)
+        }
+        return builder.build()
     }
 
     companion object {

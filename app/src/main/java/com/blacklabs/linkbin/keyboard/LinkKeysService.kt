@@ -44,6 +44,7 @@ class LinkKeysService : InputMethodService(), LkListener {
     private var lastSpaceAt = 0L
     private var audio: AudioManager? = null
     private var tones: ToneGenerator? = null
+    private var tonesVolume: Int = -1
     private var speech: SpeechRecognizer? = null
     private var listening = false
 
@@ -191,10 +192,15 @@ class LinkKeysService : InputMethodService(), LkListener {
         if (prefs.haptics && prefs.hapticStrength > 0) {
             try {
                 val vib = getSystemService(Vibrator::class.java)
-                val ms = prefs.hapticStrength.toLong().coerceIn(1, 80)
-                if (Build.VERSION.SDK_INT >= 26)
-                    vib?.vibrate(VibrationEffect.createOneShot(ms, VibrationEffect.DEFAULT_AMPLITUDE))
-                else @Suppress("DEPRECATION") vib?.vibrate(ms)
+                // Same duration/amplitude mapping as the settings preview, so the
+                // strength you feel while dragging is the strength keys use.
+                val ms = prefs.hapticStrength.toLong().coerceIn(5, 80)
+                if (Build.VERSION.SDK_INT >= 26) {
+                    val amp = if (vib?.hasAmplitudeControl() == true)
+                        (40 + (prefs.hapticStrength.coerceIn(0, 60) * 215 / 60)).coerceIn(1, 255)
+                    else VibrationEffect.DEFAULT_AMPLITUDE
+                    vib?.vibrate(VibrationEffect.createOneShot(ms, amp))
+                } else @Suppress("DEPRECATION") vib?.vibrate(ms)
             } catch (e: Exception) { }
         }
         if (prefs.keySound) {
@@ -206,10 +212,17 @@ class LinkKeysService : InputMethodService(), LkListener {
                             "space" -> AudioManager.FX_KEYPRESS_SPACEBAR
                             "enter" -> AudioManager.FX_KEYPRESS_RETURN
                             else -> AudioManager.FX_KEYPRESS_STANDARD
-                        }, 0.6f
+                        }, prefs.soundVolume.coerceIn(0, 100) / 100f
                     )
                     else -> {
-                        if (tones == null) tones = ToneGenerator(AudioManager.STREAM_SYSTEM, 55)
+                        // ToneGenerator bakes volume in at creation: rebuild when the
+                        // volume setting changes or the slider would do nothing here.
+                        val vol = prefs.soundVolume.coerceIn(0, 100)
+                        if (tones == null || tonesVolume != vol) {
+                            try { tones?.release() } catch (e: Exception) { }
+                            tones = ToneGenerator(AudioManager.STREAM_MUSIC, vol)
+                            tonesVolume = vol
+                        }
                         val tone = when (prefs.soundPack) {
                             "pop" -> ToneGenerator.TONE_PROP_BEEP
                             "type" -> ToneGenerator.TONE_DTMF_5

@@ -20,6 +20,7 @@ import android.view.View
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.random.Random
 
 interface LkListener {
     fun onLkKey(key: LkKey)
@@ -217,21 +218,275 @@ class LinkKeysView(ctx: Context, private val listener: LkListener) : View(ctx) {
                 val scale = max(w / bmp.width, h / bmp.height)
                 val dw = bmp.width * scale; val dh = bmp.height * scale
                 canvas.drawBitmap(bmp, null, RectF((w - dw) / 2, (h - dh) / 2, (w + dw) / 2, (h + dh) / 2), paint)
-                paint.color = theme.bg; paint.alpha = 120
+                paint.color = theme.bg; paint.alpha = 90
                 canvas.drawRect(0f, 0f, w, h, paint); paint.alpha = 255
                 return
             }
         }
-        when (theme.pattern) {
-            "vgrad" -> paint.shader = LinearGradient(0f, 0f, 0f, h, theme.bg, theme.bg2, Shader.TileMode.CLAMP)
-            "dgrad" -> paint.shader = LinearGradient(0f, 0f, w, h, theme.bg, theme.bg2, Shader.TileMode.CLAMP)
-            "glow" -> paint.shader = RadialGradient(w / 2, h * 0.35f, max(w, h) * 0.75f, theme.bg2, theme.bg, Shader.TileMode.CLAMP)
-            else -> paint.shader = null
-        }
+        // Photo-like 3-stop gradient (diagonal for gradient/glow themes).
+        val diagonal = theme.pattern == "dgrad" || theme.scene == "gradient" || theme.scene == "neon"
+        paint.shader = LinearGradient(
+            0f, 0f, if (diagonal) w else 0f, h,
+            intArrayOf(theme.bg, theme.bgMid, theme.bg2),
+            floatArrayOf(0f, 0.55f, 1f), Shader.TileMode.CLAMP
+        )
         paint.color = theme.bg
         canvas.drawRect(0f, 0f, w, h, paint)
         paint.shader = null
-        when (theme.pattern) {
+        drawSceneDecor(canvas, w, h)
+        // Gentle scrim at the bottom so translucent keys stay readable over busy scenes.
+        if (theme.scene != "minimal" && theme.keyAlpha < 0.95f) {
+            paint.shader = LinearGradient(0f, h * 0.45f, 0f, h,
+                Color.TRANSPARENT, if (theme.dark) 0x38000000 else 0x24FFFFFF, Shader.TileMode.CLAMP)
+            canvas.drawRect(0f, h * 0.45f, w, h, paint)
+            paint.shader = null
+        }
+    }
+
+    /**
+     * Procedural photo-style background scenes, drawn behind the keys. Deterministic
+     * (seeded from the theme) so the keyboard always matches its gallery card.
+     * Everything is kept soft/low-alpha; keys sit on top with their own opacity.
+     */
+    private fun drawSceneDecor(canvas: Canvas, w: Float, h: Float) {
+        val rnd = Random(theme.seed)
+        paint.style = Paint.Style.FILL
+        when (theme.scene) {
+            "sunset" -> {
+                // Sun disc + glow, layered mountain ridges.
+                val sx = w * 0.72f; val sy = h * 0.34f
+                paint.shader = RadialGradient(sx, sy, w * 0.42f,
+                    intArrayOf(0x66FFD9A0, 0x00FFD9A0), floatArrayOf(0f, 1f), Shader.TileMode.CLAMP)
+                canvas.drawCircle(sx, sy, w * 0.42f, paint); paint.shader = null
+                paint.color = 0xFFFFE3B3.toInt(); paint.alpha = 235
+                canvas.drawCircle(sx, sy, dp(30f), paint)
+                for (layer in 0..1) {
+                    paint.color = if (layer == 0) theme.bg else theme.bg2
+                    paint.alpha = if (layer == 0) 120 else 190
+                    val base = h * (0.62f + layer * 0.16f)
+                    val path = Path().apply {
+                        moveTo(0f, h); lineTo(0f, base)
+                        var x = 0f
+                        while (x < w) { x += w * (0.14f + rnd.nextFloat() * 0.12f); lineTo(min(x, w), base - h * rnd.nextFloat() * 0.16f) }
+                        lineTo(w, h); close()
+                    }
+                    canvas.drawPath(path, paint)
+                }
+                paint.alpha = 255
+            }
+            "ocean" -> {
+                paint.color = 0xFFFFF3D6.toInt(); paint.alpha = 200
+                canvas.drawCircle(w * 0.82f, h * 0.20f, dp(20f), paint)
+                paint.style = Paint.Style.STROKE; paint.strokeCap = Paint.Cap.ROUND
+                for (row in 0 until 6) {
+                    paint.color = Color.WHITE; paint.alpha = 36 + row * 14
+                    paint.strokeWidth = dp(2.4f)
+                    val y = h * (0.38f + row * 0.11f)
+                    val path = Path()
+                    var x = -dp(20f)
+                    path.moveTo(x, y)
+                    while (x < w + dp(20f)) {
+                        path.quadTo(x + dp(22f), y - dp(9f), x + dp(44f), y)
+                        x += dp(44f)
+                    }
+                    canvas.drawPath(path, paint)
+                }
+                paint.style = Paint.Style.FILL; paint.alpha = 255
+            }
+            "forest" -> {
+                paint.color = 0xFFFFF8E1.toInt(); paint.alpha = 170
+                canvas.drawCircle(w * 0.16f, h * 0.18f, dp(17f), paint)
+                for (layer in 0..1) {
+                    paint.color = if (layer == 0) theme.bg2 else theme.bg
+                    paint.alpha = if (layer == 0) 130 else 205
+                    val base = h * (0.98f - layer * 0.10f)
+                    var x = -dp(14f)
+                    while (x < w + dp(14f)) {
+                        val tw = dp(30f + rnd.nextFloat() * 26f)
+                        val th = h * (0.30f + rnd.nextFloat() * 0.30f) * (1f - layer * 0.25f)
+                        val path = Path().apply {
+                            moveTo(x, base); lineTo(x + tw / 2, base - th); lineTo(x + tw, base); close()
+                        }
+                        canvas.drawPath(path, paint)
+                        x += tw * 0.72f
+                    }
+                }
+                paint.alpha = 255
+            }
+            "city" -> {
+                // Moon + stars, building silhouettes with lit windows.
+                paint.color = 0xFFFFF7DB.toInt(); paint.alpha = 225
+                canvas.drawCircle(w * 0.85f, h * 0.16f, dp(15f), paint)
+                paint.color = theme.bg; paint.alpha = 255
+                canvas.drawCircle(w * 0.85f + dp(8f), h * 0.16f - dp(4f), dp(13f), paint)
+                paint.color = Color.WHITE
+                repeat(46) { paint.alpha = 60 + rnd.nextInt(150); canvas.drawCircle(rnd.nextFloat() * w, rnd.nextFloat() * h * 0.5f, dp(1.1f), paint) }
+                var x = 0f
+                while (x < w) {
+                    val bw = dp(30f + rnd.nextFloat() * 44f)
+                    val bh = h * (0.30f + rnd.nextFloat() * 0.42f)
+                    paint.color = theme.bg; paint.alpha = 215
+                    canvas.drawRect(x, h - bh, x + bw, h, paint)
+                    paint.color = 0xFFFFD98A.toInt()
+                    var wy = h - bh + dp(8f)
+                    while (wy < h - dp(8f)) {
+                        var wx = x + dp(5f)
+                        while (wx < x + bw - dp(6f)) {
+                            if (rnd.nextFloat() < 0.45f) { paint.alpha = 90 + rnd.nextInt(140); canvas.drawRect(wx, wy, wx + dp(4f), wy + dp(5.5f), paint) }
+                            wx += dp(9f)
+                        }
+                        wy += dp(12f)
+                    }
+                    x += bw + dp(3f)
+                }
+                paint.alpha = 255
+            }
+            "flowers" -> {
+                repeat(26) {
+                    val cx = rnd.nextFloat() * w; val cy = rnd.nextFloat() * h
+                    val r = dp(7f + rnd.nextFloat() * 15f)
+                    paint.color = if (rnd.nextBoolean()) theme.accent else Color.WHITE
+                    paint.alpha = 42 + rnd.nextInt(70)
+                    for (petal in 0 until 5) {
+                        val a = petal * (Math.PI * 2 / 5) + rnd.nextFloat()
+                        canvas.drawCircle(cx + (kotlin.math.cos(a) * r * 0.72f).toFloat(),
+                            cy + (kotlin.math.sin(a) * r * 0.72f).toFloat(), r * 0.58f, paint)
+                    }
+                    paint.color = 0xFFFFE08A.toInt(); paint.alpha = 120
+                    canvas.drawCircle(cx, cy, r * 0.34f, paint)
+                }
+                paint.alpha = 255
+            }
+            "hearts" -> {
+                // Scattered soft hearts in accent / pink / white, a few big and faint.
+                val cols = intArrayOf(theme.accent, 0xFFF472B6.toInt(), Color.WHITE)
+                repeat(26) {
+                    val cx = rnd.nextFloat() * w; val cy = rnd.nextFloat() * h
+                    val s = dp(6f + rnd.nextFloat() * 20f)
+                    paint.color = cols[rnd.nextInt(cols.size)]
+                    paint.alpha = 40 + rnd.nextInt(110)
+                    canvas.drawPath(heartPath(cx, cy, s), paint)
+                }
+                paint.alpha = 255
+            }
+            "sports" -> {
+                // Pitch mowing stripes, centre circle and halfway line.
+                val stripeW = w / 8f
+                for (i in 0 until 8 step 2) {
+                    paint.color = Color.WHITE; paint.alpha = 16
+                    canvas.drawRect(i * stripeW, 0f, (i + 1) * stripeW, h, paint)
+                }
+                paint.style = Paint.Style.STROKE; paint.color = Color.WHITE; paint.alpha = 95
+                paint.strokeWidth = dp(2.2f)
+                canvas.drawLine(w / 2, 0f, w / 2, h, paint)
+                canvas.drawCircle(w / 2, h / 2, h * 0.30f, paint)
+                canvas.drawRect(dp(6f), h * 0.24f, w * 0.16f, h * 0.76f, paint)
+                canvas.drawRect(w - w * 0.16f, h * 0.24f, w - dp(6f), h * 0.76f, paint)
+                paint.style = Paint.Style.FILL; paint.alpha = 255
+                canvas.drawCircle(w / 2, h / 2, dp(3.5f), paint)
+            }
+            "festive" -> {
+                // Pine tree with baubles, string lights, falling snow.
+                val cx = w * 0.86f; val base = h * 0.96f
+                paint.color = theme.bg; paint.alpha = 200
+                for (tier in 0 until 3) {
+                    val tw = dp(74f - tier * 18f); val ty = base - tier * h * 0.20f
+                    val path = Path().apply {
+                        moveTo(cx - tw / 2, ty); lineTo(cx, ty - h * 0.30f); lineTo(cx + tw / 2, ty); close()
+                    }
+                    canvas.drawPath(path, paint)
+                }
+                val baubles = intArrayOf(0xFFEF4444.toInt().toInt(), 0xFFF5C451.toInt().toInt(), 0xFF38BDF8.toInt().toInt(), 0xFFF472B6.toInt().toInt())
+                repeat(22) {
+                    paint.color = baubles[rnd.nextInt(baubles.size)]; paint.alpha = 200
+                    canvas.drawCircle(cx + (rnd.nextFloat() - 0.5f) * dp(58f), base - rnd.nextFloat() * h * 0.62f, dp(2.6f), paint)
+                }
+                paint.style = Paint.Style.STROKE; paint.strokeWidth = dp(1.4f)
+                for (row in 0 until 2) {
+                    val y0 = h * (0.10f + row * 0.16f)
+                    val path = Path().apply {
+                        moveTo(0f, y0)
+                        quadTo(w * 0.25f, y0 + h * 0.10f, w * 0.5f, y0)
+                        quadTo(w * 0.75f, y0 + h * 0.10f, w, y0)
+                    }
+                    paint.color = Color.WHITE; paint.alpha = 70
+                    canvas.drawPath(path, paint)
+                    for (i in 0..14) {
+                        val t = i / 14f
+                        val lx = t * w
+                        val ly = y0 + h * 0.10f * (1f - kotlin.math.abs(t * 2f % 1f * 2f - 1f)) * 0.5f + dp(5f)
+                        paint.style = Paint.Style.FILL
+                        paint.color = baubles[i % baubles.size]; paint.alpha = 220
+                        canvas.drawCircle(lx, ly, dp(2.8f), paint)
+                        paint.style = Paint.Style.STROKE
+                    }
+                }
+                paint.style = Paint.Style.FILL; paint.color = Color.WHITE
+                repeat(60) { paint.alpha = 50 + rnd.nextInt(140); canvas.drawCircle(rnd.nextFloat() * w, rnd.nextFloat() * h, dp(1.4f), paint) }
+                paint.alpha = 255
+            }
+            "neon" -> {
+                // Perspective grid + glowing orbs.
+                paint.style = Paint.Style.STROKE; paint.strokeWidth = dp(1.6f)
+                paint.color = theme.accent
+                for (i in 0..10) {
+                    paint.alpha = 34 + i * 7
+                    val y = h * 0.55f + (h * 0.45f) * (i * i) / 100f
+                    canvas.drawLine(0f, y, w, y, paint)
+                }
+                for (i in -6..6) {
+                    paint.alpha = 52
+                    canvas.drawLine(w / 2 + i * dp(16f), h * 0.55f, w / 2 + i * w * 0.16f, h, paint)
+                }
+                paint.style = Paint.Style.FILL
+                repeat(5) {
+                    val cx = rnd.nextFloat() * w; val cy = rnd.nextFloat() * h * 0.5f; val r = dp(26f + rnd.nextFloat() * 44f)
+                    paint.shader = RadialGradient(cx, cy, r,
+                        intArrayOf((theme.accent and 0x00FFFFFF) or 0x55000000, (theme.accent and 0x00FFFFFF)),
+                        floatArrayOf(0f, 1f), Shader.TileMode.CLAMP)
+                    canvas.drawCircle(cx, cy, r, paint)
+                }
+                paint.shader = null; paint.alpha = 255
+            }
+            "photo" -> {
+                // Soft bokeh circles, like an out-of-focus photograph.
+                repeat(30) {
+                    val cx = rnd.nextFloat() * w; val cy = rnd.nextFloat() * h
+                    val r = dp(12f + rnd.nextFloat() * 42f)
+                    val col = if (rnd.nextBoolean()) theme.accent else Color.WHITE
+                    paint.shader = RadialGradient(cx, cy, r,
+                        intArrayOf((col and 0x00FFFFFF) or 0x4D000000, (col and 0x00FFFFFF)),
+                        floatArrayOf(0f, 1f), Shader.TileMode.CLAMP)
+                    canvas.drawCircle(cx, cy, r, paint)
+                }
+                paint.shader = null; paint.alpha = 255
+            }
+            "space" -> {
+                paint.color = Color.WHITE
+                repeat(90) { paint.alpha = 40 + rnd.nextInt(190); canvas.drawCircle(rnd.nextFloat() * w, rnd.nextFloat() * h, dp(0.8f + rnd.nextFloat() * 1.3f), paint) }
+                val px = w * 0.82f; val py = h * 0.26f
+                paint.shader = RadialGradient(px - dp(10f), py - dp(10f), dp(44f),
+                    intArrayOf(theme.accent, theme.bg), floatArrayOf(0f, 1f), Shader.TileMode.CLAMP)
+                paint.alpha = 235
+                canvas.drawCircle(px, py, dp(30f), paint); paint.shader = null
+                paint.style = Paint.Style.STROKE; paint.color = theme.accent; paint.alpha = 130
+                paint.strokeWidth = dp(3f)
+                canvas.drawOval(RectF(px - dp(52f), py - dp(13f), px + dp(52f), py + dp(13f)), paint)
+                paint.style = Paint.Style.FILL; paint.alpha = 255
+            }
+            "gradient" -> {
+                // Diagonal light sheen bands over the 3-stop blend.
+                paint.color = Color.WHITE
+                for (i in 0 until 3) {
+                    paint.alpha = 20 - i * 5
+                    val x0 = w * (0.18f + i * 0.30f)
+                    val path = Path().apply {
+                        moveTo(x0, h); lineTo(x0 + w * 0.34f, 0f); lineTo(x0 + w * 0.52f, 0f); lineTo(x0 + w * 0.18f, h); close()
+                    }
+                    canvas.drawPath(path, paint)
+                }
+                paint.alpha = 255
+            }
             "dots" -> {
                 paint.color = theme.accent; paint.alpha = 46
                 val step = dp(26f); var yy = step / 2
@@ -240,11 +495,22 @@ class LinkKeysView(ctx: Context, private val listener: LkListener) : View(ctx) {
             }
             "stripes" -> {
                 paint.color = theme.accent; paint.alpha = 30; paint.strokeWidth = dp(10f)
+                paint.style = Paint.Style.STROKE
                 var xx = -h
                 while (xx < w) { canvas.drawLine(xx, h, xx + h, 0f, paint); xx += dp(42f) }
-                paint.alpha = 255
+                paint.style = Paint.Style.FILL; paint.alpha = 255
             }
+            else -> Unit // minimal: clean gradient only
         }
+        paint.alpha = 255; paint.style = Paint.Style.FILL; paint.shader = null
+    }
+
+    /** Heart outline centred on (cx, cy), roughly [s] wide and tall. */
+    private fun heartPath(cx: Float, cy: Float, s: Float): Path = Path().apply {
+        moveTo(cx, cy + s * 0.38f)
+        cubicTo(cx - s * 0.62f, cy - s * 0.05f, cx - s * 0.34f, cy - s * 0.52f, cx, cy - s * 0.18f)
+        cubicTo(cx + s * 0.34f, cy - s * 0.52f, cx + s * 0.62f, cy - s * 0.05f, cx, cy + s * 0.38f)
+        close()
     }
 
     private fun drawToolbar(canvas: Canvas, x0: Float, y: Float, w: Float) {
@@ -318,7 +584,7 @@ class LinkKeysView(ctx: Context, private val listener: LkListener) : View(ctx) {
             "circle" -> min(keyW, keyH) / 2f
             else -> dp(9f)
         }
-        return base * prefs.cornerPct / 100f
+        return base * theme.radiusScale * prefs.cornerPct / 100f
     }
 
     private fun drawKeys(canvas: Canvas, x0: Float, y0: Float, w: Float) {
@@ -344,15 +610,34 @@ class LinkKeysView(ctx: Context, private val listener: LkListener) : View(ctx) {
                 }
                 if (isPressed) paint.color = lighten(paint.color, 0.22f)
                 val radius = cornerRadius(r.width(), r.height())
-                if (theme.shape == "circle" && key.action.startsWith("char:") && key.label.length == 1) {
+                val circleKey = theme.shape == "circle" && key.action.startsWith("char:") && key.label.length == 1
+                val fillColor = paint.color
+                // Drop shadow (theme strength), offset like a real keycap.
+                if (theme.shadow > 0.02f) {
+                    paint.color = Color.BLACK
+                    paint.alpha = (theme.shadow * 90f).toInt().coerceIn(0, 160)
+                    val off = dp(1.6f)
+                    if (circleKey) canvas.drawCircle(r.centerX(), r.centerY() + off, min(r.width(), r.height()) / 2f, paint)
+                    else canvas.drawRoundRect(RectF(r.left, r.top + off, r.right, r.bottom + off), radius, radius, paint)
+                }
+                // Fill with the theme's key opacity so photo scenes show through.
+                paint.color = fillColor
+                paint.alpha = if (key.action == "enter") 242 else (theme.keyAlpha * 255f).toInt().coerceIn(60, 255)
+                if (circleKey) {
                     val rad = min(r.width(), r.height()) / 2f
                     canvas.drawCircle(r.centerX(), r.centerY(), rad, paint)
                 } else {
                     canvas.drawRoundRect(r, radius, radius, paint)
                 }
-                if (prefs.keyBorders) {
-                    paint.style = Paint.Style.STROKE; paint.strokeWidth = dp(1f); paint.color = theme.subText; paint.alpha = 90
-                    canvas.drawRoundRect(r, radius, radius, paint)
+                paint.alpha = 255
+                // Outline: theme border, or the user's key-borders setting.
+                if (prefs.keyBorders || theme.borderWidth > 0f) {
+                    paint.style = Paint.Style.STROKE
+                    paint.strokeWidth = dp(max(theme.borderWidth, if (prefs.keyBorders) 1f else 0f))
+                    paint.color = if (theme.borderColor != 0) theme.borderColor else theme.subText
+                    paint.alpha = if (theme.borderColor != 0) 150 else 90
+                    if (circleKey) canvas.drawCircle(r.centerX(), r.centerY(), min(r.width(), r.height()) / 2f - paint.strokeWidth / 2, paint)
+                    else canvas.drawRoundRect(r, radius, radius, paint)
                     paint.style = Paint.Style.FILL; paint.alpha = 255
                 }
                 val label = displayLabel(key)

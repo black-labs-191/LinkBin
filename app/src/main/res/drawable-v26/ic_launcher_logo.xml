@@ -1,3 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 28% inset: basket artwork at about 48dp of the 108dp canvas, fitting
+     inside the shape tile (23..85) with padding on every side. -->
 <inset xmlns:android="http://schemas.android.com/apk/res/android"
     android:drawable="@drawable/linkbin_logo"
-    android:inset="31%" />
+    android:inset="28%" />
