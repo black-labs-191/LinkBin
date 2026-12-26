@@ -6,7 +6,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.material3.Surface
 import androidx.compose.foundation.layout.PaddingValues
 import android.app.WallpaperManager
-import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -151,7 +150,7 @@ fun ImageViewer(vm: VaultViewModel, file: FileEntity, siblings: List<FileEntity>
         val f = exportTarget.value
         if (uri != null && f != null) vm.exportFileTo(f, uri)
     }
-    BackHandler { onClose() }
+    com.blacklabs.linkbin.InnerBackHandler { onClose() }
     val current = list.getOrNull(pager.currentPage) ?: file
     Box(Modifier.fillMaxSize().background(Color.Black)) {
         HorizontalPager(pager, Modifier.fillMaxSize(), key = { list[it].id }) { page ->
@@ -272,7 +271,7 @@ fun ApkFileView(vm: VaultViewModel, file: FileEntity, onClose: () -> Unit) {
     val isApk = file.name.endsWith(".apk", true)
     val info by produceState<AppInfo?>(null, file.path) { value = if (isApk) withContext(Dispatchers.IO) { AppScanner.archiveInfo(ctx, File(file.path)) } else null }
     val parts by produceState<List<String>>(emptyList(), file.path) { value = if (isApk) listOf("base.apk") else withContext(Dispatchers.IO) { bundleParts(File(file.path)) } }
-    BackHandler { onClose() }
+    com.blacklabs.linkbin.InnerBackHandler { onClose() }
     Column(Modifier.fillMaxSize().background(cs.background).statusBarsPadding().navigationBarsPadding().padding(20.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onClose) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back") }

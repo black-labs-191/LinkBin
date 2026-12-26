@@ -7,10 +7,8 @@ import com.blacklabs.linkbin.ui.hub.ToolGradientButton
 import com.blacklabs.linkbin.ui.hub.ToolHero
 import com.blacklabs.linkbin.ui.hub.ToolIconTile
 import com.blacklabs.linkbin.ui.hub.ToolSearch
-import com.blacklabs.linkbin.ui.hub.ToolSection
 import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.material.icons.rounded.SortByAlpha
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -25,6 +23,8 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -36,11 +36,13 @@ import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.CreateNewFolder
@@ -57,6 +59,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -65,6 +68,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
@@ -108,12 +115,15 @@ fun ServicesScreen(vm: VaultViewModel) {
     val shown = items.filter { (folder == "*" || it.folder == folder) &&
         (it.name + " " + it.folder + " " + it.url).contains(search.trim(), true) }
         .let { if (order == "A–Z") it.sortedBy { s -> s.name.lowercase() } else it }
-    BackHandler { if (folder != "*") folder = "*" else vm.page = null }
+    val shellBack = com.blacklabs.linkbin.ui.nav.LocalShellBack.current
+    com.blacklabs.linkbin.InnerBackHandler(folder != "*" || search.isNotBlank()) {
+        if (search.isNotBlank()) search = "" else folder = "*"
+    }
 
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         Box(Modifier.fillMaxSize()) {
             Column(Modifier.fillMaxSize().statusBarsPadding()) {
-                PageHeader("Apps & services", "${items.size} attached · tap to open, hold for options", onBack = { vm.page = null }) {
+                PageHeader("Apps & services", "${items.size} attached · tap to open, hold for options", onBack = { if (folder != "*") folder = "*" else shellBack?.invoke() }) {
                     TextButton(onClick = { vm.openWeb("https://www.google.com") }) { Text("Browser") }
                 }
                 Box(Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
@@ -283,14 +293,7 @@ private fun ServiceTile(s: Service, modifier: Modifier) {
             .padding(horizontal = 6.dp, vertical = 13.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Box(
-            Modifier.size(58.dp).clip(RoundedCornerShape(19.dp)).background(Color.White)
-                .border(1.dp, color.copy(alpha = 0.35f), RoundedCornerShape(19.dp)),
-            contentAlignment = Alignment.Center
-        ) {
-            Text(s.name.take(1), color = color, fontWeight = FontWeight.ExtraBold, fontSize = 23.sp)
-            AsyncImage(s.iconUrl, s.name, Modifier.size(37.dp))
-        }
+        ServiceFavicon(s, container = 58, image = 42, radius = 19, fontSize = 23)
         Text(s.name, fontSize = 12.5.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis,
             textAlign = TextAlign.Center, modifier = Modifier.padding(top = 8.dp))
         Text(s.host, fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1,
@@ -307,66 +310,250 @@ private suspend fun loadIcon(ctx: android.content.Context, url: String): android
     (r.drawable as? android.graphics.drawable.BitmapDrawable)?.bitmap
 } catch (e: Exception) { null }
 
+/** Real site favicon in a fixed-size white tile; the brand letter shows only until it loads (or if it fails). */
+@Composable
+private fun ServiceFavicon(s: Service, container: Int, image: Int, radius: Int, fontSize: Int) {
+    var loaded by remember(s.iconUrl) { mutableStateOf(false) }
+    Box(
+        Modifier.size(container.dp).clip(RoundedCornerShape(radius.dp)).background(Color.White)
+            .border(1.dp, Color(s.color).copy(alpha = 0.32f), RoundedCornerShape(radius.dp)),
+        contentAlignment = Alignment.Center
+    ) {
+        if (!loaded) Text(s.name.take(1), color = Color(s.color), fontWeight = FontWeight.ExtraBold, fontSize = fontSize.sp)
+        AsyncImage(
+            s.iconUrl, s.name,
+            Modifier.size(image.dp).clip(RoundedCornerShape((radius - 6).coerceAtLeast(8).dp)),
+            contentScale = ContentScale.Fit,
+            onSuccess = { loaded = true }, onError = { loaded = false }
+        )
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun CatalogDialog(vm: VaultViewModel, have: List<Service>, folder: String, onClose: () -> Unit) {
     val prefs = vm.prefs
     var query by remember { mutableStateOf("") }
     var added by remember { mutableStateOf(have.map { it.url }.toSet()) }
     var custom by remember { mutableStateOf(false) }
-    BackHandler { onClose() }
-    run {
-        Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-            Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
-                PageHeader("Add services", "Tap to attach" + if (folder.isNotBlank()) " to $folder" else "", onBack = onClose) {
-                    TextButton(onClick = { custom = true }) { Text("Your own") }
+    val listState = rememberLazyListState()
+    val scope = rememberCoroutineScope()
+    // Back steps out one level at a time: custom dialog, then search, then the catalog itself.
+    com.blacklabs.linkbin.InnerBackHandler { if (custom) custom = false else if (query.isNotBlank()) query = "" else onClose() }
+    LaunchedEffect(query) { listState.scrollToItem(0) }
+
+    fun toggle(s: Service) {
+        if (s.url in added) {
+            ServiceStore.list(prefs).firstOrNull { it.url == s.url }?.let { ServiceStore.remove(prefs, it.id) }
+            added = added - s.url
+            vm.say(s.name + " removed")
+        } else {
+            ServiceStore.add(prefs, s, folder)
+            added = added + s.url
+            vm.say(s.name + " attached" + if (folder.isNotBlank()) " to $folder" else "")
+        }
+    }
+
+    val q = query.trim()
+    val sections = ServiceCatalog.groups.map { g ->
+        g to g.items.filter { q.isBlank() || it.name.contains(q, true) || it.host.contains(q, true) || g.title.contains(q, true) }
+    }.filter { it.second.isNotEmpty() }
+    val totalShown = sections.sumOf { it.second.size }
+    val startIndices = sections.runningFold(0) { acc, sec -> acc + 1 + sec.second.size }.dropLast(1)
+    val currentSection = sections.indices.lastOrNull { startIndices[it] <= listState.firstVisibleItemIndex } ?: 0
+    val teal = Color(0xFF00A8A8); val deepTeal = Color(0xFF0B7A75); val green = Color(0xFF2E9E5B)
+
+    Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+        Column(Modifier.fillMaxSize().statusBarsPadding()) {
+            // Single premium header (no duplicate title/hero blocks).
+            Column(
+                Modifier.padding(horizontal = 16.dp, vertical = 10.dp).fillMaxWidth()
+                    .clip(RoundedCornerShape(28.dp))
+                    .background(Brush.linearGradient(listOf(Color(0xFF0B2A3C), Color(0xFF075E63), teal)))
+                    .drawBehind {
+                        repeat(3) { i ->
+                            drawCircle(Color.White.copy(alpha = 0.08f), (36 + i * 28).dp.toPx(),
+                                Offset(size.width - 6.dp.toPx(), -10.dp.toPx()), style = Stroke(2.dp.toPx()))
+                        }
+                    }
+                    .padding(16.dp)
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(
+                        Modifier.size(44.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.16f))
+                            .border(1.dp, Color.White.copy(alpha = 0.28f), CircleShape).clickable { onClose() },
+                        contentAlignment = Alignment.Center
+                    ) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back", tint = Color.White, modifier = Modifier.size(21.dp)) }
+                    Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
+                        Text("Add services", color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.ExtraBold,
+                            maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(
+                            if (folder.isNotBlank()) "Attach to $folder — tap Added to remove"
+                            else "They open inside LinkBin or in their own app",
+                            color = Color.White.copy(alpha = 0.82f), fontSize = 12.5.sp, maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    Row(
+                        Modifier.height(44.dp).clip(RoundedCornerShape(50)).background(Color.White)
+                            .clickable { custom = true }.padding(horizontal = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(Icons.Rounded.Add, null, tint = deepTeal, modifier = Modifier.size(17.dp))
+                        Text(" Your own", color = deepTeal, fontSize = 13.5.sp, fontWeight = FontWeight.Bold,
+                            maxLines = 1, softWrap = false)
+                    }
                 }
-                Box(Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
-                    ToolHero(Icons.Rounded.Apps, "Add services",
-                        "Tap to attach" + if (folder.isNotBlank()) " to $folder" else " — they open inside LinkBin or in their own app",
-                        Color(0xFF00A8A8))
+                Row(Modifier.padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf(
+                        Icons.Rounded.CheckCircle to "${added.size} attached",
+                        Icons.Rounded.Apps to "${ServiceCatalog.all.size} services · ${ServiceCatalog.groups.size} categories"
+                    ).forEach { (icon, label) ->
+                        Row(
+                            Modifier.weight(1f).height(36.dp).clip(RoundedCornerShape(12.dp))
+                                .background(Color.White.copy(alpha = 0.14f))
+                                .border(1.dp, Color.White.copy(alpha = 0.20f), RoundedCornerShape(12.dp))
+                                .padding(horizontal = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center
+                        ) {
+                            Icon(icon, null, tint = Color.White, modifier = Modifier.size(15.dp))
+                            Text(" $label", color = Color.White, fontSize = 12.5.sp, fontWeight = FontWeight.Bold,
+                                maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                    }
                 }
-                ToolSearch(query, { query = it }, "Search Canva, Gemini, YouTube…",
-                    Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
-                LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    ServiceCatalog.groups.forEach { g ->
-                        val list = g.items.filter { query.isBlank() || it.name.contains(query, true) || it.host.contains(query, true) }
-                        if (list.isNotEmpty()) {
-                            item(key = "h" + g.title) { ToolSection(g.title, "${list.size} services") }
-                            items(list, key = { g.title + it.id }) { s ->
-                                val on = s.url in added
-                                Row(
-                                    Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp))
-                                        .background(if (on) Color(0xFF2E9E5B).copy(alpha = 0.10f) else MaterialTheme.colorScheme.surfaceContainer)
-                                        .border(1.dp, if (on) Color(0xFF2E9E5B).copy(alpha = 0.45f) else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f), RoundedCornerShape(20.dp))
-                                        .clickable {
-                                            if (!on) { ServiceStore.add(prefs, s, folder); added = added + s.url; vm.say(s.name + " attached") }
-                                        }.padding(horizontal = 12.dp, vertical = 10.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Box(
-                                        Modifier.size(46.dp).clip(RoundedCornerShape(15.dp)).background(Color.White)
-                                            .border(1.dp, Color(s.color).copy(alpha = 0.3f), RoundedCornerShape(15.dp)),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Text(s.name.take(1), color = Color(s.color), fontWeight = FontWeight.ExtraBold, fontSize = 18.sp)
-                                        AsyncImage(s.iconUrl, null, Modifier.size(29.dp))
-                                    }
-                                    Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
-                                        Text(s.name, fontWeight = FontWeight.Bold, maxLines = 1)
-                                        Text(s.host, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
-                                    }
-                                    Box(
-                                        Modifier.clip(RoundedCornerShape(50))
-                                            .background(if (on) Color(0xFF2E9E5B).copy(alpha = 0.15f) else MaterialTheme.colorScheme.primary.copy(alpha = 0.13f))
-                                            .padding(horizontal = 10.dp, vertical = 5.dp)
-                                    ) {
-                                        Row(verticalAlignment = Alignment.CenterVertically) {
-                                            Icon(if (on) Icons.Rounded.CheckCircle else Icons.Rounded.Add, null,
-                                                tint = if (on) Color(0xFF2E9E5B) else MaterialTheme.colorScheme.primary, modifier = Modifier.size(15.dp))
-                                            Text(if (on) " Added" else " Add", fontSize = 11.5.sp, fontWeight = FontWeight.Bold,
-                                                color = if (on) Color(0xFF2E9E5B) else MaterialTheme.colorScheme.primary)
-                                        }
-                                    }
+            }
+
+            ToolSearch(query, { query = it }, "Search Canva, Gemini, YouTube…",
+                Modifier.padding(horizontal = 16.dp, vertical = 2.dp))
+            if (q.isNotBlank()) {
+                Row(
+                    Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 2.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        if (totalShown == 1) "1 result for \"$q\"" else "$totalShown results for \"$q\"",
+                        fontSize = 12.5.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f)
+                    )
+                    TextButton(onClick = { query = "" }) { Text("Clear", fontWeight = FontWeight.Bold) }
+                }
+            } else if (sections.isNotEmpty()) {
+                LazyRow(
+                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    items(sections.indices.toList(), key = { sections[it].first.title }) { i ->
+                        val sel = i == currentSection
+                        Box(
+                            Modifier.height(38.dp).clip(RoundedCornerShape(50))
+                                .background(
+                                    if (sel) Brush.horizontalGradient(listOf(teal, deepTeal))
+                                    else Brush.horizontalGradient(listOf(MaterialTheme.colorScheme.surfaceContainer, MaterialTheme.colorScheme.surfaceContainer))
+                                )
+                                .border(1.dp, if (sel) Color.Transparent else MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(50))
+                                .clickable { scope.launch { listState.animateScrollToItem(startIndices[i]) } }
+                                .padding(horizontal = 15.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(sections[i].first.title, fontSize = 13.sp, fontWeight = FontWeight.Bold,
+                                color = if (sel) Color.White else MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1, softWrap = false)
+                        }
+                    }
+                }
+            }
+
+            LazyColumn(
+                state = listState, modifier = Modifier.weight(1f).fillMaxWidth(),
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 28.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                if (sections.isEmpty()) {
+                    item(key = "empty") {
+                        ToolEmpty(
+                            Icons.Rounded.Search, "No services match \"$q\"",
+                            "Try another name or website — or attach any site of your own.",
+                            teal
+                        ) {
+                            Column(Modifier.padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                ToolGradientButton("Clear search", Icons.Rounded.Search, teal, deepTeal) { query = "" }
+                                TextButton(onClick = { custom = true }, modifier = Modifier.align(Alignment.CenterHorizontally)) {
+                                    Text("Attach your own website", fontWeight = FontWeight.Bold)
+                                }
+                            }
+                        }
+                    }
+                }
+                sections.forEach { (g, list) ->
+                    stickyHeader(key = "h" + g.title) {
+                        val inGroup = list.count { it.url in added }
+                        Row(
+                            Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.background)
+                                .padding(top = 10.dp, bottom = 2.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Box(Modifier.size(width = 4.dp, height = 22.dp).clip(RoundedCornerShape(2.dp))
+                                .background(Brush.verticalGradient(listOf(teal, deepTeal))))
+                            Text(g.title, fontWeight = FontWeight.ExtraBold, fontSize = 17.sp,
+                                maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f).padding(horizontal = 10.dp))
+                            Box(
+                                Modifier.clip(RoundedCornerShape(50)).background(MaterialTheme.colorScheme.surfaceContainer)
+                                    .border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f), RoundedCornerShape(50))
+                                    .padding(horizontal = 10.dp, vertical = 4.dp)
+                            ) {
+                                Text(
+                                    "${list.size}" + if (inGroup > 0) " · $inGroup added" else "",
+                                    fontSize = 11.5.sp, fontWeight = FontWeight.Bold,
+                                    color = if (inGroup > 0) green else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1, softWrap = false
+                                )
+                            }
+                        }
+                    }
+                    items(list, key = { g.title + it.id }) { s ->
+                        val on = s.url in added
+                        Row(
+                            Modifier.fillMaxWidth().heightIn(min = 80.dp).clip(RoundedCornerShape(22.dp))
+                                .background(if (on) green.copy(alpha = 0.09f) else MaterialTheme.colorScheme.surfaceContainer)
+                                .border(1.dp, if (on) green.copy(alpha = 0.45f) else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f), RoundedCornerShape(22.dp))
+                                .clickable { toggle(s) }
+                                .padding(horizontal = 12.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            ServiceFavicon(s, container = 54, image = 42, radius = 17, fontSize = 19)
+                            Column(Modifier.weight(1f).padding(start = 12.dp, end = 10.dp)) {
+                                Text(s.name, fontSize = 16.sp, fontWeight = FontWeight.Bold,
+                                    maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(s.host, fontSize = 12.5.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 1.dp))
+                                Text(
+                                    when {
+                                        on -> "Attached — tap Added to remove"
+                                        s.pkg.isNotBlank() -> "Its app, or inside LinkBin"
+                                        else -> "Opens inside LinkBin"
+                                    },
+                                    fontSize = 11.sp, fontWeight = FontWeight.SemiBold,
+                                    color = if (on) green else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f),
+                                    maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp)
+                                )
+                            }
+                            Box(
+                                Modifier.width(98.dp).height(42.dp).clip(RoundedCornerShape(50))
+                                    .background(
+                                        if (on) Brush.horizontalGradient(listOf(green, Color(0xFF1F7A44)))
+                                        else Brush.horizontalGradient(listOf(teal, deepTeal))
+                                    )
+                                    .clickable { toggle(s) },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Icon(if (on) Icons.Rounded.CheckCircle else Icons.Rounded.Add,
+                                        if (on) "Remove ${s.name}" else "Add ${s.name}",
+                                        tint = Color.White, modifier = Modifier.size(16.dp))
+                                    Text(if (on) " Added" else " Add", fontSize = 13.sp, fontWeight = FontWeight.ExtraBold,
+                                        color = Color.White, maxLines = 1, softWrap = false)
                                 }
                             }
                         }
@@ -388,13 +575,12 @@ private fun CatalogDialog(vm: VaultViewModel, have: List<Service>, folder: Strin
                 }
             },
             confirmButton = {
-                TextButton(onClick = {
-                    if (url.isNotBlank()) {
-                        val u = toUrl(url)
-                        ServiceStore.add(prefs, Service("web-" + System.currentTimeMillis(), name.ifBlank { Service("", "", u).host }, u, open = "inside"), folder)
-                        added = added + u
-                        vm.say("Attached")
-                    }
+                TextButton(enabled = url.isNotBlank(), onClick = {
+                    val u = toUrl(url)
+                    val already = u in added
+                    ServiceStore.add(prefs, Service("web-" + System.currentTimeMillis(), name.ifBlank { Service("", "", u).host }, u, open = "inside"), folder)
+                    added = added + u
+                    vm.say(if (already) "Already attached" else "Attached" + if (folder.isNotBlank()) " to $folder" else "")
                     custom = false
                 }) { Text("Attach") }
             },

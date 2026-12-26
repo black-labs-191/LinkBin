@@ -97,7 +97,7 @@ fun VaultScreen(vm: VaultViewModel, padding: PaddingValues) {
 
     Column(Modifier.fillMaxSize().padding(top = padding.calculateTopPadding())) {
         if (selecting) {
-            androidx.activity.compose.BackHandler { vm.clearSelection() }
+            com.blacklabs.linkbin.InnerBackHandler { vm.clearSelection() }
             com.blacklabs.linkbin.ui.common.SelectionBar(
                 count = selected.size, total = links.size,
                 onClose = { vm.clearSelection() }, onSelectAll = { vm.selectAll() }, onSelectNone = { vm.clearSelection() },

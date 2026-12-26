@@ -26,7 +26,7 @@ data class ThemePack(val label: String, val wallpaper: String, val accent: Long)
 object Wallpapers {
     val presets = listOf(
         // LinkBin brand looks (cream + teal + orange, from the opening artwork)
-        WallpaperPreset("linkbin", "LinkBin", listOf(0xFFD9F1EC, 0xFFF1F4F0, 0xFFF8F3EA), false),
+        WallpaperPreset("linkbin", "LinkBin", listOf(0xFFE3F4EE, 0xFFFFFBF1, 0xFFFDF0E2), false),
         WallpaperPreset("linkbin_dark", "LinkBin Night", listOf(0xFF0B1624, 0xFF14303A), true),
         // light backgrounds (dark text)
         WallpaperPreset("mint", "Mint", listOf(0xFFEEF8F6), false),
@@ -153,7 +153,7 @@ fun ThemeBackground(spec: ThemeSpec, modifier: Modifier = Modifier.fillMaxSize()
         drawRect(Brush.linearGradient(spec.bg, start = androidx.compose.ui.geometry.Offset.Zero, end = androidx.compose.ui.geometry.Offset(size.width, size.height)))
         spec.design?.let { drawPattern(spec, it); return@Canvas }
         val w = size.width; val h = size.height
-        val blobA = if (spec.dark) 0.22f else 0.30f
+        val blobA = if (spec.dark) 0.22f else 0.20f
         drawCircle(
             Brush.radialGradient(listOf(spec.accent.copy(alpha = blobA), Color.Transparent), androidx.compose.ui.geometry.Offset(w * 0.1f, h * 0.08f), w * 0.75f),
             w * 0.75f, androidx.compose.ui.geometry.Offset(w * 0.1f, h * 0.08f)

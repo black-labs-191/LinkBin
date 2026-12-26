@@ -1,7 +1,6 @@
 package com.blacklabs.linkbin.ui.viewer
 
 import com.blacklabs.linkbin.ui.common.ToolPill
-import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -127,10 +126,10 @@ fun ArchiveView(vm: VaultViewModel, file: FileEntity, onClose: () -> Unit) {
         if (uri != null) vm.extractToTree(file, pendingTree, uri)
         pendingTree = null
     }
-    BackHandler {
+    com.blacklabs.linkbin.InnerBackHandler {
         when {
-            search != null -> search = null
             picked.isNotEmpty() -> picked = emptySet()
+            search != null -> search = null
             path.isNotEmpty() -> path = path.substringBeforeLast('/', "")
             else -> onClose()
         }

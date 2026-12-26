@@ -1,7 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Basket artwork over a shape tile: the tile spans 23..85 of the 108dp
-     canvas, so a 30dp inset (48dp artwork) leaves comfortable padding on
-     every side inside the tile. -->
+<!-- Basket artwork over a shape tile (tile spans ~22..86 of the 108dp
+     canvas): bitmap box 48dp, so the artwork itself is ~44dp = 69% of
+     the tile and 61% of the 72dp safe zone. The old 38dp inset left a
+     32dp box / ~29dp artwork (40% of the masked icon) floating in a
+     near-blank cream tile. -->
 <inset xmlns:android="http://schemas.android.com/apk/res/android"
     android:drawable="@drawable/linkbin_logo"
-    android:inset="38dp" />
+    android:inset="30dp" />

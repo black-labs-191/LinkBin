@@ -13,7 +13,6 @@ import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
 import android.view.autofill.AutofillManager
-import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.biometric.BiometricManager
@@ -179,7 +178,7 @@ fun PasswordsScreen(vm: VaultViewModel) {
     fun reload() { items = PassVault.load(ctx); rememberedFolders = PassVault.loadFolders(ctx) }
     fun save(list: List<PassItem>) { PassVault.save(ctx, list); items = list }
     fun saveFolders(list: List<String>) { rememberedFolders = list; PassVault.saveFolders(ctx, list) }
-    BackHandler { vm.page = null }
+    val shellBack = com.blacklabs.linkbin.ui.nav.LocalShellBack.current
 
     fun unlock() {
         val act = ctx.activity()
@@ -224,7 +223,7 @@ fun PasswordsScreen(vm: VaultViewModel) {
                 Box(Modifier.padding(top = 18.dp)) {
                     ToolGradientButton("Unlock vault", Icons.Rounded.LockOpen, Color(0xFF6C47E0), Color(0xFF3D5AFE)) { unlock() }
                 }
-                TextButton(onClick = { vm.page = null }, modifier = Modifier.padding(top = 6.dp)) { Text("Back") }
+                TextButton(onClick = { shellBack?.invoke() }, modifier = Modifier.padding(top = 6.dp)) { Text("Back") }
             }
         }
         return
@@ -264,8 +263,22 @@ fun PasswordsScreen(vm: VaultViewModel) {
         } catch (e: Exception) { vm.say("Open Settings → Passwords → Autofill service and pick LinkBin") }
         else vm.say("Autofill needs Android 8 or newer")
     }
-    BackHandler(enabled = selected.isNotEmpty() || (tab == 0 && openKey != null && query.isBlank())) {
-        if (selected.isNotEmpty()) selected = emptySet() else openKey = null
+    com.blacklabs.linkbin.InnerBackHandler(
+        enabled = com.blacklabs.linkbin.ui.nav.passwordsBackAction(
+            selectionActive = selected.isNotEmpty(), searchActive = query.isNotBlank(),
+            folderOpen = tab == 0 && openKey != null, onFirstTab = tab == 0
+        ) != com.blacklabs.linkbin.ui.nav.PasswordsBackAction.DELEGATE
+    ) {
+        when (com.blacklabs.linkbin.ui.nav.passwordsBackAction(
+            selectionActive = selected.isNotEmpty(), searchActive = query.isNotBlank(),
+            folderOpen = tab == 0 && openKey != null, onFirstTab = tab == 0
+        )) {
+            com.blacklabs.linkbin.ui.nav.PasswordsBackAction.CLEAR_SELECTION -> selected = emptySet()
+            com.blacklabs.linkbin.ui.nav.PasswordsBackAction.CLEAR_SEARCH -> query = ""
+            com.blacklabs.linkbin.ui.nav.PasswordsBackAction.CLOSE_FOLDER -> openKey = null
+            com.blacklabs.linkbin.ui.nav.PasswordsBackAction.TO_FIRST_TAB -> tab = 0
+            com.blacklabs.linkbin.ui.nav.PasswordsBackAction.DELEGATE -> Unit
+        }
     }
 
     val importer = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -332,7 +345,7 @@ fun PasswordsScreen(vm: VaultViewModel) {
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         Box(Modifier.fillMaxSize()) {
             Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
-                PageHeader("My vault", "Encrypted on this phone", onBack = { vm.page = null }) {
+                PageHeader("My vault", "Encrypted on this phone", onBack = { shellBack?.invoke() }) {
                     Box {
                         IconButton(onClick = { menu = true }) { Icon(Icons.Rounded.MoreVert, "More") }
                         DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {

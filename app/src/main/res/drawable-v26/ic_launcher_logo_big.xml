@@ -1,6 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 22% inset: basket artwork at about 60dp of the 108dp canvas, inside the
-     safe zone with comfortable padding, never clipped. -->
+<!-- No-inner-tile variant foreground: same geometry as
+     ic_launcher_foreground (bitmap box 52dp, artwork ~48dp = 66% of the
+     72dp safe zone). A separate name so the percentage insets that used
+     to live in drawable-v26 cannot change its size. -->
 <inset xmlns:android="http://schemas.android.com/apk/res/android"
     android:drawable="@drawable/linkbin_logo"
-    android:inset="22%" />
+    android:inset="28dp" />

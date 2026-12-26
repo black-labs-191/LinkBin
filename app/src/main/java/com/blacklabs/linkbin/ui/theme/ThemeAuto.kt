@@ -1,11 +1,13 @@
 package com.blacklabs.linkbin.ui.theme
 
 import com.blacklabs.linkbin.data.Prefs
+import com.blacklabs.linkbin.ui.common.ThemeCatalog2
 
 /**
  * Changes the theme by itself after a time the user picks.
  *  c.theme.auto.every  minutes between changes ("0" off, "open" = every time LinkBin opens)
  *  c.theme.auto.scope  family (same type) · group (same tab) · colour (same colour, any type) · light · dark · all
+ *  c.theme.auto.source all (the scope above) · fav (only starred styles, c.cat.fav.theme)
  *  c.theme.auto.order  random · next
  *  c.theme.auto.last   time of the last change (ms)
  */
@@ -29,36 +31,53 @@ object ThemeAuto {
         val every = prefs.custom("theme.auto.every", "0")
         if (every == "0") return "Off"
         val i = intervals.firstOrNull { it.first == every }?.second ?: "On"
-        val s = scopes.firstOrNull { it.first == prefs.custom("theme.auto.scope", "family") }?.second?.substringBefore(" (") ?: ""
+        val s = if (prefs.custom("theme.auto.source", "all") == "fav") "Favourites"
+            else scopes.firstOrNull { it.first == prefs.custom("theme.auto.scope", "family") }?.second?.substringBefore(" (") ?: ""
         return "$i · $s"
     }
 
-    /** Select by index so switching themes never builds the entire gallery on the UI thread. */
-    fun switchNow(prefs: Prefs) {
-        val now = ThemeEngine.byId(prefs.themeId)
+    /** Starred style families that still exist in the catalog. */
+    fun favouriteFamilies(prefs: Prefs): List<ThemeFamily> =
+        prefs.custom("cat.fav.theme", "").split(',').filter { it.isNotBlank() }
+            .mapNotNull { ThemeCatalog2.family(it) }.distinctBy { it.key }
+
+    /**
+     * Picks and applies a different theme from the chosen source/scope (old and
+     * new catalog families alike). Returns false and changes nothing when the
+     * pool cannot produce a different theme, e.g. Favourites with none starred.
+     * Select by index so switching never builds the entire gallery.
+     */
+    fun switchNow(prefs: Prefs): Boolean {
+        val now = ThemeCatalog2.resolve(prefs.themeId)
+        val current = ThemeCatalog2.family(now.family) ?: ThemeEngine.family(now.family)
+        val favSource = prefs.custom("theme.auto.source", "all") == "fav"
         val scope = prefs.custom("theme.auto.scope", "family")
-        val current = ThemeEngine.family(now.family)
-        val families = when (scope) {
-            "group" -> ThemeFamilies.filter { it.group == current.group }
-            "colour", "all" -> ThemeFamilies
-            "light" -> ThemeFamilies.filterNot { it.dark }
-            "dark" -> ThemeFamilies.filter { it.dark }
+        val families = when {
+            favSource -> favouriteFamilies(prefs)
+            scope == "group" -> ThemeCatalog2.allFamilies.filter { it.group == current.group }
+            scope == "colour" || scope == "all" -> ThemeCatalog2.allFamilies
+            scope == "light" -> ThemeCatalog2.allFamilies.filterNot { it.dark }
+            scope == "dark" -> ThemeCatalog2.allFamilies.filter { it.dark }
             else -> listOf(current)
         }
-        val palettes = if (scope == "colour") listOf(now.palette) else ThemePalettes
+        val palettes = if (!favSource && scope == "colour") listOf(now.palette) else ThemeCatalog2.palettes
         val size = families.size * palettes.size
-        val family = families.indexOf(current)
-        val color = palettes.indexOf(now.palette)
+        if (size == 0) return false
+        val family = families.indexOfFirst { it.key == current.key }
+        val color = palettes.indexOfFirst { it.key == now.palette.key }
         val index = if (family < 0 || color < 0) -1 else family * palettes.size + color
-        if (size == 0 || (size == 1 && index == 0)) return
+        if (size == 1 && index == 0) return false
         val next = when {
             prefs.custom("theme.auto.order", "random") == "next" -> (index + 1) % size
             index < 0 -> (0 until size).random()
             else -> (index + (1 until size).random()) % size
         }
-        prefs.saveThemeId(ThemeEngine.get(families[next / palettes.size].key, palettes[next % palettes.size].key).id)
+        val id = families[next / palettes.size].key + "_" + palettes[next % palettes.size].key
+        if (id == prefs.themeId) return false
+        prefs.saveThemeId(id)
         if (prefs.accent != "theme") prefs.saveAccent("theme")
         prefs.saveCustom("theme.auto.last", System.currentTimeMillis().toString())
+        return true
     }
 
     /** Called when LinkBin opens. */

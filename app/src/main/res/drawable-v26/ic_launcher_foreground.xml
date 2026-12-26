@@ -1,6 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 22% inset: basket artwork at about 60dp of the 108dp canvas, inside the
-     safe zone with comfortable padding, never clipped. -->
+<!-- LinkBin icon geometry (the one system every surface shares):
+     canvas 108dp, launcher mask / safe zone = centre 72dp (18..90).
+     The basket artwork itself (alpha bbox of linkbin_logo.png is
+     264x272 of its 288px square, i.e. 92% x 94% of the bitmap) is sized
+     to ~48dp = 66% of the safe zone: bitmap box 52dp, inset 28dp.
+     Measured on a rendered composite: artwork 66% x 68% of the masked
+     icon, fully inside the mask, never clipped, never tiny. -->
 <inset xmlns:android="http://schemas.android.com/apk/res/android"
     android:drawable="@drawable/linkbin_logo"
-    android:inset="34%" />
+    android:inset="28dp" />
