@@ -117,6 +117,38 @@ fun CleanerScreen(vm: VaultViewModel) {
                 Tab(selected = tab == 1, onClick = { tab = 1 }, text = { Text("Clean cache") })
             }
             var explain by remember { mutableStateOf(false) }
+            var confirmRun by remember { mutableStateOf(false) }
+            if (confirmRun) {
+                val chosen = (apps ?: emptyList()).filter { it.first.pkg in picked }
+                val totalCache = chosen.sumOf { it.second.coerceAtLeast(0) }
+                androidx.compose.material3.AlertDialog(
+                    onDismissRequest = { confirmRun = false },
+                    title = { Text(if (tab == 0) "Hibernate ${chosen.size} apps?" else "Clean cache of ${chosen.size} apps?") },
+                    text = {
+                        Column {
+                            Text(
+                                if (tab == 0) "LinkBin will open each app's info page and tap Force stop. Apps stay installed; they just stop running until you open them again."
+                                else "LinkBin will open each app's Storage page and tap Clear cache" +
+                                    (if (usage) " (about " + sizeText(totalCache) + " in total)" else "") +
+                                    ". Nothing is uninstalled and no app data is erased. If an app's page doesn't show a Clear cache button, that app is skipped."
+                            )
+                            chosen.take(8).forEach { Text("• " + it.first.label, fontSize = 13.sp) }
+                            if (chosen.size > 8) Text("• and ${chosen.size - 8} more", fontSize = 13.sp)
+                        }
+                    },
+                    confirmButton = {
+                        Button(onClick = {
+                            confirmRun = false
+                            prefs.saveCustom("cleaner.list", picked.joinToString(","))
+                            val list = chosen.map { it.first.pkg to it.first.label }
+                            if (!AutoService.isEnabled(ctx) || !AutoService.start(ctx, if (tab == 0) AutoService.Mode.STOP else AutoService.Mode.CACHE, list)) {
+                                vm.say("Turn on the LinkBin Cleaner helper first"); AutoService.openSettings(ctx)
+                            }
+                        }) { Text(if (tab == 0) "Hibernate" else "Clean cache") }
+                    },
+                    dismissButton = { TextButton(onClick = { confirmRun = false }) { Text("Cancel") } }
+                )
+            }
             LazyColumn(Modifier.weight(1f).fillMaxWidth(), contentPadding = PaddingValues(horizontal = 12.dp)) {
                 item {
                     if (!enabled) Surface(shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.primaryContainer, modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
@@ -155,6 +187,14 @@ fun CleanerScreen(vm: VaultViewModel) {
                             vm.say("LinkBin's own cache cleared: " + sizeText(before))
                         }) { Text("Clean LinkBin") }
                     }
+                    if (AutoService.lastResults.isNotEmpty()) {
+                        Surface(shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
+                            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                Text("Last run", fontWeight = FontWeight.Bold)
+                                AutoService.lastResults.forEach { Text(it, fontSize = 13.sp) }
+                            }
+                        }
+                    }
                     androidx.compose.material3.OutlinedTextField(search, { search = it }, Modifier.fillMaxWidth(), singleLine = true,
                         label = { Text("Find app or package") }, trailingIcon = { if (search.isNotEmpty()) TextButton({ search = "" }) { Text("Clear") } })
                 }
@@ -183,13 +223,7 @@ fun CleanerScreen(vm: VaultViewModel) {
             Row(Modifier.fillMaxWidth().padding(12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 OutlinedButton(onClick = { prefs.saveCustom("cleaner.list", picked.joinToString(",")); vm.say("Saved as your list") }, modifier = Modifier.weight(1f)) { Text("Save list") }
                 Button(
-                    onClick = {
-                        prefs.saveCustom("cleaner.list", picked.joinToString(","))
-                        val chosen = (apps ?: emptyList()).filter { it.first.pkg in picked }.map { it.first.pkg to it.first.label }
-                        if (!AutoService.isEnabled(ctx) || !AutoService.start(ctx, if (tab == 0) AutoService.Mode.STOP else AutoService.Mode.CACHE, chosen)) {
-                            vm.say("Turn on the LinkBin Cleaner helper first"); AutoService.openSettings(ctx)
-                        }
-                    },
+                    onClick = { confirmRun = true },
                     enabled = picked.isNotEmpty(), modifier = Modifier.weight(1.4f).height(50.dp)
                 ) { Text(if (tab == 0) "Hibernate ${picked.size}" else "Clean ${picked.size}") }
             }

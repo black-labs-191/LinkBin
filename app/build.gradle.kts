@@ -19,14 +19,16 @@ val keyAliasName: String? = System.getenv("KEY_ALIAS")
 val keyPass: String? = System.getenv("KEY_PASSWORD") ?: storePass
 val canSign = keystoreFile.exists() && storePass != null && keyAliasName != null
 
-// Version: a tag such as v0.2.0 sets versionName 0.2.0 and versionCode 202 (codes 101 and 102 were previous 0.1.1 builds),
-// so every new tag installs as an update. Builds without a tag use the values below.
+// Version scheme: the middle number always stays zero — 1.0.0, 1.0.1, 1.0.2, ... then 2.0.0, 2.0.1, ...
+// (0.1.0 and 0.1.1 were renumbered to 1.0.0 and 1.0.1.) A tag such as v1.0.2 sets versionName 1.0.2 and
+// versionCode 10002, so every new tag installs as an update over the old 0.1.x builds (codes 101-103).
+// Builds without a tag use the values below.
 val tagVersion: String? = System.getenv("LINKBIN_VERSION")?.removePrefix("v")?.takeIf { it.isNotBlank() }
-val appVersionName = tagVersion ?: "0.1.1-test"
+val appVersionName = tagVersion ?: "1.0.2"
 val appVersionCode = tagVersion?.let { t ->
     val p = t.split('.', '-').mapNotNull { it.toIntOrNull() } + listOf(0, 0, 0)
-    (p[0] * 10000 + p[1] * 100 + p[2]).let { if (it >= 101) it + 2 else it }
-} ?: 103
+    p[0] * 10000 + p[1] * 100 + p[2]
+} ?: 10002
 
 android {
     namespace = "com.blacklabs.linkbin"
@@ -142,4 +144,6 @@ dependencies {
     implementation("androidx.media3:media3-effect:1.4.1")
     implementation("androidx.exifinterface:exifinterface:1.3.7")
     implementation("io.coil-kt:coil-video:2.6.0")
+    // signs cloned APKs (v1 + v2) with the on-device clone key
+    implementation("com.android.tools.build:apksig:8.5.2")
 }

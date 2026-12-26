@@ -29,7 +29,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-enum class Tab { HOME, VAULT, FILES, COLLECTIONS, TAGS, SETTINGS, APPS, TOOLS, OFFICE, MEDIA }
+enum class Tab { HOME, VAULT, CLONE, FILES, COLLECTIONS, TAGS, SETTINGS, APPS, TOOLS, OFFICE, MEDIA }
 enum class Page { RESTORE, AUTH, ACCOUNT, BACKUP, THEME, ABOUT, NAVBAR, LOOKS, CHROME, CUSTOMIZE, CUSTOMS, ICONS, TABS, HOMEPAGE, FONTS, POPUPS, SERVICES, CLEANER, CHATS, INBOX, FILEMANAGER, PASSWORDS, HOMEEDIT, NETWORK }
 /** Things being moved or copied: folders, links and library files (by id). */
 data class DragPayload(val folders: List<Long> = emptyList(), val links: List<Long> = emptyList(), val files: List<Long> = emptyList(), val label: String = "") {
@@ -69,12 +69,12 @@ sealed interface Overlay {
 }
 
 fun tabKey(t: Tab): String = when (t) {
-    Tab.HOME -> "home"; Tab.VAULT -> "vault"; Tab.FILES -> "files"; Tab.COLLECTIONS -> "bins"; Tab.TAGS -> "tags"
+    Tab.HOME -> "home"; Tab.VAULT -> "clone"; Tab.CLONE -> "clone"; Tab.FILES -> "files"; Tab.COLLECTIONS -> "bins"; Tab.TAGS -> "tags"
     Tab.SETTINGS -> "settings"; Tab.APPS -> "apps"; Tab.TOOLS -> "tools"; Tab.OFFICE -> "office"; Tab.MEDIA -> "media"
 }
 
 fun tabFor(key: String): Tab = when (key) {
-    "vault" -> Tab.VAULT; "files" -> Tab.FILES; "bins" -> Tab.COLLECTIONS; "tags" -> Tab.TAGS; "settings" -> Tab.SETTINGS
+    "vault" -> Tab.CLONE; "clone" -> Tab.CLONE; "files" -> Tab.FILES; "bins" -> Tab.COLLECTIONS; "tags" -> Tab.TAGS; "settings" -> Tab.SETTINGS
     "apps" -> Tab.APPS; "tools" -> Tab.TOOLS; "office" -> Tab.OFFICE; "media" -> Tab.MEDIA
     else -> Tab.HOME
 }
@@ -838,6 +838,34 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
     // ---------- backup / restore (everything in the app) ----------
 
     var backupStatus by mutableStateOf("")
+    /** Live restore progress for the restore screens; null when no restore is running. */
+    var restoreProgress by mutableStateOf<com.blacklabs.linkbin.backup.RestoreProgress?>(null)
+        private set
+    private var lastRestoreEmitAt = 0L
+    private var lastRestoreStage: com.blacklabs.linkbin.backup.RestoreStage? = null
+    private var lastRestorePercent = Int.MIN_VALUE
+
+    /** Throttled sink for restore callbacks arriving from IO threads. */
+    fun updateRestoreProgress(p: com.blacklabs.linkbin.backup.RestoreProgress) {
+        val now = System.currentTimeMillis()
+        val stageChanged = p.stage != lastRestoreStage
+        val percentMoved = p.percent >= 0 && kotlin.math.abs(p.percent - lastRestorePercent) >= 1
+        if (!stageChanged && !percentMoved && now - lastRestoreEmitAt < 100) return
+        lastRestoreEmitAt = now
+        lastRestoreStage = p.stage
+        lastRestorePercent = p.percent
+        viewModelScope.launch(Dispatchers.Main) {
+            restoreProgress = p
+            if (p.message.isNotBlank()) backupStatus = p.message
+        }
+    }
+
+    fun clearRestoreProgress() {
+        lastRestoreStage = null
+        lastRestorePercent = Int.MIN_VALUE
+        restoreProgress = null
+    }
+
     var driveBackups by mutableStateOf<List<com.blacklabs.linkbin.backup.DriveBackup>>(emptyList())
     var driveLoaded by mutableStateOf(false)
 
@@ -853,11 +881,13 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
         if (backupBusy) { say("Please wait, a backup is already running"); return }
         viewModelScope.launch {
             backupBusy = true
+            clearRestoreProgress()
             try {
                 job()
                 if (FB.hasPending(getApplication<Application>())) return@launch
             } catch (e: Exception) { say(e.message ?: "Something went wrong") }
             backupStatus = ""
+            clearRestoreProgress()
             backupBusy = false
         }
     }
@@ -897,9 +927,25 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     /** Unpacks a full backup, then restarts LinkBin so it comes back exactly as it was. */
-    private suspend fun stageAndRestart(open: () -> java.io.InputStream) {
+    private suspend fun stageAndRestart(totalBytes: Long = 0L, open: () -> java.io.InputStream) {
         val app = getApplication<Application>()
-        withContext(Dispatchers.IO) { open().use { FB.stage(app, it) { s -> status(s) } } }
+        updateRestoreProgress(
+            com.blacklabs.linkbin.backup.RestoreProgress(
+                com.blacklabs.linkbin.backup.RestoreStage.RESTORING,
+                if (totalBytes > 0) 0 else -1, 0L, totalBytes, "Restoring your backup…"
+            )
+        )
+        withContext(Dispatchers.IO) {
+            open().use {
+                FB.stage(app, it, { s -> status(s) }, { p -> updateRestoreProgress(p) }, totalBytes)
+            }
+        }
+        updateRestoreProgress(
+            com.blacklabs.linkbin.backup.RestoreProgress(
+                com.blacklabs.linkbin.backup.RestoreStage.FINISHING, 100, totalBytes, totalBytes,
+                "Restarting LinkBin…"
+            )
+        )
         status("Restarting LinkBin…")
         restartApp()
     }
@@ -926,9 +972,11 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun restoreLocal(b: com.blacklabs.linkbin.backup.LocalBackup, replace: Boolean) = busy {
-        if (b.full) stageAndRestart { b.file.inputStream() }
+        if (b.full) stageAndRestart(b.file.length()) { b.file.inputStream() }
         else {
-            val r = withContext(Dispatchers.IO) { BM.restoreLocal(repo, b.file, replace) }
+            val r = withContext(Dispatchers.IO) {
+                BM.restoreLocal(repo, b.file, replace) { p -> updateRestoreProgress(p) }
+            }
             if (page == Page.RESTORE) page = null
             importSummary = "Restored.\nAdded ${r.added}\nDuplicates skipped ${r.duplicates}"
         }
@@ -936,11 +984,26 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
 
     fun restoreFromFile(uri: Uri, replace: Boolean) = busy {
         val app = getApplication<Application>()
-        val head = withContext(Dispatchers.IO) { app.contentResolver.openInputStream(uri)?.use { s -> ByteArray(2).also { s.read(it) } } } ?: throw Exception("Could not read that file")
+        val (head, fileBytes) = withContext(Dispatchers.IO) {
+            val h = app.contentResolver.openInputStream(uri)?.use { s -> ByteArray(2).also { s.read(it) } }
+            val size = try {
+                app.contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.SIZE), null, null, null)?.use { c ->
+                    if (c.moveToFirst() && !c.isNull(0)) c.getLong(0) else 0L
+                } ?: 0L
+            } catch (_: Exception) { 0L }
+            h to size
+        }
+        if (head == null) throw Exception("Could not read that file")
         if (FB.looksLikeZip(head)) {
             require(replace) { "Full backups cannot be merged. Choose Restore to replace your library." }
-            stageAndRestart { app.contentResolver.openInputStream(uri) ?: throw Exception("Could not read that file") }
+            stageAndRestart(fileBytes) { app.contentResolver.openInputStream(uri) ?: throw Exception("Could not read that file") }
         } else {
+            updateRestoreProgress(
+                com.blacklabs.linkbin.backup.RestoreProgress(
+                    com.blacklabs.linkbin.backup.RestoreStage.RESTORING, -1, 0L, 0L,
+                    "Restoring links and folders…"
+                )
+            )
             val text = withContext(Dispatchers.IO) { app.contentResolver.openInputStream(uri)?.use { String(it.readBytes(), Charsets.UTF_8) } } ?: throw Exception("Could not read that file")
             val r = withContext(Dispatchers.IO) { if (replace) ImportExport.restoreAll(repo, text) else ImportExport.import(repo, text) }
             if (page == Page.RESTORE) page = null
@@ -968,9 +1031,23 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun driveRestore(token: String, b: com.blacklabs.linkbin.backup.DriveBackup, replace: Boolean) = busy {
-        if (b.full) { status("Downloading from Google Drive…"); stageAndRestart { BM.driveOpen(token, b.id) } }
-        else {
-            val r = withContext(Dispatchers.IO) { BM.driveRestoreLegacy(repo, token, b.id, replace) }
+        if (b.full) {
+            // Download first (real byte progress), then unpack the local copy.
+            val app = getApplication<Application>()
+            val tmp = java.io.File(app.cacheDir, "drive-restore.zip")
+            try {
+                status("Downloading from Google Drive…")
+                withContext(Dispatchers.IO) {
+                    BM.driveDownload(token, b, tmp) { p -> updateRestoreProgress(p) }
+                }
+                stageAndRestart(tmp.length()) { tmp.inputStream() }
+            } finally {
+                tmp.delete()
+            }
+        } else {
+            val r = withContext(Dispatchers.IO) {
+                BM.driveRestoreLegacy(repo, token, b.id, replace, { p -> updateRestoreProgress(p) }, b.size)
+            }
             if (page == Page.RESTORE) page = null
             importSummary = "Restored from Drive.\nAdded ${r.added}\nDuplicates skipped ${r.duplicates}"
         }

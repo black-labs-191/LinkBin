@@ -39,8 +39,13 @@ val AccentPresets = listOf(
     AccentPreset("magenta", "Magenta", 0xFFAE3EC9)
 )
 
+// Every palette colour is also offered as a custom accent; the original twelve stay first.
+val AllAccentPresets: List<AccentPreset> = AccentPresets + Palettes
+    .filter { palette -> AccentPresets.none { it.key == palette.key } }
+    .map { AccentPreset(it.key, it.name, it.accent) }
+
 fun accentColor(key: String, custom: Long): Color =
-    Color(if (key == "custom") custom else (AccentPresets.firstOrNull { it.key == key }?.color ?: AccentPresets[0].color))
+    Color(if (key == "custom") custom else (AllAccentPresets.firstOrNull { it.key == key }?.color ?: AccentPresets[0].color))
 
 // mix() and onColor() live in ThemeEngine.kt and are shared by every theme.
 
@@ -227,10 +232,19 @@ fun AppTheme(dark: Boolean, amoled: Boolean, accent: Color, corners: String, bra
     MaterialTheme(colorScheme = scheme, typography = typo, shapes = shapesFor(corners), content = content)
 }
 
-/** The theme picked in the gallery, adjusted for a photo / colour wallpaper and a custom accent. */
+/**
+ * The theme picked in the gallery, adjusted for a photo / colour wallpaper and a custom accent.
+ * Resolves old and new catalog ids alike; a photo/colour wallpaper flips a new family to its
+ * day/night pair instead of dropping it, and dynamic families follow the wallpaper colour.
+ */
 fun currentSpec(prefs: com.blacklabs.linkbin.data.Prefs): ThemeSpec {
-    var spec = ThemeEngine.byId(prefs.themeId)
-    spec = ThemeEngine.counterpart(spec, Wallpapers.isDark(prefs))
+    var spec = com.blacklabs.linkbin.ui.common.ThemeCatalog2.resolve(prefs.themeId)
+    val darkNeeded = when (prefs.wallpaper) {
+        "theme", "linkbin" -> spec.dark
+        else -> Wallpapers.isDark(prefs)
+    }
+    spec = com.blacklabs.linkbin.ui.common.ThemeCatalog2.counterpart(spec, darkNeeded)
+    spec = com.blacklabs.linkbin.ui.common.ThemeCatalog2.applyDynamic(spec, prefs)
     if (prefs.accent != "theme") spec = ThemeEngine.withAccent(spec, accentColor(prefs.accent, prefs.customAccent))
     return spec
 }

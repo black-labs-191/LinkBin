@@ -2,7 +2,7 @@ package com.blacklabs.linkbin.ui.nav
 
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.sharp.Home
-import androidx.compose.material.icons.sharp.Link
+import androidx.compose.material.icons.sharp.ContentCopy
 import androidx.compose.material.icons.sharp.Folder
 import androidx.compose.material.icons.sharp.Android
 import androidx.compose.material.icons.sharp.Widgets
@@ -17,7 +17,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 /** Bottom bar icons from the Material "Sharp" set. */
 internal fun sharpTabIcon(key: String): ImageVector? = when (key) {
     "home" -> Icons.Sharp.Home
-    "vault" -> Icons.Sharp.Link
+    "clone" -> Icons.Sharp.ContentCopy
     "files" -> Icons.Sharp.Folder
     "apps" -> Icons.Sharp.Android
     "tools" -> Icons.Sharp.Widgets

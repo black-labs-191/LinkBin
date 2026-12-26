@@ -20,6 +20,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.horizontalScroll
@@ -84,6 +85,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
@@ -96,6 +99,7 @@ import androidx.compose.ui.unit.sp
 import com.blacklabs.linkbin.VaultViewModel
 import com.blacklabs.linkbin.data.FileEntity
 import com.blacklabs.linkbin.office.OfficePdf
+import com.blacklabs.linkbin.office.PdfText
 import com.blacklabs.linkbin.ui.common.MarkupState
 import com.blacklabs.linkbin.ui.common.MarkupSurface
 import com.blacklabs.linkbin.ui.common.MarkupTools
@@ -157,12 +161,31 @@ fun PdfViewer(vm: VaultViewModel, file: FileEntity, onClose: () -> Unit) {
     var busy by remember { mutableStateOf<String?>(null) }
     var confirmExit by remember { mutableStateOf(false) }
     val listState = rememberLazyListState()
+    var night by remember { mutableStateOf(false) }
+    var showThumbs by remember { mutableStateOf(false) }
+    var bookmarksDialog by remember { mutableStateOf(false) }
+    var searchDialog by remember { mutableStateOf(false) }
+    var signatureDialog by remember { mutableStateOf(false) }
+    var limitsDialog by remember { mutableStateOf(false) }
+    var recentsDialog by remember { mutableStateOf(false) }
+    val hs = rememberScrollState()
+    var viewWdp by remember { mutableFloatStateOf(360f) }
+    var viewHdp by remember { mutableFloatStateOf(640f) }
 
     LaunchedEffect(file.id) {
+        OfficeRecents.record(vm, file, "pdf")
         try {
             val s = withContext(Dispatchers.IO) { PdfSource(File(file.path)) }
             src = s
-            pages.clear(); repeat(s.count) { pages.add(PageItem(it)) }
+            pages.clear()
+            val annotDir = OfficeDrafts.annotationDir(ctx, file)
+            repeat(s.count) { i ->
+                val sidecar = File(annotDir, "page-$i.png")
+                val overlay = if (sidecar.exists()) withContext(Dispatchers.IO) {
+                    try { android.graphics.BitmapFactory.decodeFile(sidecar.path) } catch (e: Exception) { null }
+                } else null
+                pages.add(PageItem(i, overlay = overlay))
+            }
         } catch (e: SecurityException) { error = "This PDF is password protected. Open it in another app." }
         catch (e: Exception) { error = "Could not open this PDF." }
     }
@@ -214,6 +237,50 @@ fun PdfViewer(vm: VaultViewModel, file: FileEntity, onClose: () -> Unit) {
             busy = null
         }
     }
+
+    fun setZoomAnchored(newZoom: Float, centroid: androidx.compose.ui.geometry.Offset? = null) {
+        val z = newZoom.coerceIn(0.5f, 5f)
+        if (centroid != null && zoom > 0f) {
+            val ratio = z / zoom
+            val targetX = ((hs.value + centroid.x) * ratio - centroid.x).toInt().coerceAtLeast(0)
+            val idx = listState.firstVisibleItemIndex
+            val off = listState.firstVisibleItemScrollOffset
+            zoom = z
+            co.launch {
+                hs.scrollTo(targetX)
+                if (idx in pages.indices) listState.scrollToItem(idx, (off * ratio).toInt())
+            }
+        } else zoom = z
+    }
+    fun rebuildTo(ops: List<OfficePdf.PageOp>, outName: String, renderWidth: Int = 1654, done: String) {
+        co.launch {
+            busy = "Working…"
+            val out = File(ctx.cacheDir, outName)
+            try {
+                withContext(Dispatchers.IO) { OfficePdf.rebuild(ops, out, renderWidth) }
+                vm.addToLibrary(out, out.name, "application/pdf", file.folderId, move = true, open = false, message = done)
+            } catch (e: Exception) { vm.say("Could not create that PDF") }
+            busy = null
+        }
+    }
+    val imagesPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+        if (uris.isEmpty()) return@rememberLauncherForActivityResult
+        co.launch {
+            busy = "Making PDF from pictures…"
+            val out = File(ctx.cacheDir, "Pictures.pdf")
+            try {
+                withContext(Dispatchers.IO) {
+                    val bitmaps = uris.asSequence().mapNotNull { OfficePdf.loadUpright(ctx, it, 2000) }
+                    OfficePdf.imagesToPdf(bitmaps, out)
+                }
+                vm.addToLibrary(out, out.name, "application/pdf", file.folderId, move = true, open = false, message = "PDF saved in LinkBin")
+            } catch (e: Exception) { vm.say("Could not make a PDF from those pictures") }
+            busy = null
+        }
+    }
+    fun bookmarks(): List<Int> = vm.prefs.custom("pdf.bookmarks.${file.id}", "")
+        .split(',').mapNotNull { it.trim().toIntOrNull() }.filter { it in pages.indices }.sorted()
+    fun saveBookmarks(list: List<Int>) = vm.prefs.saveCustom("pdf.bookmarks.${file.id}", list.distinct().sorted().joinToString(","))
 
     BackHandler { if (annotate != null) annotate = null else if (edited) confirmExit = true else onClose() }
 
@@ -270,6 +337,59 @@ fun PdfViewer(vm: VaultViewModel, file: FileEntity, onClose: () -> Unit) {
                                 vm.say("Saved ${s.count} pictures in the bin \"${file.name.substringBeforeLast('.')} pages\"")
                             }
                         })
+                        DropdownMenuItem(text = { Text("Search text…") }, onClick = { menu = false; searchDialog = true })
+                        DropdownMenuItem(text = { Text(if (night) "Night mode off" else "Night mode") }, onClick = { menu = false; night = !night })
+                        DropdownMenuItem(text = { Text(if (showThumbs) "Hide page thumbnails" else "Show page thumbnails") }, onClick = { menu = false; showThumbs = !showThumbs })
+                        DropdownMenuItem(text = { Text("Bookmarks") }, onClick = { menu = false; bookmarksDialog = true })
+                        DropdownMenuItem(text = { Text("Add bookmark on this page") }, onClick = {
+                            menu = false
+                            val idx = if (mode == "read") listState.firstVisibleItemIndex else selectedPage.coerceAtLeast(0)
+                            saveBookmarks(bookmarks() + idx)
+                            vm.say("Bookmarked page ${idx + 1}")
+                        })
+                        DropdownMenuItem(text = { Text("Sign this page…") }, onClick = { menu = false; signatureDialog = true })
+                        DropdownMenuItem(text = { Text("Extract current page as PDF") }, onClick = {
+                            menu = false
+                            val idx = (if (mode == "read") listState.firstVisibleItemIndex else selectedPage.coerceAtLeast(0)).coerceIn(0, pages.size - 1)
+                            val item = pages[idx]
+                            rebuildTo(listOf(OfficePdf.PageOp(File(file.path), item.index, item.rotation, item.overlay)),
+                                file.name.substringBeforeLast('.') + " page ${idx + 1}.pdf", done = "Page saved as a PDF in LinkBin")
+                        })
+                        DropdownMenuItem(text = { Text("Split after current page") }, onClick = {
+                            menu = false
+                            val idx = (if (mode == "read") listState.firstVisibleItemIndex else selectedPage.coerceAtLeast(0)).coerceIn(0, pages.size - 1)
+                            if (idx >= pages.size - 1) vm.say("Nothing after this page to split off")
+                            else {
+                                val base = file.name.substringBeforeLast('.')
+                                rebuildTo(pages.take(idx + 1).map { OfficePdf.PageOp(File(file.path), it.index, it.rotation, it.overlay) },
+                                    "$base part 1.pdf", done = "Split part 1 saved in LinkBin")
+                                rebuildTo(pages.drop(idx + 1).map { OfficePdf.PageOp(File(file.path), it.index, it.rotation, it.overlay) },
+                                    "$base part 2.pdf", done = "Split part 2 saved in LinkBin")
+                            }
+                        })
+                        DropdownMenuItem(text = { Text("Compress (smaller file)") }, onClick = {
+                            menu = false
+                            rebuildTo(pages.map { OfficePdf.PageOp(File(file.path), it.index, it.rotation, it.overlay) },
+                                file.name.substringBeforeLast('.') + " (compressed).pdf", renderWidth = 900,
+                                done = "Compressed PDF saved in LinkBin")
+                        })
+                        DropdownMenuItem(text = { Text("Pictures to PDF…") }, onClick = { menu = false; imagesPicker.launch(arrayOf("image/*")) })
+                        DropdownMenuItem(text = { Text("Save text of this PDF (.txt)") }, onClick = {
+                            menu = false
+                            co.launch {
+                                busy = "Reading text…"
+                                val text = withContext(Dispatchers.IO) { PdfText.extract(File(file.path)) }
+                                busy = null
+                                if (text.isBlank()) vm.say("No readable text found — this PDF may be scanned pictures or use encoded fonts")
+                                else {
+                                    val out = File(ctx.cacheDir, file.name.substringBeforeLast('.') + ".txt")
+                                    withContext(Dispatchers.IO) { out.writeText(text) }
+                                    vm.addToLibrary(out, out.name, "text/plain", file.folderId, move = true, message = "Text saved in LinkBin")
+                                }
+                            }
+                        })
+                        DropdownMenuItem(text = { Text("Recent documents") }, onClick = { menu = false; recentsDialog = true })
+                        DropdownMenuItem(text = { Text("About PDF limits (outline, forms, password)") }, onClick = { menu = false; limitsDialog = true })
                         DropdownMenuItem(text = { Text("Print or save as PDF") }, onClick = {
                             menu = false
                             val pm = ctx.getSystemService(android.content.Context.PRINT_SERVICE) as PrintManager
@@ -300,25 +420,16 @@ fun PdfViewer(vm: VaultViewModel, file: FileEntity, onClose: () -> Unit) {
                 }
                 s == null -> CircularProgressIndicator(Modifier.align(Alignment.Center))
                 mode == "read" -> BoxWithConstraints(
-                    Modifier.fillMaxSize().pointerInput(Unit) {
-                        awaitEachGesture {
-                            awaitFirstDown(requireUnconsumed = false)
-                            do {
-                                val ev = awaitPointerEvent()
-                                if (ev.changes.count { it.pressed } >= 2) {
-                                    val z = ev.calculateZoom()
-                                    if (z != 1f) { zoom = (zoom * z).coerceIn(1f, 4f); ev.changes.forEach { it.consume() } }
-                                }
-                            } while (ev.changes.any { it.pressed })
-                        }
-                    }
+                    Modifier.fillMaxSize()
+                        .pinchZoom { factor, centroid -> setZoomAnchored(zoom * factor, centroid) }
+                        .observeDoubleTap { pos -> setZoomAnchored(toggledZoom(zoom, 2.2f), pos) }
                 ) {
+                    viewWdp = maxWidth.value; viewHdp = maxHeight.value
                     val density = LocalDensity.current
                     val viewW = maxWidth
                     val pageW = viewW * zoom
                     val renderW = with(density) { (viewW * (Math.round(zoom * 2) / 2f)).toPx() }.toInt().coerceIn(400, 2600)
-                    val hs = rememberScrollState()
-                    Box(Modifier.fillMaxSize().horizontalScroll(hs, enabled = zoom > 1f)) {
+                    Box(Modifier.fillMaxSize().horizontalScroll(hs, enabled = zoom > 1f).background(if (night) Color.Black else Color(0xFF2B2F38))) {
                         LazyColumn(state = listState, modifier = Modifier.width(pageW).fillMaxSize(), contentPadding = PaddingValues(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             items(pages.size, key = { pages[it].key }) { i ->
                                 val item = pages[i]
@@ -329,7 +440,8 @@ fun PdfViewer(vm: VaultViewModel, file: FileEntity, onClose: () -> Unit) {
                                         .aspectRatio(if (item.rotation % 180 != 0) 1f / ratio else ratio)
                                         .background(Color.White)
                                 ) {
-                                    img?.let { Image(it, "Page ${i + 1}", Modifier.fillMaxSize().graphicsLayer { rotationZ = item.rotation.toFloat() }, contentScale = ContentScale.Fit) }
+                                    img?.let { Image(it, "Page ${i + 1}", Modifier.fillMaxSize().graphicsLayer { rotationZ = item.rotation.toFloat() }, contentScale = ContentScale.Fit,
+                                        colorFilter = if (night) ColorFilter.colorMatrix(ColorMatrix(floatArrayOf(-1f,0f,0f,0f,255f, 0f,-1f,0f,0f,255f, 0f,0f,-1f,0f,255f, 0f,0f,0f,1f,0f))) else null) }
                                     item.overlay?.let { ov -> Image(ov.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.FillBounds) }
                                     Text("${i + 1}", Modifier.align(Alignment.BottomEnd).padding(6.dp).clip(RoundedCornerShape(8.dp)).background(Color(0x99000000)).padding(horizontal = 8.dp, vertical = 2.dp), color = Color.White, fontSize = 11.sp)
                                 }
@@ -396,6 +508,37 @@ fun PdfViewer(vm: VaultViewModel, file: FileEntity, onClose: () -> Unit) {
                 }
             }
         }
+        if (mode == "read" && pages.isNotEmpty()) {
+            val s2 = src
+            if (showThumbs && s2 != null) {
+                LazyRow(
+                    Modifier.fillMaxWidth().background(Color(0xFF1E2128)),
+                    contentPadding = PaddingValues(6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    items(pages.size, key = { pages[it].key }) { i ->
+                        val img by produceState<ImageBitmap?>(null, pages[i].index) { value = s2.page(pages[i].index, 160) }
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Box(
+                                Modifier.width(52.dp).aspectRatio(0.72f).clip(RoundedCornerShape(6.dp)).background(Color.White)
+                                    .border(if (i == listState.firstVisibleItemIndex) 2.dp else 0.dp, cs.primary, RoundedCornerShape(6.dp))
+                                    .clickable { co.launch { listState.scrollToItem(i) } }
+                            ) { img?.let { Image(it, null, Modifier.fillMaxSize(), contentScale = ContentScale.Fit) } }
+                            Text("${i + 1}", color = Color.White, fontSize = 10.sp)
+                        }
+                    }
+                }
+            }
+            ZoomBar(zoom, 0.5f, 5f, onZoom = { setZoomAnchored(it) },
+                onFitPage = {
+                    val idx = listState.firstVisibleItemIndex.coerceIn(pages.indices)
+                    val ratio = src?.ratio(pages[idx].index) ?: 0.707f
+                    val pageHAtFitWidth = viewWdp / ratio
+                    setZoomAnchored((viewHdp / pageHAtFitWidth).coerceIn(0.3f, 3f))
+                },
+                onFitWidth = { setZoomAnchored(1f) },
+                onActualSize = { setZoomAnchored(1.6f) })
+        }
     }
 
     annotate?.let { item ->
@@ -403,10 +546,134 @@ fun PdfViewer(vm: VaultViewModel, file: FileEntity, onClose: () -> Unit) {
         AnnotatePage(s, item, onCancel = { annotate = null }) { overlay ->
             val i = pages.indexOfFirst { it.key == item.key }
             if (i >= 0) pages[i] = item.with(overlay = overlay)
+            co.launch(Dispatchers.IO) {
+                try {
+                    val f = File(OfficeDrafts.annotationDir(ctx, file), "page-${item.index}.png")
+                    FileOutputStream(f).use { overlay.compress(Bitmap.CompressFormat.PNG, 100, it) }
+                } catch (_: Exception) { }
+            }
             edited = true
             annotate = null
         }
     }
+
+    if (bookmarksDialog) {
+        AlertDialog(
+            onDismissRequest = { bookmarksDialog = false },
+            title = { Text("Bookmarks") },
+            text = {
+                Column {
+                    Text("This PDF's own outline (table of contents) can't be read by Android's PDF renderer, so LinkBin keeps your bookmarks for this file instead.", fontSize = 13.sp)
+                    val marks = bookmarks()
+                    if (marks.isEmpty()) Text("No bookmarks yet. Use “Add bookmark on this page” in the menu.", Modifier.padding(top = 8.dp))
+                    marks.forEach { m ->
+                        Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                            TextButton(onClick = { bookmarksDialog = false; mode = "read"; co.launch { listState.scrollToItem(m) } }) { Text("Page ${m + 1}") }
+                            TextButton(onClick = { saveBookmarks(bookmarks() - m) }) { Text("Remove") }
+                        }
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { bookmarksDialog = false }) { Text("Close") } }
+        )
+    }
+    if (searchDialog) {
+        var query by remember { mutableStateOf("") }
+        var results by remember { mutableStateOf<List<Int>?>(null) }
+        var searching by remember { mutableStateOf(false) }
+        AlertDialog(
+            onDismissRequest = { searchDialog = false },
+            title = { Text("Search text") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(query, { query = it }, label = { Text("Find in this PDF") }, singleLine = true)
+                    if (searching) Text("Searching…")
+                    results?.let { r ->
+                        if (r.isEmpty()) Text("Not found. Scanned PDFs and some encoded fonts have no readable text layer.")
+                        else {
+                            Text("Found on ${r.size} page(s):")
+                            LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                items(r.size) { i ->
+                                    OutlinedButton(onClick = { searchDialog = false; mode = "read"; co.launch { listState.scrollToItem(r[i].coerceIn(pages.indices)) } }) { Text("${r[i] + 1}") }
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    searching = true
+                    co.launch {
+                        results = withContext(Dispatchers.IO) { PdfText.search(File(file.path), query) }
+                        searching = false
+                    }
+                }) { Text("Search") }
+            },
+            dismissButton = { TextButton(onClick = { searchDialog = false }) { Text("Close") } }
+        )
+    }
+    if (signatureDialog) {
+        SignaturePad(
+            onCancel = { signatureDialog = false },
+            onDone = { sig ->
+                signatureDialog = false
+                val idx = (if (mode == "read") listState.firstVisibleItemIndex else selectedPage.coerceAtLeast(0)).coerceIn(0, pages.size - 1)
+                val item = pages[idx]
+                val ratio = src?.ratio(item.index) ?: 0.707f
+                val w = 1400
+                val h = (w / ratio).toInt()
+                val overlay = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+                val canvas = android.graphics.Canvas(overlay)
+                item.overlay?.let { canvas.drawBitmap(it, null, android.graphics.RectF(0f, 0f, w.toFloat(), h.toFloat()), null) }
+                val sw = w * 0.42f
+                val sh = sw * sig.height / sig.width
+                canvas.drawBitmap(sig, null, android.graphics.RectF(w - sw - 60f, h - sh - 80f, w - 60f, h - 80f), null)
+                pages[idx] = item.with(overlay = overlay)
+                co.launch(Dispatchers.IO) {
+                    try {
+                        val f = File(OfficeDrafts.annotationDir(ctx, file), "page-${item.index}.png")
+                        FileOutputStream(f).use { overlay.compress(Bitmap.CompressFormat.PNG, 100, it) }
+                    } catch (_: Exception) { }
+                }
+                edited = true
+                vm.say("Signature added to page ${idx + 1} — save the PDF to burn it in")
+            }
+        )
+    }
+    if (limitsDialog) {
+        AlertDialog(
+            onDismissRequest = { limitsDialog = false },
+            title = { Text("About PDF limits") },
+            text = {
+                Text(
+                    "Android's built-in PDF renderer can display and print pages, but it cannot:\n\n" +
+                    "• read a PDF's outline / table of contents — use Bookmarks instead\n" +
+                    "• fill in PDF form fields\n" +
+                    "• add or remove a password, or open password-protected PDFs\n\n" +
+                    "LinkBin won't fake these. For those, open the file in another app. " +
+                    "Highlighting, drawing, notes and signatures are kept as an overlay layer saved with the file in LinkBin, " +
+                    "and are burned into the pages when you save an edited copy. Text search works when the PDF has a readable text layer."
+                )
+            },
+            confirmButton = { TextButton(onClick = { limitsDialog = false }) { Text("Got it") } }
+        )
+    }
+    if (recentsDialog) {
+        AlertDialog(
+            onDismissRequest = { recentsDialog = false },
+            title = { Text("Recent documents") },
+            text = {
+                Column {
+                    val recents = OfficeRecents.list(vm)
+                    if (recents.isEmpty()) Text("Nothing yet.")
+                    recents.forEach { (n, _, k) -> Text("• $n  ($k)", Modifier.padding(vertical = 4.dp)) }
+                }
+            },
+            confirmButton = { TextButton(onClick = { recentsDialog = false }) { Text("Close") } }
+        )
+    }
+
     if (gotoDialog) {
         var t by remember { mutableStateOf("") }
         AlertDialog(
@@ -462,6 +729,75 @@ private fun AnnotatePage(src: PdfSource, item: PageItem, onCancel: () -> Unit, o
         }
         Surface(color = cs.surface) { MarkupTools(state, Modifier.fillMaxWidth().padding(vertical = 6.dp)) }
     }
+}
+
+
+/** Draw-your-signature pad; returns a transparent bitmap of the strokes. */
+@Composable
+private fun SignaturePad(onCancel: () -> Unit, onDone: (Bitmap) -> Unit) {
+    val strokes = remember { mutableStateListOf<List<androidx.compose.ui.geometry.Offset>>() }
+    var live by remember { mutableStateOf<List<androidx.compose.ui.geometry.Offset>>(emptyList()) }
+    val cs = MaterialTheme.colorScheme
+    AlertDialog(
+        onDismissRequest = onCancel,
+        title = { Text("Sign") },
+        text = {
+            Column {
+                Text("Draw your signature. It is placed at the bottom of the current page.", fontSize = 13.sp)
+                Box(
+                    Modifier.fillMaxWidth().height(180.dp).padding(top = 8.dp)
+                        .clip(RoundedCornerShape(10.dp)).background(Color.White)
+                        .border(1.dp, cs.outline, RoundedCornerShape(10.dp))
+                        .pointerInput(Unit) {
+                            detectDragGestures(
+                                onDragStart = { live = listOf(it) },
+                                onDrag = { change, _ -> live = live + change.position; change.consume() },
+                                onDragEnd = { if (live.size > 1) strokes.add(live); live = emptyList() }
+                            )
+                        }
+                ) {
+                    androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
+                        for (stroke in strokes + listOf(live)) {
+                            for (i in 1 until stroke.size) {
+                                drawLine(Color(0xFF1B2A6B), stroke[i - 1], stroke[i], strokeWidth = 5f,
+                                    cap = androidx.compose.ui.graphics.StrokeCap.Round)
+                            }
+                        }
+                    }
+                }
+                TextButton(onClick = { strokes.clear(); live = emptyList() }) { Text("Clear") }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = {
+                if (strokes.isEmpty()) { onCancel(); return@TextButton }
+                val all = strokes.flatten()
+                val minX = all.minOf { it.x }; val maxX = all.maxOf { it.x }
+                val minY = all.minOf { it.y }; val maxY = all.maxOf { it.y }
+                val w = (maxX - minX + 40).toInt().coerceAtLeast(60)
+                val h = (maxY - minY + 40).toInt().coerceAtLeast(40)
+                val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+                val canvas = android.graphics.Canvas(bmp)
+                val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+                    color = android.graphics.Color.rgb(27, 42, 107)
+                    style = android.graphics.Paint.Style.STROKE
+                    strokeWidth = 5f
+                    strokeCap = android.graphics.Paint.Cap.ROUND
+                    strokeJoin = android.graphics.Paint.Join.ROUND
+                }
+                for (stroke in strokes) {
+                    val path = android.graphics.Path()
+                    stroke.forEachIndexed { i, o ->
+                        val x = o.x - minX + 20f; val y = o.y - minY + 20f
+                        if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
+                    }
+                    canvas.drawPath(path, paint)
+                }
+                onDone(bmp)
+            }) { Text("Place signature") }
+        },
+        dismissButton = { TextButton(onClick = onCancel) { Text("Cancel") } }
+    )
 }
 
 /** Hands a PDF file to Android's print system (print, or "Save as PDF"). */

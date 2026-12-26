@@ -36,6 +36,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.grid.items as gridItems
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -120,7 +121,7 @@ fun CustomizationsScreen(vm: VaultViewModel) {
     if (rotate) RotationDialog(prefs) { rotate = false }
     var iconPacks by remember { mutableStateOf(false) }
     var showStyles by remember { mutableStateOf(false) }
-    if (showStyles) com.blacklabs.linkbin.ui.home.StylePicker(prefs) { showStyles = false }
+    if (showStyles) TileBubblePicker(prefs) { showStyles = false }
     if (iconPacks) com.blacklabs.linkbin.ui.common.PackPicker(prefs) { iconPacks = false }
     var settingsAsk by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
     if (settingsAsk) {
@@ -152,10 +153,10 @@ fun CustomizationsScreen(vm: VaultViewModel) {
  }) {
         fun pin(target: String, label: String) { vm.pinAsk = com.blacklabs.linkbin.PinAsk(target, label, 0xFF12857A) }
         Group("Colours & style") {
-            HubRow(Icons.Rounded.Autorenew, "Auto styles", "Schedule bars, icons, tiles, popups, chat and each tab separately") { rotate = true }
+            HubRow(Icons.Rounded.Autorenew, "Auto styles", "Schedule bars, icons, tiles, popups, LinkSouls bubbles and each tab separately") { rotate = true }
             HubRow(Icons.Rounded.Apps, "Icon packs", "${com.blacklabs.linkbin.ui.common.packNames.size} app-wide styles · preview or restore the original icons") { iconPacks = true }
-            HubRow(Icons.Rounded.Widgets, "Tile & bubble styles", "${com.blacklabs.linkbin.ui.theme.Studio.choices.size} designs · style individual tiles, shortcuts and chat bubbles") { showStyles = true }
-            HubRow(Icons.Rounded.Palette, "Themes", "Over 300 styles · 20 colours per style", { pin("page:THEME", "Themes") }) { vm.page = Page.THEME }
+            HubRow(Icons.Rounded.Widgets, "Tile & bubble styles", "${com.blacklabs.linkbin.ui.common.TileStyles.list.size} tile designs · ${com.blacklabs.linkbin.ui.common.BubbleStyles.list.size} LinkSouls bubble designs") { showStyles = true }
+            HubRow(Icons.Rounded.Palette, "Themes", "${com.blacklabs.linkbin.ui.common.ThemeCatalog2.allFamilies.size} styles · ${com.blacklabs.linkbin.ui.common.ThemeCatalog2.palettes.size} colours per style", { pin("page:THEME", "Themes") }) { vm.page = Page.THEME }
             HubRow(Icons.Rounded.Autorenew, "Auto theme change", com.blacklabs.linkbin.ui.theme.ThemeAuto.label(prefs), { pin("page:THEME", "Themes") }) { vm.page = Page.THEME }
             HubRow(Icons.Rounded.Wallpaper, "Background", "Theme art, colours, gradients or your own photo") { vm.page = null; vm.wallpaperSheet = true }
             HubRow(Icons.Rounded.FontDownload, "Fonts", "${com.blacklabs.linkbin.ui.theme.AppFonts.list.size} fonts for the whole app, or your own .ttf", { pin("page:FONTS", "Fonts") }) { vm.page = Page.FONTS }
@@ -191,7 +192,7 @@ fun CustomizationsScreen(vm: VaultViewModel) {
             title = { Text("Reset customizations?") },
             text = { Text("Restore the original bars, tabs, fonts, icons, tiles, bubbles and popups? Your theme, shortcuts, links and files will stay in place.") },
             confirmButton = { TextButton(onClick = {
-                listOf("bar.", "tab.", "font.", "popup.", "tile.", "pin.style", "bubble.", "glyph.", "settings.", "tool.pills").forEach(prefs::clearCustom)
+                listOf("bar.", "tab.", "font.", "popup.", "tile.", "pin.style", "bubble.", "glyph.", "settings.", "tool.pills", "cat.").forEach(prefs::clearCustom)
                 prefs.saveHomeTileStyle("theme")
                 resetAsk = false
                 vm.say("Customizations reset")
@@ -382,10 +383,19 @@ private fun PresetCard(name: String, cfg: BarConfig, active: Boolean, tabs: List
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 private fun OptionChips(options: List<BarOption>, value: String, onPick: (String) -> Unit) {
+    // Large catalogs (icon packs) stay smooth: show a first page plus the current choice.
+    var expanded by remember(options.size, options.firstOrNull()?.key) { mutableStateOf(false) }
+    val shown = if (expanded || options.size <= 48) options
+    else options.take(47) + options.filter { it.key == value && it !in options.take(47) }
     androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        options.forEach { o ->
+        shown.forEach { o ->
             ToolPill(selected = value == o.key, onClick = { onPick(o.key) },
                 label = { Text(o.label) }, shape = RoundedCornerShape(50))
+        }
+        if (options.size > 48) {
+            ToolPill(selected = false, onClick = { expanded = !expanded },
+                label = { Text(if (expanded) "Show fewer" else "Show all ${options.size}") },
+                shape = RoundedCornerShape(50))
         }
     }
 }
@@ -413,7 +423,7 @@ private fun TabsPicker(vm: VaultViewModel) {
                 }
             }
         }
-        TextButton(onClick = { saveTabs(listOf("home", "vault", "files", "apps", "tools", "settings")) }) { Text("Reset to Home · Links · Files | Apps · Tools · Settings") }
+        TextButton(onClick = { saveTabs(listOf("home", "clone", "files", "apps", "tools", "settings")) }) { Text("Reset to Home · AppClone · LinkFiles | Apps · Tools · Settings") }
     }
 }
 
@@ -524,8 +534,8 @@ private val HomeSectionNames = listOf(
 )
 
 internal val TileNames = listOf(
-    "files" to "My files (PDF, Word, Excel, photos, videos — one wide tile)", "speed" to "Speed test", "links" to "Web Links", "docs" to "PDFs & Docs", "sheets" to "Excel & Word", "media" to "Photos & Videos", "apps" to "APKs & Apps",
-    "backup" to "Backup & Restore", "chat" to "Chat", "services" to "Apps & services", "cleaner" to "Cleaner", "explorer" to "File explorer",
+    "files" to "LinkFiles (folders, links, PDF, Word, Excel, photos, videos — one wide tile)", "speed" to "Speed test", "clone" to "AppClone", "docs" to "PDFs & Docs", "sheets" to "Excel & Word", "media" to "Photos & Videos", "apps" to "APKs & Apps",
+    "backup" to "Backup & Restore", "chat" to "LinkSouls", "services" to "Apps & services", "cleaner" to "Cleaner", "explorer" to "File explorer",
     "passwords" to "Passwords", "bins" to "Bins", "browser" to "Browser"
 )
 
@@ -538,7 +548,7 @@ fun HomePageScreen(vm: VaultViewModel) {
     val order = on + HomeSectionNames.map { it.first }.filter { it !in on }
     fun save(list: List<String>) = prefs.saveHomeSections(list.joinToString(","))
     var showStyles by remember { mutableStateOf(false) }
-    if (showStyles) com.blacklabs.linkbin.ui.home.StylePicker(prefs) { showStyles = false }
+    if (showStyles) TileBubblePicker(prefs) { showStyles = false }
     var pinAdd by remember { mutableStateOf(false) }
     var big by remember { mutableStateOf(false) }
     val dummy = remember { com.blacklabs.linkbin.ui.home.HomeActions({}, {}, {}, {}, {}, {}) }
@@ -647,7 +657,7 @@ fun HomePageScreen(vm: VaultViewModel) {
                     Text("Tile height", fontWeight = FontWeight.Medium)
                     Choices(listOf("s" to "Short", "m" to "Normal", "l" to "Tall"), prefs.custom("home.tileSize", "m")) { prefs.saveCustom("home.tileSize", it) }
                     Text("Tile style", fontWeight = FontWeight.Medium)
-                    TextButton(onClick = { showStyles = true }) { Text("Choose from ${com.blacklabs.linkbin.ui.theme.Studio.choices.size} designs or style each tile") }
+                    TextButton(onClick = { showStyles = true }) { Text("Choose from ${com.blacklabs.linkbin.ui.common.TileStyles.list.size} designs or style each tile") }
                     Choices(listOf("theme" to "Theme", "glass" to "Pastel glass", "vivid" to "Vivid", "solid" to "Solid", "outline" to "Outline"), prefs.homeTileStyle) { prefs.saveHomeTileStyle(it) }
                     Text("Recent items: ${prefs.recentCount}", fontWeight = FontWeight.Medium)
                     androidx.compose.material3.Slider(prefs.recentCount.toFloat(), { prefs.saveRecentCount(it.toInt()) }, valueRange = 1f..15f)
@@ -789,40 +799,82 @@ private fun OptionChipsRaw(options: List<Pair<String, String>>, value: String, o
 fun PopupsScreen(vm: VaultViewModel) {
     val prefs = vm.prefs
     var tryIt by remember { mutableStateOf(false) }
+    var query by remember { mutableStateOf("") }
+    var filter by remember { mutableStateOf("all") }
     val current = prefs.custom("popup.style", "classic")
     val styles = com.blacklabs.linkbin.ui.common.PopupStyles.list
-    val groups = listOf("Original") + com.blacklabs.linkbin.ui.theme.Studio.finishes
-    var group by remember { mutableStateOf((com.blacklabs.linkbin.ui.theme.Studio.parse(current)?.finish ?: -1) + 1) }
-    SettingsPage("Popups", "How questions and message boxes look", onBack = { vm.page = Page.CUSTOMS }, preview = { com.blacklabs.linkbin.ui.common.PopupPreview(current, Modifier.fillMaxWidth(.78f)) }) {
-        Text("${styles.size} styles · tap a preview to apply it", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Choices(groups.mapIndexed { i, label -> i.toString() to label }, group.toString()) { group = it.toInt() }
-        TextButton(onClick = { tryIt = true }) { Text("Try current popup") }
-        styles.filter { (com.blacklabs.linkbin.ui.theme.Studio.parse(it.first)?.finish ?: -1) + 1 == group }.chunked(2).forEach { row ->
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                row.forEach { (k, l) ->
-                    Column(
-                        Modifier.weight(1f).clip(RoundedCornerShape(18.dp))
-                            .border(if (current == k) 2.dp else 0.dp, if (current == k) MaterialTheme.colorScheme.primary else Color.Transparent, RoundedCornerShape(18.dp))
-                            .clickable { prefs.saveCustom("popup.style", k) }
-                            .padding(10.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally
+    val favKey = prefs.custom("cat.fav.popup", "")
+    val recentKey = prefs.custom("cat.recent.popup", "")
+    val shown = remember(query, filter, favKey, recentKey) {
+        com.blacklabs.linkbin.ui.common.CatalogPrefs.filter(
+            prefs, "popup", filter, query, styles, { it.first }, { it.second }
+        )
+    }
+    fun apply(id: String) {
+        prefs.saveCustom("popup.style", id)
+        com.blacklabs.linkbin.ui.common.CatalogPrefs.pushRecent(prefs, "popup", id)
+    }
+    BackHandler { vm.page = Page.CUSTOMS }
+    Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+        Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(horizontal = 16.dp)) {
+            PageHeader("Popups", "How questions and message boxes look", onBack = { vm.page = Page.CUSTOMS })
+            // Live preview of the style now in use, everywhere a popup appears.
+            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                com.blacklabs.linkbin.ui.common.PopupPreview(current, Modifier.fillMaxWidth(.78f))
+            }
+            Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    "${styles.size} styles · ${com.blacklabs.linkbin.ui.common.PopupStyles.label(current) ?: current}",
+                    Modifier.weight(1f), fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                TextButton(onClick = { tryIt = true }) { Text("Try current popup") }
+            }
+            com.blacklabs.linkbin.ui.common.CatalogTools(query, { query = it }, filter, { filter = it },
+                onShuffle = { styles.randomOrNull()?.let { apply(it.first) } },
+                placeholder = "Search popup styles, e.g. glass, sheet, neon")
+            if (shown.isEmpty()) {
+                Text("No popup styles match. Clear the search to see the whole catalog.",
+                    Modifier.padding(vertical = 16.dp), style = MaterialTheme.typography.bodyMedium)
+            }
+            androidx.compose.foundation.lazy.grid.LazyVerticalGrid(
+                androidx.compose.foundation.lazy.grid.GridCells.Adaptive(158.dp), Modifier.weight(1f),
+                contentPadding = PaddingValues(vertical = 10.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                gridItems(shown, key = { it.first }) { (k, l) ->
+                    Box(
+                        Modifier.clip(RoundedCornerShape(18.dp))
+                            .border(if (current == k) 2.dp else 0.dp,
+                                if (current == k) MaterialTheme.colorScheme.primary else Color.Transparent,
+                                RoundedCornerShape(18.dp))
+                            .clickable { apply(k) }.padding(10.dp)
                     ) {
-                        androidx.compose.runtime.CompositionLocalProvider(com.blacklabs.linkbin.ui.theme.LocalPopupStyle provides k) {
-                            com.blacklabs.linkbin.ui.common.PopupPreview(k, Modifier.fillMaxWidth())
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            androidx.compose.runtime.CompositionLocalProvider(
+                                com.blacklabs.linkbin.ui.theme.LocalPopupStyle provides k
+                            ) {
+                                com.blacklabs.linkbin.ui.common.PopupPreview(k, Modifier.fillMaxWidth())
+                            }
+                            Text(l, fontSize = 13.sp,
+                                fontWeight = if (current == k) FontWeight.Bold else FontWeight.Normal,
+                                modifier = Modifier.padding(top = 8.dp, end = 30.dp))
                         }
-                        Text(l, fontSize = 13.sp, fontWeight = if (current == k) FontWeight.Bold else FontWeight.Normal, modifier = Modifier.padding(top = 8.dp))
+                        com.blacklabs.linkbin.ui.common.CatalogFavButton(
+                            prefs, "popup", k, Modifier.align(Alignment.TopEnd)
+                        )
                     }
                 }
-                if (row.size == 1) Spacer(Modifier.weight(1f))
             }
+            Button(onClick = { tryIt = true }, modifier = Modifier.fillMaxWidth().height(50.dp)) { Text("Try it") }
+            Spacer(Modifier.height(10.dp))
         }
-        Button(onClick = { tryIt = true }, modifier = Modifier.fillMaxWidth().height(50.dp)) { Text("Try it") }
     }
     if (tryIt) {
         AlertDialog(
             onDismissRequest = { tryIt = false },
             title = { Text("This is your popup") },
-            text = { Text("Every question, warning and message in LinkBin now looks like this.") },
+            text = { Text("Every question, warning and message in LinkBin now looks like this — installer, AppClone and cleaner included.") },
             confirmButton = { TextButton(onClick = { tryIt = false }) { Text("Looks good") } },
             dismissButton = { TextButton(onClick = { tryIt = false; vm.page = Page.POPUPS }) { Text("Change") } }
         )

@@ -67,6 +67,21 @@
                 <data android:mimeType="audio/*" />
                 <data android:mimeType="application/vnd.android.package-archive" />
             </intent-filter>
+            <!-- Install split bundles with LinkBin (.apks/.xapk/.apkm and zip bundles) -->
+            <intent-filter android:label="Install with LinkBin">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:scheme="content" />
+                <data android:scheme="file" />
+                <data android:mimeType="application/vnd.android.package-archive" />
+                <data android:mimeType="application/zip" />
+                <data android:mimeType="application/x-zip-compressed" />
+                <data android:mimeType="application/octet-stream" />
+                <data android:pathPattern=".*\.apks" />
+                <data android:pathPattern=".*\.xapk" />
+                <data android:pathPattern=".*\.apkm" />
+                <data android:pathPattern=".*\.apk" />
+            </intent-filter>
             <!-- Share files (not plain text) to LinkBin to keep them -->
             <intent-filter>
                 <action android:name="android.intent.action.SEND" />

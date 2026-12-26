@@ -36,7 +36,6 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Error
-import androidx.compose.material.icons.rounded.HourglassTop
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.InstallMobile
 import androidx.compose.material.icons.rounded.Refresh
@@ -92,13 +91,10 @@ import com.blacklabs.linkbin.apps.AppInfo
 import com.blacklabs.linkbin.apps.AppScanner
 import com.blacklabs.linkbin.apps.ApkBackup
 import com.blacklabs.linkbin.apps.InstallQueue
-import com.blacklabs.linkbin.apps.QItem
-import com.blacklabs.linkbin.apps.QState
 import com.blacklabs.linkbin.apps.bundleParts
 import com.blacklabs.linkbin.apps.sdkName
 import com.blacklabs.linkbin.data.FileEntity
 import com.blacklabs.linkbin.ui.common.sizeText
-import com.blacklabs.linkbin.ui.theme.LocalLook
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -475,111 +471,9 @@ private fun BackupsList(
     }
 }
 
-/** Install queue window: shown from anywhere when APKs are waiting. */
-@OptIn(ExperimentalMaterial3Api::class)
+/** Install queue window: shown from anywhere when APKs are waiting. The full installer
+ *  (package detail, split selection, permissions, progress) lives in InstallerScreen.kt. */
 @Composable
 fun InstallQueueSheet() {
-    if (!InstallQueue.visible) return
-    val ctx = LocalContext.current
-    val co = rememberCoroutineScope()
-    val look = LocalLook.current
-    val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    var allowed by remember { mutableStateOf(InstallQueue.canInstall(ctx)) }
-    androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
-        allowed = InstallQueue.canInstall(ctx)
-    }
-    val queue = InstallQueue.items
-    val busy = InstallQueue.running
-    val loose = queue.filter { it.parts.isEmpty() && it.name.endsWith(".apk", true) && it.state != QState.DONE }
-    val complete = queue.count { it.state == QState.DONE }
-    ModalBottomSheet(onDismissRequest = { if (!busy) InstallQueue.visible = false }, sheetState = sheet) {
-        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 18.dp).padding(bottom = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            com.blacklabs.linkbin.ui.common.FeatureBanner(Icons.Rounded.InstallMobile,
-                "Install apps", "$complete of ${queue.size} installed · Confirm each app in Android")
-            if (loose.size > 1 && !busy) {
-                Surface(shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.primaryContainer) {
-                    Column(Modifier.fillMaxWidth().padding(14.dp)) {
-                        Text("Parts of one app?", fontWeight = FontWeight.Bold)
-                        Text("Combine only a base APK and splits from the same app version.", fontSize = 13.sp)
-                        TextButton(onClick = { InstallQueue.combine(loose) }) { Text("Combine ${loose.size} APKs") }
-                    }
-                }
-            }
-            if (!allowed) {
-                Surface(shape = RoundedCornerShape(16.dp), color = look.accent.copy(alpha = 0.12f), modifier = Modifier.fillMaxWidth()) {
-                    Column(Modifier.padding(14.dp)) {
-                        Text("Allow LinkBin to install apps", fontWeight = FontWeight.SemiBold)
-                        Text("One-time permission. Turn on \"Allow from this source\", then come back.", fontSize = 13.sp)
-                        TextButton(onClick = { InstallQueue.askPermission(ctx) }) { Text("Open setting") }
-                        TextButton(onClick = { allowed = InstallQueue.canInstall(ctx) }) { Text("I allowed it") }
-                    }
-                }
-                Spacer(Modifier.height(10.dp))
-            }
-            var queueFilter by remember { mutableStateOf("All") }
-            if (queue.size > 1) com.blacklabs.linkbin.ui.common.ToolControls("${queue.count { it.state == QState.FAILED }} failed",
-                listOf("All", "Pending", "Failed"), queueFilter) { queueFilter = it }
-            queue.toList().filter { busy || queue.size <= 1 || when (queueFilter) {
-                "Pending" -> it.state != QState.DONE
-                "Failed" -> it.state == QState.FAILED
-                else -> true
-            } }.forEach { item ->
-                Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceContainer) {
-                    Column(Modifier.fillMaxWidth().padding(12.dp)) {
-                        QueueRow(item, allowed && !busy) { co.launch { InstallQueue.installOne(ctx, item) } }
-                        if (item.state == QState.CONFIRM) item.confirmation?.let { confirm ->
-                            TextButton(onClick = {
-                                try { ctx.startActivity(confirm) } catch (_: Exception) {
-                                    item.message = "Could not open the Android installer"
-                                    item.state = QState.FAILED
-                                    item.result?.complete(false)
-                                }
-                            }) { Text("Open Android installer") }
-                        }
-                        if (item.parts.isNotEmpty()) Text(item.parts.joinToString(" · ") { it.name }, fontSize = 12.sp)
-                        if (!busy) Row {
-                            if (item.parts.isNotEmpty()) TextButton(onClick = { InstallQueue.separate(item) }) { Text("Separate") }
-                            TextButton(onClick = {
-                                queue.remove(item)
-                                if (queue.isEmpty()) InstallQueue.visible = false
-                            }) { Text("Remove") }
-                        }
-                    }
-                }
-            }
-            Spacer(Modifier.height(12.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Button(
-                    onClick = { co.launch { InstallQueue.installAll(ctx) } },
-                    enabled = allowed && !InstallQueue.running && InstallQueue.items.any { it.state == QState.WAITING || it.state == QState.FAILED },
-                    modifier = Modifier.weight(1f)
-                ) { Text(if (InstallQueue.running) "Installing…" else "Install all (${queue.size})") }
-                if (complete > 0 && !busy) TextButton(onClick = { InstallQueue.clearFinished(); if (InstallQueue.items.isEmpty()) InstallQueue.visible = false }) { Text("Clear done") }
-                OutlinedButton(onClick = { InstallQueue.items.clear(); InstallQueue.visible = false }, enabled = !InstallQueue.running) { Text("Close") }
-            }
-        }
-    }
-}
-
-@Composable
-private fun QueueRow(item: QItem, enabled: Boolean, onInstall: () -> Unit) {
-    Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-        val (icon, tint) = when (item.state) {
-            QState.DONE -> Icons.Rounded.CheckCircle to Color(0xFF2E9E5B)
-            QState.FAILED -> Icons.Rounded.Error to Color(0xFFE5484D)
-            QState.WAITING -> Icons.Rounded.InstallMobile to MaterialTheme.colorScheme.primary
-            else -> Icons.Rounded.HourglassTop to Color(0xFFF2A60D)
-        }
-        Box(Modifier.size(40.dp).clip(CircleShape).background(tint.copy(alpha = 0.14f)).border(1.dp, tint.copy(alpha = 0.3f), CircleShape), contentAlignment = Alignment.Center) {
-            Icon(icon, null, tint = tint, modifier = Modifier.size(22.dp))
-        }
-        Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
-            Text(item.name, maxLines = 3, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.Medium)
-            Text(item.message.ifEmpty { if (item.parts.isNotEmpty() || item.name.endsWith(".apks", true)) "Split package · one installation" else "Ready" }, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 5)
-        }
-        if (item.state == QState.WAITING || item.state == QState.FAILED) {
-            TextButton(onClick = onInstall, enabled = enabled) { Text(if (item.state == QState.FAILED) "Retry" else "Install") }
-        }
-    }
+    InstallerSheet()
 }

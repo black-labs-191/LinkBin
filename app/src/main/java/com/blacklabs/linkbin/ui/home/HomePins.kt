@@ -57,7 +57,7 @@ data class HomePin(val target: String, val label: String, val icon: String, val 
 
 /** Features that can be pinned (icon key → vector in [pinIcon]). */
 val PinCatalog = listOf(
-    HomePin("tab:VAULT", "Links", "link", 0xFF14A196), HomePin("tab:FILES", "Files", "folder", 0xFF0B7A75),
+    HomePin("tab:CLONE", "AppClone", "clone", 0xFF7B2FF7), HomePin("tab:FILES", "LinkFiles", "folder", 0xFF0B7A75),
     HomePin("tab:COLLECTIONS", "Bins", "bins", 0xFFF2B705), HomePin("tab:MEDIA", "Media", "photo", 0xFFF2A60D),
     HomePin("tab:APPS", "Apps", "android", 0xFF5B6CFF), HomePin("tab:OFFICE", "Office", "table", 0xFF2E9E5B),
     HomePin("tab:TOOLS", "Tools", "tools", 0xFF475569), HomePin("tab:TAGS", "Tags", "tag", 0xFF8E24AA),
@@ -65,7 +65,7 @@ val PinCatalog = listOf(
     HomePin("action:newSheet", "New Excel", "table", 0xFF2E9E5B), HomePin("action:newDoc", "New Word", "doc", 0xFF2F6BD6),
     HomePin("action:editPhoto", "Photo editor", "magic", 0xFFF2A60D), HomePin("action:editVideo", "Video editor", "movie", 0xFFD6336C),
     HomePin("action:imagesToPdf", "Images → PDF", "pdf", 0xFFE5484D), HomePin("action:installApk", "Install APKs", "install", 0xFF3DAA5C),
-    HomePin("page:CHATS", "Chat", "chat", 0xFF0B7A75), HomePin("page:SERVICES", "Services", "apps", 0xFF00A8A8),
+    HomePin("page:CHATS", "LinkSouls", "chat", 0xFF0B7A75), HomePin("page:SERVICES", "Services", "apps", 0xFF00A8A8),
     HomePin("web:https://www.google.com", "Browser", "web", 0xFF1E6BD6), HomePin("page:CLEANER", "Cleaner", "clean", 0xFF2E9E5B),
     HomePin("action:hibernate", "Hibernate", "sleep", 0xFF3D5AFE), HomePin("page:FILEMANAGER", "File explorer", "storage", 0xFF0BA5C4),
     HomePin("page:PASSWORDS", "Passwords", "key", 0xFF6C47E0), HomePin("page:NETWORK", "Speed test", "speed", 0xFF00A8A8), HomePin("page:BACKUP", "Backup", "cloud", 0xFF3D5AFE),
@@ -82,7 +82,7 @@ fun PinIcon(pin: HomePin, size: Dp) {
 }
 
 private fun pinIcon(key: String): ImageVector = when (key) {
-    "link" -> Icons.Rounded.Link; "folder" -> Icons.Rounded.Folder; "bins" -> Icons.Rounded.FolderSpecial; "photo" -> Icons.Rounded.PhotoLibrary
+    "clone" -> Icons.Rounded.ContentCopy; "link" -> Icons.Rounded.Link; "folder" -> Icons.Rounded.Folder; "bins" -> Icons.Rounded.FolderSpecial; "photo" -> Icons.Rounded.PhotoLibrary
     "android" -> Icons.Rounded.Android; "table" -> Icons.Rounded.TableChart; "tools" -> Icons.Rounded.Widgets; "tag" -> Icons.Rounded.Sell
     "add" -> Icons.Rounded.AddLink; "upload" -> Icons.Rounded.UploadFile; "doc" -> Icons.Rounded.Description; "magic" -> Icons.Rounded.AutoFixHigh
     "movie" -> Icons.Rounded.Movie; "pdf" -> Icons.Rounded.PictureAsPdf; "install" -> Icons.Rounded.InstallMobile
@@ -94,7 +94,7 @@ private fun pinIcon(key: String): ImageVector = when (key) {
 
 /** Category tiles on the home page. "My files" holds PDF, Word, Excel, photos, videos and music in one tile. */
 object HomeTiles {
-    const val DEFAULT = "files,links,speed,passwords,explorer,cleaner,chat"
+    const val DEFAULT = "files,clone,speed,passwords,explorer,cleaner,chat"
     val wide = setOf("files")
     private val oldDefault = "links,docs,sheets,media,apps,backup"
     fun keys(prefs: Prefs): List<String> {
@@ -104,7 +104,7 @@ object HomeTiles {
 }
 
 object HomePins {
-    val defaults = listOf("action:add", "page:CHATS", "page:SERVICES", "web:https://www.google.com", "page:CLEANER", "page:FILEMANAGER", "page:PASSWORDS", "page:THEME")
+    val defaults = listOf("tab:CLONE", "page:PASSWORDS", "page:NETWORK", "page:FILEMANAGER", "page:CLEANER", "action:add", "page:CHATS", "page:SERVICES")
 
     fun list(prefs: Prefs): List<HomePin> {
         val raw = prefs.custom("home.pins", "")

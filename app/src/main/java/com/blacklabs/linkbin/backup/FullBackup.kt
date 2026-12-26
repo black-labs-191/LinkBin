@@ -153,14 +153,24 @@ object FullBackup {
      * Unpacks a full backup into the staging folder and marks it ready. Throws if it is not a
      * LinkBin backup. Returns what the backup says about itself.
      */
-    fun stage(ctx: Context, input: InputStream, progress: (String) -> Unit = {}): JSONObject {
+    fun stage(
+        ctx: Context, input: InputStream, progress: (String) -> Unit = {},
+        onProgress: ((RestoreProgress) -> Unit)? = null, totalBytes: Long = 0L
+    ): JSONObject {
         val dir = staging(ctx)
         dir.deleteRecursively(); dir.mkdirs()
         val root = dir.canonicalPath + File.separator
         var manifest: JSONObject? = null
         var count = 0
+        // Count compressed bytes as the zip reader consumes them, against the
+        // known size of the backup file when the caller could provide one.
+        val reporter = RestoreProgressReporter(
+            RestoreStage.RESTORING, totalBytes, onProgress, "Restoring your backup…"
+        )
+        val counted = CountingInputStream(BufferedInputStream(input, 1 shl 16), reporter)
+        reporter.report(0L, force = true)
         try {
-            ZipInputStream(BufferedInputStream(input, 1 shl 16)).use { zip ->
+            ZipInputStream(counted).use { zip ->
                 var e = zip.nextEntry
                 while (e != null) {
                     val path = when (e.name) {
@@ -184,11 +194,20 @@ object FullBackup {
                         } else target.outputStream().use { zip.copyTo(it, 1 shl 16) }
                         count++
                         if (count % 5 == 0) progress("Unpacking $count…")
+                        reporter.report(counted.count, "Restoring ${e.name.substringAfterLast('/')}…")
                     }
                     zip.closeEntry()
                     e = zip.nextEntry
                 }
+                // Consume the zip central directory too, so the byte count
+                // reaches the real size of the backup file.
+                val drain = ByteArray(1 shl 13)
+                while (counted.read(drain) >= 0) { /* discard */ }
             }
+            onProgress?.invoke(
+                RestoreProgress(RestoreStage.VERIFYING, -1, counted.count, totalBytes.coerceAtLeast(0L),
+                    "Checking the backup…")
+            )
             val m = manifest
             if (m == null || m.optString("app") != "LinkBin" || !File(dir, "db/$DB_NAME").exists()) {
                 throw IllegalArgumentException("This is not a LinkBin backup")
@@ -202,6 +221,10 @@ object FullBackup {
                     .use { require(it.moveToFirst() && it.getInt(0) == 2) { "Missing LinkBin tables" } }
             }
             File(dir, READY).writeText(m.toString())
+            onProgress?.invoke(
+                RestoreProgress(RestoreStage.FINISHING, 100, counted.count,
+                    totalBytes.coerceAtLeast(counted.count), "Finishing…")
+            )
             return m
         } catch (t: Throwable) {
             dir.deleteRecursively()

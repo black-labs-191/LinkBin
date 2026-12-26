@@ -4,6 +4,9 @@ import android.app.Activity
 import android.content.Intent
 import android.os.Bundle
 import android.os.IBinder
+import android.view.Gravity
+import android.widget.LinearLayout
+import android.widget.ProgressBar
 import android.widget.TextView
 import com.blacklabs.linkbin.MainActivity
 
@@ -21,10 +24,28 @@ class RestoreActivity : Activity() {
 
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
-        setContentView(TextView(this).apply {
-            text = "Restoring LinkBin…"
-            gravity = android.view.Gravity.CENTER
-            textSize = 20f
+        val pad = (32 * resources.displayMetrics.density).toInt()
+        setContentView(LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            setPadding(pad, pad, pad, pad)
+            addView(TextView(context).apply {
+                text = "Restoring LinkBin…"
+                gravity = Gravity.CENTER
+                textSize = 22f
+                setTypeface(typeface, android.graphics.Typeface.BOLD)
+            })
+            addView(ProgressBar(context).apply {
+                isIndeterminate = true
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply { topMargin = pad / 2; bottomMargin = pad / 2; gravity = Gravity.CENTER_HORIZONTAL }
+            })
+            addView(TextView(context).apply {
+                text = "Finishing up — LinkBin will reopen in a moment."
+                gravity = Gravity.CENTER
+                textSize = 14f
+            })
         })
         val parent = intent.extras?.getBinder("parent")
         if (parent == null || !parent.isBinderAlive) return reopen()

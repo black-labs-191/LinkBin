@@ -161,7 +161,7 @@ class MainActivity : FragmentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        if (savedInstanceState == null && vm.prefs.splashSeconds > 0 && vm.prefs.custom("restore.done", "").isBlank()) setOpening(true)
+        if (savedInstanceState == null && showOpening(vm.prefs)) setOpening(true)
         if (savedInstanceState == null) handle(intent)
         setContent { Root(vm, this) }
     }
@@ -176,6 +176,13 @@ class MainActivity : FragmentActivity() {
         mime == "application/vnd.android.package-archive" ||
             listOf(".apk", ".apks", ".xapk", ".apkm").any { name?.endsWith(it, true) == true }
 
+    /** The real file name behind a content uri (its path segment is often an opaque id). */
+    private fun displayName(uri: Uri): String? = try {
+        contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
+            if (c.moveToFirst()) c.getString(0) else null
+        }
+    } catch (_: Exception) { null }
+
     /** Files opened with or shared to LinkBin from other apps. */
     private fun handle(intent: Intent?) {
         if (intent == null) return
@@ -185,12 +192,32 @@ class MainActivity : FragmentActivity() {
         }
         when (intent.action) {
             "com.blacklabs.datashelf.ADD", "com.blacklabs.linkbin.ADD" -> vm.openEditor(null)
+            "com.blacklabs.linkbin.OPEN_CLONE" -> vm.openTarget("tab:CLONE")
+            "com.blacklabs.linkbin.OPEN_PASSWORDS" -> vm.openTarget("page:PASSWORDS")
+            "com.blacklabs.linkbin.OPEN_SPEED" -> vm.openTarget("page:NETWORK")
             "com.blacklabs.datashelf.OPEN", com.blacklabs.linkbin.services.HomeShortcuts.ACTION -> intent.getStringExtra(com.blacklabs.linkbin.services.HomeShortcuts.EXTRA)?.let { vm.openTarget(it) }
             Intent.ACTION_VIEW -> {
                 val uri = intent.data ?: return
                 if (uri.scheme == "http" || uri.scheme == "https") { vm.openEditor(null, uri.toString()); return }
-                if (isApk(uri.lastPathSegment, intent.type)) InstallQueue.addUris(this, listOf(uri))
-                else vm.importAndOpen(listOf(uri), null)
+                val name = displayName(uri) ?: uri.lastPathSegment
+                when {
+                    isApk(name, intent.type) -> InstallQueue.addUris(this, listOf(uri))
+                    name?.endsWith(".zip", true) == true ||
+                        intent.type == "application/zip" || intent.type == "application/x-zip-compressed" -> {
+                        // A .zip may be a split bundle in disguise: peek at its entries, and
+                        // only route it to the installer when it actually carries APKs.
+                        kotlin.concurrent.thread {
+                            val bundle = com.blacklabs.linkbin.apps.Installer.zipContainsApks {
+                                try { contentResolver.openInputStream(uri) } catch (_: Exception) { null }
+                            }
+                            runOnUiThread {
+                                if (bundle) InstallQueue.addUris(this, listOf(uri))
+                                else vm.importAndOpen(listOf(uri), null)
+                            }
+                        }
+                    }
+                    else -> vm.importAndOpen(listOf(uri), null)
+                }
             }
             Intent.ACTION_SEND -> {
                 @Suppress("DEPRECATION")
@@ -222,17 +249,23 @@ class MainActivity : FragmentActivity() {
     }
 }
 
+/** The opening screen plays once, on the first-ever launch (5 seconds). After that — and for
+ *  anyone upgrading with setup already done — LinkBin opens straight to the main UI. */
+private fun showOpening(prefs: com.blacklabs.linkbin.data.Prefs): Boolean =
+    !prefs.onboarded && prefs.custom("opening.shown", "") != "1" &&
+        prefs.custom("restore.done", "").isBlank()
+
 @Composable
 private fun Root(vm: VaultViewModel, activity: MainActivity) {
     val prefs = vm.prefs
-    var showSplash by rememberSaveable { mutableStateOf(prefs.splashSeconds > 0 && prefs.custom("restore.done", "").isBlank()) }
+    var showSplash by rememberSaveable { mutableStateOf(showOpening(prefs)) }
     if (showSplash) {
         DisposableEffect(activity) {
             activity.setOpening(true)
             onDispose { activity.setOpening(false) }
         }
         // Compose the library only after playback so its first layout cannot block the clock.
-        SplashScreen(prefs.splashSeconds.toFloat(), prefs.splashTapSkip) { showSplash = false }
+        SplashScreen(5f, prefs.splashTapSkip) { prefs.saveCustom("opening.shown", "1"); showSplash = false }
         return
     }
     val ctx = LocalContext.current
@@ -537,6 +570,7 @@ private fun Shell(vm: VaultViewModel) {
                     Tab.HOME -> HomeScreen(vm, contentPadding, actions)
                     Tab.FILES -> FilesScreen(vm, contentPadding, actions.upload)
                     Tab.VAULT -> VaultScreen(vm, contentPadding)
+                    Tab.CLONE -> com.blacklabs.linkbin.ui.clone.AppCloneScreen(vm, contentPadding)
                     Tab.COLLECTIONS -> CollectionsScreen(vm, contentPadding)
                     Tab.TAGS -> TagsScreen(vm, contentPadding)
                     Tab.SETTINGS -> SettingsScreen(vm, contentPadding)
@@ -665,6 +699,33 @@ private fun Shell(vm: VaultViewModel) {
                     TextButton(onClick = { vm.dropAsk = null; vm.transfer(d.items, d.target, copy = true) }) { Text("Copy here") }
                 }
             }
+        )
+    }
+    // First run: offer home-screen shortcuts for the five everyday features.
+    var shortcutOffer by remember { mutableStateOf(prefs.onboarded && prefs.custom("shortcuts.offered", "") != "1") }
+    if (shortcutOffer && vm.page == null && vm.overlay == null) {
+        val five = listOf(
+            Triple("tab:CLONE", "AppClone", 0xFF7B2FF7L),
+            Triple("page:PASSWORDS", "Passwords", 0xFF6C47E0L),
+            Triple("page:NETWORK", "Speed test", 0xFF00A8A8L),
+            Triple("page:FILEMANAGER", "File explorer", 0xFF0BA5C4L),
+            Triple("page:CLEANER", "Cleaner", 0xFF2E9E5BL)
+        )
+        AlertDialog(
+            onDismissRequest = { prefs.saveCustom("shortcuts.offered", "1"); shortcutOffer = false },
+            title = { Text("Add shortcuts to your home screen?") },
+            text = {
+                Column {
+                    Text("One tap from your phone's home screen. Your launcher will ask you to confirm each one.")
+                    five.forEach { (target, label, color) ->
+                        TextButton(onClick = {
+                            val ok = com.blacklabs.linkbin.services.HomeShortcuts.pin(ctx, target, label, color)
+                            vm.say(if (ok) "$label shortcut sent to your home screen" else "Your launcher does not allow shortcuts")
+                        }) { Text("Add $label") }
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { prefs.saveCustom("shortcuts.offered", "1"); shortcutOffer = false }) { Text("Done") } }
         )
     }
     vm.pinAsk?.let { p ->

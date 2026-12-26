@@ -6,7 +6,11 @@ import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -53,6 +57,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -61,8 +66,11 @@ import com.blacklabs.linkbin.SnackEvent
 import com.blacklabs.linkbin.VaultViewModel
 import com.blacklabs.linkbin.backup.BackupManager
 import com.blacklabs.linkbin.backup.DriveBackup
+import com.blacklabs.linkbin.R
 import com.blacklabs.linkbin.backup.FullBackup
 import com.blacklabs.linkbin.backup.LocalBackup
+import com.blacklabs.linkbin.backup.RestoreProgress
+import com.blacklabs.linkbin.backup.RestoreStage
 import com.blacklabs.linkbin.ui.common.sizeText
 import com.google.android.gms.auth.api.identity.AuthorizationRequest
 import com.google.android.gms.auth.api.identity.Identity
@@ -103,6 +111,93 @@ private fun ScheduleChips(value: String, onPick: (String) -> Unit) {
 private fun KeepChips(value: String, onPick: (String) -> Unit) {
     androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         listOf("1", "2", "3", "5", "7", "10").forEach { k -> ToolPill(selected = value == k, onClick = { onPick(k) }, label = { Text(k) }) }
+    }
+}
+
+/** Animated restore progress: stage, real percent and bytes when a total is known. */
+@Composable
+internal fun RestoreProgressCard(progress: RestoreProgress?, status: String) {
+    val stage = progress?.stage
+    val title = when (stage) {
+        RestoreStage.DOWNLOADING -> "Downloading your backup"
+        RestoreStage.VERIFYING -> "Checking your backup"
+        RestoreStage.RESTORING -> "Restoring LinkBin"
+        RestoreStage.FINISHING -> "Finishing up"
+        null -> "Restoring LinkBin"
+    }
+    val step = when (stage) {
+        RestoreStage.DOWNLOADING -> 1
+        RestoreStage.RESTORING -> 2
+        RestoreStage.VERIFYING -> 3
+        RestoreStage.FINISHING -> 4
+        null -> 0
+    }
+    val percent = progress?.percent ?: -1
+    val animated by animateFloatAsState(
+        targetValue = if (percent >= 0) percent / 100f else 0f,
+        animationSpec = tween(350), label = "restoreProgress"
+    )
+    val pulse = androidx.compose.animation.core.rememberInfiniteTransition(label = "restorePulse")
+    val markAlpha by pulse.animateFloat(
+        initialValue = 0.55f, targetValue = 1f,
+        animationSpec = androidx.compose.animation.core.infiniteRepeatable(
+            tween(900), androidx.compose.animation.core.RepeatMode.Reverse
+        ), label = "restoreMarkAlpha"
+    )
+    Surface(
+        shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.surfaceContainer,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.10f)),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Image(
+                    painterResource(R.drawable.ic_linkbin_mark), null,
+                    Modifier.size(34.dp),
+                    alpha = if (percent < 0) markAlpha else 1f
+                )
+                Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
+                    Text(title, fontWeight = FontWeight.Bold, fontSize = 17.sp)
+                    Text(
+                        progress?.message?.ifBlank { null } ?: status.ifBlank { "Working…" },
+                        fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 2
+                    )
+                }
+                if (percent >= 0) {
+                    Text("$percent%", fontWeight = FontWeight.ExtraBold, fontSize = 22.sp,
+                        color = MaterialTheme.colorScheme.primary)
+                }
+            }
+            if (percent >= 0) {
+                LinearProgressIndicator(
+                    progress = { animated },
+                    modifier = Modifier.fillMaxWidth().height(9.dp).clip(RoundedCornerShape(5.dp))
+                )
+            } else {
+                LinearProgressIndicator(
+                    Modifier.fillMaxWidth().height(9.dp).clip(RoundedCornerShape(5.dp))
+                )
+            }
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                val done = progress?.bytesDone ?: 0L
+                val total = progress?.bytesTotal ?: 0L
+                Text(
+                    when {
+                        total > 0 -> "${sizeText(done)} of ${sizeText(total)}"
+                        done > 0 -> sizeText(done)
+                        percent >= 100 -> "Done"
+                        else -> "Please keep LinkBin open"
+                    },
+                    fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.weight(1f)
+                )
+                if (step > 0) {
+                    Text("Step $step of 4", fontSize = 12.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        }
     }
 }
 
@@ -156,7 +251,7 @@ fun BackupScreen(vm: VaultViewModel, welcome: Boolean = false) {
         com.blacklabs.linkbin.ui.common.FeatureBanner(Icons.Rounded.Restore, "Welcome to LinkBin",
             "Choose from your five most recent backups. You can also restore later from Settings.")
         Spacer(Modifier.height(12.dp))
-        if (vm.backupBusy) Text(vm.backupStatus.ifBlank { "Restoring…" })
+        if (vm.backupBusy) RestoreProgressCard(vm.restoreProgress, vm.backupStatus)
         else {
             if (latest.isEmpty()) Text(if (vm.driveLoaded) "No backups found." else "No backups on this phone. Check Google Drive or choose a backup file.")
             latest.forEach { item ->
@@ -205,10 +300,16 @@ fun BackupScreen(vm: VaultViewModel, welcome: Boolean = false) {
         }
 
         if (vm.backupBusy) {
-            Column(Modifier.fillMaxWidth().padding(top = 12.dp)) {
-                Text(vm.backupStatus.ifBlank { "Working…" }, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 6.dp))
-                Text("Keep LinkBin open until this finishes.", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Box(Modifier.fillMaxWidth().padding(top = 12.dp)) {
+                if (vm.restoreProgress != null) {
+                    RestoreProgressCard(vm.restoreProgress, vm.backupStatus)
+                } else {
+                    Column(Modifier.fillMaxWidth()) {
+                        Text(vm.backupStatus.ifBlank { "Working…" }, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                        LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 6.dp))
+                        Text("Keep LinkBin open until this finishes.", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
             }
         }
 

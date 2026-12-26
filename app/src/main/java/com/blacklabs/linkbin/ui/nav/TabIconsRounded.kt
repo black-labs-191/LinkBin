@@ -2,7 +2,7 @@ package com.blacklabs.linkbin.ui.nav
 
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Home
-import androidx.compose.material.icons.rounded.Link
+import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.Android
 import androidx.compose.material.icons.rounded.Widgets
@@ -17,7 +17,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 /** Bottom bar icons from the Material "Rounded" set. */
 internal fun roundedTabIcon(key: String): ImageVector? = when (key) {
     "home" -> Icons.Rounded.Home
-    "vault" -> Icons.Rounded.Link
+    "clone" -> Icons.Rounded.ContentCopy
     "files" -> Icons.Rounded.Folder
     "apps" -> Icons.Rounded.Android
     "tools" -> Icons.Rounded.Widgets

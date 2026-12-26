@@ -158,6 +158,22 @@ fun AppIconScreen(vm: VaultViewModel) {
     val ctx = LocalContext.current
     var shape by remember { mutableStateOf(prefs.custom("app.icon.shape", "system")) }
     var color by remember { mutableStateOf(prefs.custom("app.icon.color", "cream")) }
+    var query by remember { mutableStateOf("") }
+    var filter by remember { mutableStateOf("all") }
+    val combo = "$shape:$color"
+    val favKey = prefs.custom("cat.fav.appicon", "")
+    val recentKey = prefs.custom("cat.recent.appicon", "")
+    val shownShapes = remember(query, filter, favKey, recentKey) {
+        val marked = when (filter) {
+            "fav" -> com.blacklabs.linkbin.ui.common.CatalogPrefs.favourites(prefs, "appicon")
+            "recent" -> com.blacklabs.linkbin.ui.common.CatalogPrefs.recent(prefs, "appicon")
+            else -> null
+        }
+        AppIcons.shapes.filter { (k, label) ->
+            (query.isBlank() || label.contains(query.trim(), true)) &&
+                (marked == null || marked.any { it.substringBefore(':') == k })
+        }
+    }
     val applied = prefs.custom("app.icon.shape", "system") == shape && prefs.custom("app.icon.color", "cream") == color
     SettingsPage("App icon", "Shape and colour of the LinkBin icon", onBack = { vm.page = com.blacklabs.linkbin.Page.CUSTOMS }, preview = {
         Box(Modifier.fillMaxWidth().height(170.dp).clip(RoundedCornerShape(24.dp)).background(Brush.linearGradient(listOf(Color(0xFF3B3240), Color(0xFF1E2A2A)))), contentAlignment = Alignment.Center) {
@@ -167,8 +183,24 @@ fun AppIconScreen(vm: VaultViewModel) {
             }
         }
     }) {
-        Group("Border shape (${AppIcons.shapes.size})") {
-            AppIcons.shapes.chunked(3).forEach { row ->
+        Row(Modifier.fillMaxWidth(), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+            Text(
+                "${AppIcons.shapes.size} shapes × ${AppIcons.colors.size} colours",
+                Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium
+            )
+            com.blacklabs.linkbin.ui.common.CatalogFavButton(prefs, "appicon", combo)
+        }
+        com.blacklabs.linkbin.ui.common.CatalogTools(query, { query = it }, filter, { filter = it },
+            onShuffle = {
+                shape = AppIcons.shapes.random().first
+                color = AppIcons.colors.random().first
+            }, placeholder = "Search icon shapes")
+        Group("Border shape (${shownShapes.size} of ${AppIcons.shapes.size})") {
+            if (shownShapes.isEmpty()) Text(
+                "No shapes match. Clear the search or shuffle for a surprise.",
+                fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            shownShapes.chunked(3).forEach { row ->
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
                     row.forEach { (k, label) ->
                         Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(4.dp)) {
@@ -204,6 +236,7 @@ fun AppIconScreen(vm: VaultViewModel) {
             onClick = {
                 if (AppIcons.apply(ctx, shape, color)) {
                     prefs.saveCustom("app.icon.shape", shape); prefs.saveCustom("app.icon.color", color)
+                    com.blacklabs.linkbin.ui.common.CatalogPrefs.pushRecent(prefs, "appicon", combo)
                     vm.say("Icon changed. Your launcher may take a few seconds to show it.")
                 } else vm.say("This phone did not allow the icon change")
             },

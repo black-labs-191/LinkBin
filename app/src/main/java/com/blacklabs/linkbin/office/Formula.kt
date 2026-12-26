@@ -426,7 +426,7 @@ class Formula(private val wb: Workbook, private val sheet: Sheet) {
             "ROUND", "ROUNDUP", "ROUNDDOWN", "INT", "MOD", "ABS", "SQRT", "POWER", "EXP", "LN", "LOG", "CEILING", "FLOOR", "PI", "RAND", "RANDBETWEEN",
             "IF", "IFS", "IFERROR", "AND", "OR", "NOT", "ISBLANK", "ISNUMBER", "ISTEXT",
             "SUMIF", "SUMIFS", "COUNTIF", "COUNTIFS", "AVERAGEIF", "VLOOKUP", "HLOOKUP", "XLOOKUP", "INDEX", "MATCH", "CHOOSE",
-            "CONCAT", "TEXTJOIN", "LEN", "UPPER", "LOWER", "PROPER", "TRIM", "LEFT", "RIGHT", "MID", "FIND", "SEARCH", "SUBSTITUTE", "REPLACE", "REPT", "TEXT", "VALUE",
+            "CONCAT", "CONCATENATE", "TEXTJOIN", "LEN", "UPPER", "LOWER", "PROPER", "TRIM", "LEFT", "RIGHT", "MID", "FIND", "SEARCH", "SUBSTITUTE", "REPLACE", "REPT", "TEXT", "VALUE",
             "TODAY", "NOW", "DATE", "YEAR", "MONTH", "DAY", "DAYS", "PMT", "FV"
         )
     }

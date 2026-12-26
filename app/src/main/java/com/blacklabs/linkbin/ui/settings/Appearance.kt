@@ -1,5 +1,9 @@
 package com.blacklabs.linkbin.ui.settings
 
+import com.blacklabs.linkbin.ui.common.CatalogFavButton
+import com.blacklabs.linkbin.ui.common.CatalogPrefs
+import com.blacklabs.linkbin.ui.common.CatalogTools
+import com.blacklabs.linkbin.ui.common.ThemeCatalog2
 import com.blacklabs.linkbin.ui.common.ToolPill
 import androidx.compose.material.icons.rounded.Bookmarks
 
@@ -170,22 +174,42 @@ fun ThemeThumb(spec: ThemeSpec, prefs: Prefs, width: Dp, selected: Boolean, onCl
     }
 }
 
-/** Browse designs first, then compare the selected design in all twenty palettes. */
+/** Browse designs first, then compare the selected design in every colour. */
 @Composable
 fun ThemeGalleryScreen(vm: VaultViewModel) {
     val prefs = vm.prefs
-    val current = ThemeEngine.byId(prefs.themeId)
+    val current = ThemeCatalog2.resolve(prefs.themeId)
     var tone by rememberSaveable { mutableStateOf(if (current.dark) "dark" else "light") }
     var query by rememberSaveable { mutableStateOf("") }
+    var filter by rememberSaveable { mutableStateOf("all") }
     var family by rememberSaveable { mutableStateOf<String?>(null) }
     var preview by remember { mutableStateOf<ThemeSpec?>(null) }
     var autoAsk by remember { mutableStateOf(false) }
-    val designs = remember(tone, query) {
-        com.blacklabs.linkbin.ui.theme.styleGallery(tone == "dark", query)
+    val favKey = prefs.custom("cat.fav.theme", "")
+    val recentKey = prefs.custom("cat.recent.theme", "")
+    val designs = remember(tone, query, filter, favKey, recentKey) {
+        val dark = tone == "dark"
+        val q = query.trim()
+        val classic = com.blacklabs.linkbin.ui.theme.styleGallery(dark, query)
+        val added = ThemeCatalog2.families.filter { f ->
+            f.dark == dark && (q.isEmpty() || f.label.contains(q, true) || f.about.contains(q, true) || f.group.contains(q, true))
+        }
+        // New families first so the expansion is discoverable; search/favourites span both.
+        CatalogPrefs.filter(prefs, "theme", filter, "", added + classic, { it.key }, { it.design?.label ?: it.label })
     }
-    val shown = remember(family) { family?.let { ThemeEngine.ofFamily(it) }.orEmpty() }
+    val shown = remember(family) { family?.let { ThemeCatalog2.ofFamily(it) }.orEmpty() }
     val grid = androidx.compose.foundation.lazy.grid.rememberLazyGridState()
-    androidx.compose.runtime.LaunchedEffect(query, tone) { grid.scrollToItem(0) }
+    androidx.compose.runtime.LaunchedEffect(query, tone, filter) { grid.scrollToItem(0) }
+    fun apply(spec: ThemeSpec) {
+        prefs.saveThemeId(spec.id); prefs.saveAccent("theme"); prefs.saveWallpaperPreset("theme")
+        prefs.saveCustom("theme.auto.last", System.currentTimeMillis().toString())
+        CatalogPrefs.pushRecent(prefs, "theme", spec.family)
+        vm.say("Theme applied: " + spec.name)
+    }
+    fun shuffle() {
+        val spec = ThemeCatalog2.resolve(ThemeCatalog2.shuffleId(tone == "dark", prefs.themeId))
+        apply(spec)
+    }
     fun goBack() {
         when {
             preview != null -> preview = null
@@ -196,17 +220,37 @@ fun ThemeGalleryScreen(vm: VaultViewModel) {
     BackHandler { goBack() }
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
-            PageHeader(family?.let { ThemeEngine.family(it).let { f -> f.design?.label ?: f.label } } ?: "Themes",
-                if (family == null) "${designs.size} styles · 20 colours each" else "Choose a colour to preview", onBack = { goBack() }) {
+            PageHeader(family?.let { ThemeCatalog2.familyLabel(it) } ?: "Themes",
+                if (family == null) "${designs.size} styles · ${ThemeCatalog2.palettes.size} colours each · ${ThemeCatalog2.count} themes"
+                else "Choose a colour to preview", onBack = { goBack() }) {
                 TextButton(onClick = { autoAsk = true }) { Text("Auto") }
             }
             if (family == null) {
-                Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    androidx.compose.material3.OutlinedTextField(query, { query = it }, Modifier.weight(1f),
-                        placeholder = { Text("Find style") }, singleLine = true, shape = RoundedCornerShape(20.dp))
-                    listOf("light" to "Light", "dark" to "Dark").forEach { (id, label) ->
-                        ToolPill(tone == id, { tone = id }, label = { Text(label) })
+                Column(Modifier.padding(horizontal = 12.dp)) {
+                    CatalogTools(query, { query = it }, filter, { filter = it },
+                        onShuffle = { shuffle() }, placeholder = "Find style, e.g. neon, royal, AMOLED")
+                    Row(Modifier.fillMaxWidth().padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        listOf("light" to "Light", "dark" to "Dark").forEach { (id, label) ->
+                            ToolPill(tone == id, { tone = id }, label = { Text(label) })
+                        }
+                        Text(current.name, Modifier.weight(1f), style = MaterialTheme.typography.labelLarge, maxLines = 1)
+                        TextButton({ vm.wallpaperSheet = true }) { Text("Wallpaper") }
+                    }
+                    // Live LinkSouls preview in the theme now in use.
+                    Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("LinkSouls", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                        Box(Modifier.clip(RoundedCornerShape(16.dp, 16.dp, 16.dp, 4.dp)).background(current.card)
+                            .border(1.dp, current.cardBorder, RoundedCornerShape(16.dp, 16.dp, 16.dp, 4.dp))
+                            .padding(horizontal = 10.dp, vertical = 6.dp)) {
+                            Text("Hello!", fontSize = 12.sp, color = current.text)
+                        }
+                        Box(Modifier.clip(RoundedCornerShape(16.dp, 16.dp, 4.dp, 16.dp))
+                            .background(Brush.linearGradient(listOf(current.accent, current.accent2)))
+                            .padding(horizontal = 10.dp, vertical = 6.dp)) {
+                            Text("Looks great", fontSize = 12.sp, color = Color.White)
+                        }
                     }
                 }
             }
@@ -217,28 +261,30 @@ fun ThemeGalleryScreen(vm: VaultViewModel) {
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
                 if (family == null) {
-                    item(span = { GridItemSpan(maxLineSpan) }) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(current.name, Modifier.weight(1f), style = MaterialTheme.typography.labelLarge)
-                            TextButton({ vm.wallpaperSheet = true }) { Text("Wallpaper") }
-                            TextButton({ ThemeAuto.switchNow(prefs) }) { Text("Shuffle") }
-                        }
-                    }
                     if (designs.isEmpty()) item(span = { GridItemSpan(maxLineSpan) }) {
-                        TextButton({ query = "" }) { Text("No matching style · Clear search") }
+                        TextButton({ query = ""; filter = "all" }) { Text("No matching style · Clear search") }
                     }
                     items(designs, key = { it.key }) { f ->
-                        val example = ThemeEngine.get(f.key, current.palette.key)
+                        val example = remember(f.key, current.palette.key) {
+                            ThemeCatalog2.resolve(f.key, current.palette.key)
+                        }
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            ThemeThumb(example, prefs, 146.dp, current.family == f.key) { family = f.key }
+                            Box {
+                                ThemeThumb(example, prefs, 146.dp, current.family == f.key) { family = f.key }
+                                CatalogFavButton(prefs, "theme", f.key, Modifier.align(Alignment.TopStart).padding(6.dp))
+                            }
                             Text(f.design?.label ?: f.label, fontWeight = FontWeight.Bold, fontSize = 13.sp,
                                 modifier = Modifier.padding(top = 6.dp).clickable { family = f.key })
+                            Text(f.about, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
                         }
                     }
                 } else {
                     items(shown, key = { it.id }) { spec ->
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            ThemeThumb(spec, prefs, 146.dp, spec.id == prefs.themeId) { preview = spec }
+                            Box {
+                                ThemeThumb(spec, prefs, 146.dp, spec.id == prefs.themeId) { preview = spec }
+                                CatalogFavButton(prefs, "theme", spec.family, Modifier.align(Alignment.TopStart).padding(6.dp))
+                            }
                             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 6.dp)) {
                                 Box(Modifier.size(12.dp).clip(CircleShape).background(Brush.linearGradient(listOf(spec.accent, spec.accent2))))
                                 Text("  " + spec.palette.name, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
@@ -282,9 +328,29 @@ fun ThemeGalleryScreen(vm: VaultViewModel) {
         Dialog(onDismissRequest = { preview = null }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
             Surface(Modifier.fillMaxSize(), color = Color(0xEE0E1014)) {
                 Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(spec.name, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 18.sp)
-                    Text(if (spec.dark) "Dark theme" else "Light theme", color = Color.White.copy(alpha = 0.7f), fontSize = 12.sp)
-                    Spacer(Modifier.height(10.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(spec.name, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                            Text(if (spec.dark) "Dark theme" else "Light theme", color = Color.White.copy(alpha = 0.7f), fontSize = 12.sp)
+                        }
+                        CatalogFavButton(prefs, "theme", spec.family)
+                    }
+                    // The preview phone shows the real bottom bar (AppClone, LinkFiles, ...);
+                    // these bubbles show how LinkSouls will look in the same theme.
+                    Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("LinkSouls", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                        Box(Modifier.clip(RoundedCornerShape(16.dp, 16.dp, 16.dp, 4.dp)).background(spec.card)
+                            .border(1.dp, spec.cardBorder, RoundedCornerShape(16.dp, 16.dp, 16.dp, 4.dp))
+                            .padding(horizontal = 10.dp, vertical = 6.dp)) {
+                            Text("Hello from LinkSouls", fontSize = 12.sp, color = spec.text)
+                        }
+                        Box(Modifier.clip(RoundedCornerShape(16.dp, 16.dp, 4.dp, 16.dp))
+                            .background(Brush.linearGradient(listOf(spec.accent, spec.accent2)))
+                            .padding(horizontal = 10.dp, vertical = 6.dp)) {
+                            Text("On my way", fontSize = 12.sp, color = Color.White)
+                        }
+                    }
                     Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
                         androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                             val w = minOf(maxWidth, maxHeight * (380f / 800f))
@@ -295,11 +361,9 @@ fun ThemeGalleryScreen(vm: VaultViewModel) {
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         OutlinedButton(onClick = { if (idx > 0) preview = shown[idx - 1] }, enabled = idx > 0) { Text("◀", color = Color.White) }
                         OutlinedButton(onClick = { preview = null }) { Text("Close", color = Color.White) }
-                        Button(onClick = {
-                            prefs.saveThemeId(spec.id); prefs.saveAccent("theme"); prefs.saveWallpaperPreset("theme")
-                            prefs.saveCustom("theme.auto.last", System.currentTimeMillis().toString())
-                            preview = null; vm.say("Theme applied: " + spec.name)
-                        }) { Icon(Icons.Rounded.Check, null, Modifier.size(18.dp)); Text(" Apply") }
+                        Button(onClick = { apply(spec); preview = null }) {
+                            Icon(Icons.Rounded.Check, null, Modifier.size(18.dp)); Text(" Apply")
+                        }
                         OutlinedButton(onClick = { if (idx < shown.size - 1) preview = shown[idx + 1] }, enabled = idx >= 0 && idx < shown.size - 1) { Text("▶", color = Color.White) }
                     }
                 }

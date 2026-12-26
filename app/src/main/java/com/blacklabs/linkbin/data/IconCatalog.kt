@@ -29,10 +29,36 @@ object IconCatalog {
 
     fun all(): List<IconEntry> = entries
 
+    /**
+     * Material icon names for LinkBin's own features, drawn by the app-wide icon packs
+     * (every pack family/pen covers these, with a stock-path fallback for anything else).
+     */
+    val featureGlyphKeys: Map<String, String> = mapOf(
+        "AppClone" to "ContentCopy", "LinkFiles" to "FolderZip", "LinkSouls" to "Forum",
+        "Installer" to "InstallMobile", "Cleaner" to "CleaningServices", "Editor" to "Edit",
+        "Office" to "Description", "Shortcut" to "Shortcut", "Home" to "Home",
+        "Links" to "Link", "Folders" to "Folder", "Settings" to "Settings", "Search" to "Search"
+    )
+
+    // Feature names people search for, mapped to words the bundled index understands.
+    private val aliases = mapOf(
+        "appclone" to listOf("clone", "copy", "duplicate", "apps"),
+        "clone" to listOf("copy", "duplicate", "apps"),
+        "linkfiles" to listOf("folder", "file", "files"),
+        "linksouls" to listOf("chat", "message", "messenger", "whatsapp"),
+        "souls" to listOf("chat", "message"),
+        "installer" to listOf("install", "download", "apk"),
+        "cleaner" to listOf("clean", "delete", "junk"),
+        "editor" to listOf("edit", "photo", "video"),
+        "office" to listOf("doc", "word", "excel", "pdf", "sheet"),
+        "shortcut" to listOf("pin", "star", "bookmark")
+    )
+
     fun search(q: String): List<IconEntry> {
-        val words = q.trim().lowercase().split(' ').filter { it.isNotEmpty() }
+        val raw = q.trim().lowercase().split(' ').filter { it.isNotEmpty() }
+        val words = raw.flatMap { aliases[it] ?: listOf(it) }.distinct()
         if (words.isEmpty()) return entries
-        val hits = entries.filter { e -> words.all { it in e.searchable } }
+        val hits = entries.filter { e -> raw.all { w -> (aliases[w] ?: listOf(w)).any { it in e.searchable } } }
         // exact / prefix matches first
         return hits.sortedBy { e ->
             val n = e.name.lowercase()
@@ -48,6 +74,9 @@ object IconCatalog {
     fun suggest(name: String): String {
         val n = name.trim().lowercase()
         if (n.length < 2 || entries.isEmpty()) return ""
+        aliases[n.replace(" ", "")]?.let { words ->
+            words.forEach { w -> entries.firstOrNull { it.name.lowercase() == w }?.let { return it.key } }
+        }
         byKey.values.firstOrNull { it.name.lowercase() == n }?.let { return it.key }
         return entries.firstOrNull { it.name.lowercase().startsWith(n) }?.key ?: ""
     }

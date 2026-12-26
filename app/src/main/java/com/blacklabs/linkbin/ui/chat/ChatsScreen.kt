@@ -1,275 +1,344 @@
 package com.blacklabs.linkbin.ui.chat
 
-import com.blacklabs.linkbin.ui.common.ToolPill
-import com.blacklabs.linkbin.ui.theme.Studio
-import com.blacklabs.linkbin.ui.theme.ornament
-
-import android.content.ClipData
-import android.content.ClipboardManager
 import android.content.Context
-import android.content.Intent
-import android.net.Uri
-import android.provider.OpenableColumns
 import androidx.activity.compose.BackHandler
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.automirrored.rounded.Send
-import androidx.compose.material.icons.rounded.AttachFile
-import androidx.compose.material.icons.rounded.Bookmarks
-import androidx.compose.material.icons.rounded.ContentCopy
-import androidx.compose.material.icons.rounded.Description
-import androidx.compose.material.icons.rounded.Done
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Archive
+import androidx.compose.material.icons.rounded.Block
+import androidx.compose.material.icons.rounded.Campaign
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DoneAll
 import androidx.compose.material.icons.rounded.GroupAdd
+import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.NotificationsOff
+import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.PersonAdd
-import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material.icons.rounded.PushPin
+import androidx.compose.material.icons.rounded.QrCode
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Unarchive
 import androidx.compose.material3.Button
-import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExtendedFloatingActionButton
-import com.blacklabs.linkbin.ui.common.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TextField
-import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import coil.compose.AsyncImage
 import com.blacklabs.linkbin.Page
 import com.blacklabs.linkbin.VaultViewModel
-import com.blacklabs.linkbin.ui.common.ChatMark
 import com.blacklabs.linkbin.chat.Chat
 import com.blacklabs.linkbin.chat.ChatRepo
 import com.blacklabs.linkbin.chat.ChatUser
-import com.blacklabs.linkbin.chat.Message
+import com.blacklabs.linkbin.chat.SoulStatus
 import com.blacklabs.linkbin.ui.common.AlertDialog
-import com.blacklabs.linkbin.ui.common.sizeText
+import com.blacklabs.linkbin.ui.common.ChatMark
+import com.blacklabs.linkbin.ui.common.Icon
+import com.blacklabs.linkbin.ui.common.ToolPill
 import com.blacklabs.linkbin.ui.settings.PageHeader
-import com.blacklabs.linkbin.ui.theme.LocalLook
-import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
-import java.io.File
-import java.text.DateFormat
-import java.util.Date
 
-/** Chat looks: background and bubble colours. */
-data class ChatTheme(val key: String, val label: String, val bg: List<Color>, val mine: Color, val theirs: Color, val mineText: Color, val theirsText: Color)
+private val SoulFilters = listOf("All", "Unread", "Groups", "Direct", "Channels")
 
-val ChatThemes = listOf(
-    ChatTheme("app", "LinkBin", listOf(Color(0xFFF2F6F5), Color(0xFFF7F3EC)), Color(0xFF12857A), Color.White, Color.White, Color(0xFF1C2438)),
-    ChatTheme("green", "Classic green", listOf(Color(0xFFECE5DD), Color(0xFFECE5DD)), Color(0xFFDCF8C6), Color.White, Color(0xFF111B21), Color(0xFF111B21)),
-    ChatTheme("blue", "Messenger blue", listOf(Color.White, Color.White), Color(0xFF0A7CFF), Color(0xFFF0F0F0), Color.White, Color(0xFF050505)),
-    ChatTheme("night", "Night", listOf(Color(0xFF0B141A), Color(0xFF111B21)), Color(0xFF005C4B), Color(0xFF202C33), Color(0xFFE9EDEF), Color(0xFFE9EDEF)),
-    ChatTheme("sunset", "Sunset", listOf(Color(0xFFFFE5D0), Color(0xFFFFD1DC)), Color(0xFFE8561A), Color.White, Color.White, Color(0xFF2B1D16)),
-    ChatTheme("ocean", "Ocean", listOf(Color(0xFFD7F0FF), Color(0xFFE6FFFA)), Color(0xFF1E6BD6), Color.White, Color.White, Color(0xFF0E2338)),
-    ChatTheme("candy", "Candy", listOf(Color(0xFFFFE1EE), Color(0xFFE6E0FF)), Color(0xFFD6336C), Color.White, Color.White, Color(0xFF3A1A2A)),
-    ChatTheme("forest", "Forest", listOf(Color(0xFF16301F), Color(0xFF1B3A2A)), Color(0xFF8BE3A8), Color(0xFF244634), Color(0xFF0F2419), Color(0xFFEAF5EE)),
-    ChatTheme("amoled", "Black", listOf(Color.Black, Color.Black), Color(0xFF2B2B2B), Color(0xFF151515), Color.White, Color(0xFFDDDDDD)),
-    ChatTheme("purple", "Purple", listOf(Color(0xFF2A1748), Color(0xFF11052C)), Color(0xFF9B6BFF), Color(0xFF3A2366), Color.White, Color(0xFFEDE7FF)),
-    ChatTheme("paper", "Paper", listOf(Color(0xFFF6F1E7), Color(0xFFF2ECDF)), Color(0xFF8C6239), Color(0xFFFFFDF8), Color.White, Color(0xFF2B2722)),
-    ChatTheme("mono", "Minimal", listOf(Color(0xFFF4F5F7), Color(0xFFF4F5F7)), Color(0xFF111827), Color.White, Color.White, Color(0xFF111827))
-)
-
-private fun themeOf(vm: VaultViewModel, chatId: String): ChatTheme {
-    val k = vm.prefs.custom("chat.theme.$chatId", vm.prefs.custom("chat.theme", "app"))
-    return ChatThemes.firstOrNull { it.key == k } ?: ChatThemes[0]
-}
-
-@Composable
-private fun Avatar(name: String, photo: String, size: Int = 46) {
-    val look = LocalLook.current
-    Box(Modifier.size(size.dp).clip(CircleShape).background(Brush.linearGradient(listOf(look.accent, look.accent2))), contentAlignment = Alignment.Center) {
-        Text(name.take(1).uppercase(), color = Color.White, fontWeight = FontWeight.Bold, fontSize = (size / 2.4).sp)
-        if (photo.isNotBlank()) AsyncImage(photo, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-    }
-}
-
-private fun time(t: Long): String = if (System.currentTimeMillis() - t < 20 * 3600_000L)
-    DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(t)) else DateFormat.getDateInstance(DateFormat.SHORT).format(Date(t))
-
-/** Chat: the list of conversations, and one conversation when [VaultViewModel.openChat] is set. */
+/** LinkSouls: the list of conversations, and one conversation when [VaultViewModel.openChat] is set. */
 @Composable
 fun ChatsScreen(vm: VaultViewModel) {
     val ctx = LocalContext.current
     val prefs = vm.prefs
+    val scope = rememberCoroutineScope()
     val uid = ChatRepo.uid()
     val ready = ChatRepo.db() != null
     var me by remember { mutableStateOf(if (ready) ChatRepo.localMe(prefs.custom("profile.name", "")) else null) }
-    var inboxFilter by remember { mutableStateOf("All") }
+    var filter by remember { mutableStateOf("All") }
+    var query by remember { mutableStateOf("") }
+    var searching by remember { mutableStateOf(false) }
+    var showArchived by remember { mutableStateOf(false) }
     var chats by remember { mutableStateOf<List<Chat>?>(null) }
+    var statuses by remember { mutableStateOf<List<SoulStatus>>(emptyList()) }
     var error by remember { mutableStateOf("") }
     var setup by remember { mutableStateOf<String?>(null) }
+    var profile by remember { mutableStateOf(false) }
+    var refreshTick by remember { mutableStateOf(0) }
+    var unreadCounts by remember { mutableStateOf<Map<String, Int>>(emptyMap()) }
+
     LaunchedEffect(uid) {
         if (uid != null && ready) {
             me = ChatRepo.localMe(prefs.custom("profile.name", ""))
             setup = ChatRepo.check()
-            if (setup == null) try { ChatRepo.ensureProfile(prefs.custom("profile.name", ""), "") } catch (_: Exception) { }
+            if (setup == null) {
+                try {
+                    ChatRepo.ensureProfile(prefs.custom("profile.name", ""), prefs.custom("profile.photo", ""))
+                    ChatRepo.me()?.let { fresh -> me = fresh }
+                } catch (_: Exception) { }
+            }
+        }
+    }
+    // Presence heartbeat while LinkSouls is open.
+    DisposableEffect(uid, ready) {
+        onDispose {
+            if (uid != null && ready) scope.launch {
+                ChatRepo.setPresence(false, prefs.custom("chat.privacy.hideLastSeen", "0") == "1")
+            }
+        }
+    }
+    LaunchedEffect(uid, ready) {
+        if (uid != null && ready) {
+            while (true) {
+                ChatRepo.setPresence(true, prefs.custom("chat.privacy.hideLastSeen", "0") == "1")
+                delay(45_000)
+            }
         }
     }
     DisposableEffect(uid, ready) {
         val reg = if (uid != null && ready) ChatRepo.listenChats({ list ->
-            val blocked = prefs.custom("chat.blocked", "").split(',').toSet()
-            chats = list.filter { c -> c.group || c.members.none { it in blocked && it != uid } }; error = ""
+            val blocked = SoulLocal.all(prefs, SoulLocal.BLOCKED)
+            chats = list.filter { c -> c.group || c.channel || c.members.none { it in blocked && it != uid } }
+            error = ""
+            // Mark everything as delivered (drives the sender's double tick).
+            list.filter { it.lastFrom != uid && it.lastAt > (it.delivered[uid] ?: 0L) }
+                .forEach { c -> scope.launch { ChatRepo.markDelivered(c.id) } }
         }, { error = it }) else null
-        onDispose { reg?.remove() }
+        val statusReg = if (uid != null && ready) ChatRepo.listenStatus { statuses = it } else null
+        onDispose { reg?.remove(); statusReg?.remove() }
     }
+    LaunchedEffect(chats, uid) {
+        val list = chats ?: return@LaunchedEffect
+        val meId = uid ?: return@LaunchedEffect
+        val counts = mutableMapOf<String, Int>()
+        list.filter { SoulLocal.unread(prefs, it, meId) }.take(30).forEach { c ->
+            val since = maxOf(c.read[meId] ?: 0L, SoulLocal.localRead(prefs, c.id))
+            counts[c.id] = maxOf(1, ChatRepo.unreadCount(c.id, meId, since))
+        }
+        unreadCounts = counts
+    }
+
     val open = vm.openChat
     val openChat = chats?.firstOrNull { it.id == open }
     if (open != null && me != null) {
-        ChatRoom(vm, open, openChat, me!!) { vm.openChat = null }
+        ChatRoom(vm, open, openChat, me!!, chats.orEmpty()) { vm.openChat = null }
+        return
+    }
+    if (profile && me != null) {
+        LinkSoulsProfile(vm, me!!, chats.orEmpty()) { profile = false }
         return
     }
     BackHandler { vm.page = null }
+
     var newChat by remember { mutableStateOf(false) }
     var newGroup by remember { mutableStateOf(false) }
-    var settings by remember { mutableStateOf(false) }
+    var newChannel by remember { mutableStateOf(false) }
+    var joinCode by remember { mutableStateOf(false) }
+    var fabMenu by remember { mutableStateOf(false) }
+    var qrAsk by remember { mutableStateOf(false) }
+    var statusAsk by remember { mutableStateOf(false) }
+    var viewStatus by remember { mutableStateOf<SoulStatus?>(null) }
+    var onboarded by remember { mutableStateOf(prefs.custom("linksouls.onboarded", "0") == "1") }
+    val totalUnread = chats.orEmpty().count { uid != null && SoulLocal.unread(prefs, it, uid) }
 
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         Box(Modifier.fillMaxSize()) {
             Column(Modifier.fillMaxSize().statusBarsPadding()) {
-                PageHeader("Chat", "Messages and groups", onBack = { vm.page = null }) {
-                    ChatMark(Modifier.size(68.dp, 60.dp), "Chat")
-                    IconButton(onClick = { settings = true }) { Icon(Icons.Rounded.MoreVert, "Chat settings") }
+                PageHeader(
+                    "LinkSouls",
+                    if (totalUnread > 0) "$totalUnread unread · chat by Soul ID, no phone number needed"
+                    else "Chat with other LinkBin users by Soul ID. No phone number needed.",
+                    onBack = { vm.page = null }
+                ) {
+                    ChatMark(Modifier.size(68.dp, 60.dp), "LinkSouls")
+                    IconButton(onClick = { searching = !searching; if (!searching) query = "" }) {
+                        Icon(Icons.Rounded.Search, "Search chats")
+                    }
+                    Box {
+                        IconButton(onClick = { fabMenu = true }) { Icon(Icons.Rounded.MoreVert, "LinkSouls menu") }
+                        DropdownMenu(expanded = fabMenu, onDismissRequest = { fabMenu = false }) {
+                            DropdownMenuItem(text = { Text("Profile & settings") },
+                                leadingIcon = { Icon(Icons.Rounded.Person, null) },
+                                onClick = { fabMenu = false; profile = true })
+                            DropdownMenuItem(text = { Text("New group") },
+                                leadingIcon = { Icon(Icons.Rounded.GroupAdd, null) },
+                                onClick = { fabMenu = false; newGroup = true })
+                            DropdownMenuItem(text = { Text("New channel") },
+                                leadingIcon = { Icon(Icons.Rounded.Campaign, null) },
+                                onClick = { fabMenu = false; newChannel = true })
+                            DropdownMenuItem(text = { Text("Join with invite code") },
+                                leadingIcon = { Icon(Icons.Rounded.Link, null) },
+                                onClick = { fabMenu = false; joinCode = true })
+                            DropdownMenuItem(text = { Text("Archived chats") },
+                                leadingIcon = { Icon(Icons.Rounded.Archive, null) },
+                                onClick = { fabMenu = false; showArchived = !showArchived })
+                            DropdownMenuItem(text = { Text("Copy Firestore rules (setup)") }, onClick = {
+                                fabMenu = false
+                                copyText(ctx, "rules", ChatRepo.RULES)
+                                vm.say("Firestore rules copied — paste in Firebase console → Firestore Database → Rules → Publish")
+                            })
+                        }
+                    }
                 }
                 when {
-                    !ready -> Notice("Chat needs Firebase", "Firebase is not set up in this build. Add google-services.json and turn on Firestore Database in the Firebase console.")
+                    !ready -> SoulNotice("LinkSouls needs Firebase", "Firebase is not set up in this build. Add google-services.json and turn on Firestore Database in the Firebase console.")
                     uid == null -> {
-                        Notice("Sign in to chat", "People find you by your email or your LinkBin code, so you need to sign in once.")
+                        SoulNotice("Sign in to LinkSouls", "People find you by your Soul ID, @username or email, so you need to sign in once. No phone number needed.")
                         Button(onClick = { vm.page = Page.AUTH }, modifier = Modifier.padding(horizontal = 16.dp)) { Text("Sign in") }
                     }
                     else -> {
-                        me?.let { m ->
-                            Surface(shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.primaryContainer, modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)) {
-                                Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-                                    Column(Modifier.weight(1f)) {
-                                        Text("Your LinkBin code", fontSize = 12.sp, color = MaterialTheme.colorScheme.onPrimaryContainer)
-                                        Text(m.code, fontSize = 22.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp, color = MaterialTheme.colorScheme.onPrimaryContainer)
-                                    }
-                                    IconButton(onClick = {
-                                        (ctx.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("code", m.code)); vm.say("Code copied")
-                                    }) { Icon(Icons.Rounded.ContentCopy, "Copy") }
-                                    IconButton(onClick = {
-                                        ctx.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain")
-                                            .putExtra(Intent.EXTRA_TEXT, "Chat with me on LinkBin! My code is ${m.code}" + if (m.email.isNotBlank()) " (or find ${m.email})" else ""), "Share"))
-                                    }) { Icon(Icons.Rounded.Share, "Share") }
+                        if (!onboarded) {
+                            Surface(
+                                shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.primaryContainer,
+                                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)
+                            ) {
+                                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    Text("Welcome to LinkSouls", fontWeight = FontWeight.Bold, fontSize = 17.sp, color = MaterialTheme.colorScheme.onPrimaryContainer)
+                                    Text(
+                                        "LinkSouls — chat with other LinkBin users by Soul ID. No phone number needed.\n" +
+                                            "• Your Soul ID below is your address — share it or its QR.\n" +
+                                            "• Add people by Soul ID or @username, make groups and channels.\n" +
+                                            "• Send links from LinkBin, files, photos and voice notes.\n" +
+                                            "Your old chats, groups and code keep working — only the name is new.",
+                                        fontSize = 13.sp, color = MaterialTheme.colorScheme.onPrimaryContainer
+                                    )
+                                    Button(onClick = {
+                                        onboarded = true
+                                        prefs.saveCustom("linksouls.onboarded", "1")
+                                    }) { Text("Got it") }
                                 }
                             }
+                        }
+                        me?.let { m ->
+                            SoulIdCard(m.code, m.username,
+                                onCopy = { vm.say("Soul ID copied") },
+                                onShare = { shareText(ctx, "Chat with me on LinkSouls! Open LinkBin → LinkSouls → New chat and enter my Soul ID ${m.code}" + if (m.username.isNotBlank()) " (or find @${m.username})" else "") },
+                                onQr = { qrAsk = true })
                         }
                         setup?.let { problem ->
                             Surface(shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.errorContainer, modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)) {
                                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    Text("Chat setup needed", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onErrorContainer)
+                                    Text("LinkSouls setup needed", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onErrorContainer)
                                     Text(problem, fontSize = 13.sp, color = MaterialTheme.colorScheme.onErrorContainer)
                                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                         Button(onClick = {
-                                            (ctx.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("rules", ChatRepo.RULES)); vm.say("Rules copied")
+                                            copyText(ctx, "rules", ChatRepo.RULES); vm.say("Rules copied")
                                         }) { Text("Copy rules") }
                                         TextButton(onClick = { if (!com.blacklabs.linkbin.ui.web.WebAddons.openChromeTab(ctx, ChatRepo.consoleUrl())) vm.openWeb(ChatRepo.consoleUrl()) }) { Text("Open Firebase") }
-                                        TextButton(onClick = { vm.launchSafe { setup = ChatRepo.check(); if (setup == null) vm.say("Chat is ready") } }) { Text("Check again") }
+                                        TextButton(onClick = { vm.launchSafe { setup = ChatRepo.check(); if (setup == null) vm.say("LinkSouls is ready") } }) { Text("Check again") }
                                     }
                                 }
                             }
                         }
                         if (error.isNotBlank()) {
                             val rules = error.contains("PERMISSION", true) || error.contains("permission", true)
-                            Notice(
-                                if (rules) "Firestore rules needed" else "Chat could not load",
-                                if (rules) "In Firebase console → Firestore Database → Rules, paste the LinkBin rules (Chat ⋮ → Copy Firestore rules) and Publish." else error
+                            SoulNotice(
+                                if (rules) "Firestore rules needed" else "LinkSouls could not load",
+                                if (rules) "In Firebase console → Firestore Database → Rules, paste the LinkSouls rules (LinkSouls ⋮ → Copy Firestore rules) and Publish." else error
                             )
                         }
-                        com.blacklabs.linkbin.ui.common.ToolControls("${chats.orEmpty().count { it.unread(uid) }} unread", listOf("All", "Unread", "Groups", "Direct"), inboxFilter) { inboxFilter = it }
-                        val list = chats?.filter { chat -> when (inboxFilter) {
-                            "Unread" -> chat.unread(uid)
-                            "Groups" -> chat.group
-                            "Direct" -> !chat.group
-                            else -> true
-                        } }
+                        if (searching) {
+                            OutlinedTextField(query, { query = it }, singleLine = true,
+                                placeholder = { Text("Search chats, groups, channels") },
+                                leadingIcon = { Icon(Icons.Rounded.Search, null) },
+                                trailingIcon = {
+                                    IconButton(onClick = { query = ""; searching = false }) { Icon(Icons.Rounded.Close, "Close search") }
+                                },
+                                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp))
+                        }
+                        StatusRow(vm, me, chats.orEmpty(), statuses,
+                            onAddStatus = { statusAsk = true },
+                            onView = { viewStatus = it })
+                        Row(
+                            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 6.dp),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text("$totalUnread unread", fontWeight = FontWeight.SemiBold, fontSize = 13.sp, modifier = Modifier.padding(end = 4.dp))
+                            SoulFilters.forEach { f ->
+                                ToolPill(selected = filter == f && !showArchived, onClick = { filter = f; showArchived = false }, label = { Text(f) })
+                            }
+                            val archivedCount = chats.orEmpty().count { SoulLocal.contains(prefs, SoulLocal.ARCHIVED, it.id) }
+                            if (archivedCount > 0) ToolPill(selected = showArchived, onClick = { showArchived = !showArchived },
+                                label = { Text("Archived ($archivedCount)") })
+                        }
+                        val now = System.currentTimeMillis()
+                        val list = chats?.filter { chat ->
+                            val archived = SoulLocal.contains(prefs, SoulLocal.ARCHIVED, chat.id)
+                            val matchesQuery = query.isBlank() || chat.titleFor(uid).contains(query, true) || chat.lastText.contains(query, true)
+                            matchesQuery && if (showArchived) archived else !archived && when (filter) {
+                                "Unread" -> SoulLocal.unread(prefs, chat, uid)
+                                "Groups" -> chat.group
+                                "Direct" -> !chat.group && !chat.channel
+                                "Channels" -> chat.channel
+                                else -> true
+                            }
+                        }?.sortedWith(compareByDescending<Chat> { SoulLocal.contains(prefs, SoulLocal.PINNED, it.id) }.thenByDescending { it.lastAt })
                         when {
                             list == null && error.isBlank() -> Box(Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
-                            list != null && list.isEmpty() && inboxFilter != "All" -> Notice("No matches", "Choose All to see every conversation.")
-                            list.isNullOrEmpty() -> Notice("No chats yet", "Tap New chat and type a friend's LinkBin code or email.")
+                            list != null && list.isEmpty() && (filter != "All" || query.isNotBlank() || showArchived) ->
+                                SoulNotice("No matches", if (showArchived) "No archived chats." else "Try another search or filter.")
+                            list.isNullOrEmpty() -> SoulNotice(
+                                "No chats yet",
+                                "Tap New chat and type a friend's Soul ID or @username. Or share your Soul ID above so they can find you."
+                            )
                             else -> LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 110.dp)) {
-                                items(list, key = { it.id }) { c ->
-                                    Row(
-                                        Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp).clip(RoundedCornerShape(20.dp)).background(if (c.unread(uid)) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainer).clickable { vm.openChat = c.id }.padding(14.dp),
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Avatar(c.titleFor(uid), c.photoFor(uid))
-                                        Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
-                                            Text(c.titleFor(uid), fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                            Text(c.lastText, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                fontWeight = if (c.unread(uid)) FontWeight.Bold else FontWeight.Normal)
-                                        }
-                                        Column(horizontalAlignment = Alignment.End) {
-                                            if (c.lastAt > 0) Text(time(c.lastAt), fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                            if (c.unread(uid)) Box(Modifier.padding(top = 4.dp).size(10.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary))
-                                        }
-                                    }
+                                items(list, key = { it.id + refreshTick }) { c ->
+                                    ChatRow(vm, c, uid, unreadCounts[c.id] ?: 0, now,
+                                        onOpen = { vm.openChat = c.id },
+                                        onChanged = { refreshTick++ })
                                 }
                             }
                         }
                     }
                 }
             }
-            if (uid != null && ready && me != null) Column(Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(20.dp), horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            if (uid != null && ready && me != null) Column(
+                Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(20.dp),
+                horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                ExtendedFloatingActionButton(onClick = { newChannel = true }, icon = { Icon(Icons.Rounded.Campaign, null) }, text = { Text("Channel") })
                 ExtendedFloatingActionButton(onClick = { newGroup = true }, icon = { Icon(Icons.Rounded.GroupAdd, null) }, text = { Text("Group") })
                 ExtendedFloatingActionButton(onClick = { newChat = true }, icon = { Icon(Icons.Rounded.PersonAdd, null) }, text = { Text("New chat") })
             }
@@ -279,95 +348,236 @@ fun ChatsScreen(vm: VaultViewModel) {
     if (newChat) FindPeopleDialog(vm, group = false, onClose = { newChat = false }) { people, _ ->
         val m = me ?: return@FindPeopleDialog
         val other = people.firstOrNull() ?: return@FindPeopleDialog
-        vm.launchSafe { vm.openChat = ChatRepo.openDirect(m, other) }
+        if (other.uid in SoulLocal.all(prefs, SoulLocal.BLOCKED)) { vm.say("${other.name} is blocked — unblock in Profile → Privacy"); return@FindPeopleDialog }
+        val disappear = prefs.custom("chat.disappearDefault", "0").toLongOrNull() ?: 0L
+        vm.launchSafe { vm.openChat = ChatRepo.openDirect(m, other, disappear) }
     }
     if (newGroup) FindPeopleDialog(vm, group = true, onClose = { newGroup = false }) { people, title ->
         val m = me ?: return@FindPeopleDialog
-        vm.launchSafe { vm.openChat = ChatRepo.createGroup(m, title, people) }
+        val disappear = prefs.custom("chat.disappearDefault", "0").toLongOrNull() ?: 0L
+        vm.launchSafe { vm.openChat = ChatRepo.createGroup(m, title, people, disappear) }
     }
-    if (settings) {
-        var notify by remember { mutableStateOf(prefs.custom("chat.notify", "1") == "1") }
-        var theme by remember { mutableStateOf(prefs.custom("chat.theme", "app")) }
-        var name by remember { mutableStateOf(prefs.custom("profile.name", me?.name ?: "")) }
-        var bubble by remember { mutableStateOf(prefs.custom("chat.bubble", "round")) }
-        var textSize by remember { mutableStateOf(prefs.custom("chat.text", "m")) }
-        var enterSend by remember { mutableStateOf(prefs.custom("chat.enter", "") == "1") }
-        var ticks by remember { mutableStateOf(prefs.custom("chat.ticks", "1") == "1") }
+    if (newChannel) NewChannelDialog(onClose = { newChannel = false }) { title, desc ->
+        val m = me ?: return@NewChannelDialog
+        vm.launchSafe {
+            val id = ChatRepo.createChannel(m, title, desc)
+            vm.openChat = id
+            vm.say("Channel made — open channel info to share its invite code")
+        }
+    }
+    if (joinCode) JoinCodeDialog(vm, onClose = { joinCode = false }) { code ->
+        val m = me ?: return@JoinCodeDialog
+        vm.launchSafe {
+            val id = ChatRepo.joinByCode(code, m)
+            if (id != null) { vm.openChat = id; vm.say("Joined") }
+            else vm.say("That invite code didn't work — check it and try again")
+        }
+    }
+    if (qrAsk && me != null) AlertDialog(
+        onDismissRequest = { qrAsk = false },
+        title = { Text("Your Soul ID") },
+        text = {
+            Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
+                QrImage("linksouls:${me!!.code}")
+                Text(me!!.code, fontWeight = FontWeight.Bold, fontSize = 22.sp, letterSpacing = 3.sp, modifier = Modifier.padding(top = 10.dp))
+                if (me!!.username.isNotBlank()) Text("@${me!!.username}", color = MaterialTheme.colorScheme.primary)
+                Text("Scan or type this Soul ID in LinkBin → LinkSouls → New chat.", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { shareText(ctx, "Chat with me on LinkSouls! My Soul ID is ${me!!.code}") }) { Text("Share invite") }
+        },
+        dismissButton = { TextButton(onClick = { qrAsk = false }) { Text("Close") } }
+    )
+    if (statusAsk && me != null) {
+        var statusText by remember { mutableStateOf(prefs.custom("chat.status.local", "")) }
         AlertDialog(
-            onDismissRequest = { settings = false },
-            title = { Text("Chat settings") },
+            onDismissRequest = { statusAsk = false },
+            title = { Text("My status") },
             text = {
-                Column(Modifier.verticalScroll(rememberScrollState())) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("New message alerts (checked about every 15 min)", Modifier.weight(1f), fontSize = 14.sp)
-                        Switch(checked = notify, onCheckedChange = { notify = it; prefs.saveCustom("chat.notify", if (it) "1" else "0") })
-                    }
-                    Text("Your name in chats", fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 8.dp))
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        OutlinedTextField(name, { name = it }, singleLine = true, modifier = Modifier.weight(1f))
-                        TextButton(onClick = {
-                            prefs.saveCustom("profile.name", name.trim()); me = ChatRepo.localMe(name.trim())
-                            vm.launchSafe { ChatRepo.ensureProfile(name.trim(), ""); vm.say("Name saved") }
-                        }) { Text("Save") }
-                    }
-                    Text("Default chat theme", fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 8.dp))
-                    ThemeChips(theme) { theme = it; prefs.saveCustom("chat.theme", it) }
-                    Text("Bubbles", fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 8.dp))
-                    androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        listOf("round" to "Round", "tail" to "With tail", "square" to "Square", "pill" to "Pill").forEach { (k, l) ->
-                            ToolPill(selected = bubble == k, onClick = { bubble = k; prefs.saveCustom("chat.bubble", k) }, label = { Text(l) })
-                        }
-                    }
-                    Text("Text size", fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 8.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        listOf("s" to "Small", "m" to "Normal", "l" to "Large").forEach { (k, l) ->
-                            ToolPill(selected = textSize == k, onClick = { textSize = k; prefs.saveCustom("chat.text", k) }, label = { Text(l) })
-                        }
-                    }
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("Enter key sends", Modifier.weight(1f), fontSize = 14.sp)
-                        Switch(checked = enterSend, onCheckedChange = { enterSend = it; prefs.saveCustom("chat.enter", if (it) "1" else "0") })
-                    }
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("Show seen ticks", Modifier.weight(1f), fontSize = 14.sp)
-                        Switch(checked = ticks, onCheckedChange = { ticks = it; prefs.saveCustom("chat.ticks", if (it) "1" else "0") })
-                    }
-                    val blocked = prefs.custom("chat.blocked", "").split(',').filter { it.isNotBlank() }
-                    if (blocked.isNotEmpty()) TextButton(onClick = { prefs.saveCustom("chat.blocked", ""); vm.say("Unblocked ${blocked.size} people") }) { Text("Unblock everyone (${blocked.size})") }
-                    TextButton(onClick = { vm.launchSafe { setup = ChatRepo.check(); vm.say(setup ?: "Chat is connected and ready") } }) { Text("Check chat setup") }
-                    TextButton(onClick = {
-                        (ctx.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("rules", ChatRepo.RULES))
-                        vm.say("Firestore rules copied — paste them in Firebase console → Firestore Database → Rules")
-                    }) { Text("Copy Firestore rules (for setup)") }
+                Column {
+                    OutlinedTextField(statusText, { statusText = it.take(200) }, label = { Text("What's happening?") }, modifier = Modifier.fillMaxWidth())
+                    Text("Shown to people you chat with for 24 hours.", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             },
-            confirmButton = { TextButton(onClick = { settings = false }) { Text("Done") } }
+            confirmButton = {
+                TextButton(onClick = {
+                    statusAsk = false
+                    val m = me!!
+                    scope.launch {
+                        val ok = ChatRepo.postStatus(m, statusText.trim())
+                        if (ok) { prefs.saveCustom("chat.status.local", ""); vm.say("Status posted for 24 hours") }
+                        else {
+                            prefs.saveCustom("chat.status.local", statusText.trim())
+                            vm.say("Saved on this phone only — publish the latest Firestore rules to share status")
+                        }
+                    }
+                }, enabled = statusText.isNotBlank()) { Text("Post status") }
+            },
+            dismissButton = {
+                Row {
+                    TextButton(onClick = {
+                        statusAsk = false
+                        prefs.saveCustom("chat.status.local", "")
+                        scope.launch { ChatRepo.deleteStatus(); vm.say("Status deleted") }
+                    }) { Text("Delete") }
+                    TextButton(onClick = { statusAsk = false }) { Text("Cancel") }
+                }
+            }
+        )
+    }
+    viewStatus?.let { s ->
+        AlertDialog(
+            onDismissRequest = { viewStatus = null },
+            title = { Text(s.name.ifBlank { "Status" }) },
+            text = {
+                Column {
+                    Text(s.text, fontSize = 17.sp)
+                    Text(chatTime(s.at) + " " + clockTime(s.at), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            },
+            confirmButton = { TextButton(onClick = { viewStatus = null }) { Text("Close") } }
         )
     }
 }
 
 @Composable
-private fun Notice(title: String, text: String) {
-    Column(Modifier.fillMaxWidth().padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(title, fontWeight = FontWeight.Bold, fontSize = 17.sp, textAlign = TextAlign.Center)
-        Text(text, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 6.dp))
+private fun StatusRow(
+    vm: VaultViewModel, me: ChatUser?, chats: List<Chat>, statuses: List<SoulStatus>,
+    onAddStatus: () -> Unit, onView: (SoulStatus) -> Unit
+) {
+    val contactIds = remember(chats) { chats.flatMap { it.members }.toSet() }
+    val mine = statuses.firstOrNull { it.uid == me?.uid }
+    val others = statuses.filter { it.uid != me?.uid && it.uid in contactIds }
+    val localStatus = vm.prefs.custom("chat.status.local", "")
+    if (me == null) return
+    LazyRow(
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+        horizontalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        item {
+            Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.width(64.dp).clickable { onAddStatus() }) {
+                Box(contentAlignment = Alignment.BottomEnd) {
+                    Box(
+                        Modifier.size(56.dp).clip(CircleShape)
+                            .background(if (mine != null) MaterialTheme.colorScheme.primary else Color.Transparent)
+                            .padding(3.dp)
+                    ) { Avatar(me.name, me.photo, 50) }
+                    Box(
+                        Modifier.size(20.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary),
+                        contentAlignment = Alignment.Center
+                    ) { Icon(Icons.Rounded.Add, "Add status", Modifier.size(14.dp), tint = MaterialTheme.colorScheme.onPrimary) }
+                }
+                Text(if (mine != null || localStatus.isNotBlank()) "My status" else "Add status",
+                    fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
+        items(others, key = { it.uid }) { s ->
+            Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.width(64.dp).clickable { onView(s) }) {
+                Box(
+                    Modifier.size(56.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary).padding(3.dp)
+                ) { Avatar(s.name, s.photo, 50) }
+                Text(s.name, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
     }
 }
 
 @Composable
-private fun ThemeChips(value: String, onPick: (String) -> Unit) {
-    androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        ChatThemes.forEach { t ->
-            ToolPill(selected = value == t.key, onClick = { onPick(t.key) }, label = { Text(t.label) }, leadingIcon = {
-                Box(Modifier.size(14.dp).clip(CircleShape).background(t.mine))
+private fun ChatRow(vm: VaultViewModel, c: Chat, uid: String, unreadCount: Int, now: Long, onOpen: () -> Unit, onChanged: () -> Unit) {
+    val prefs = vm.prefs
+    val scope = rememberCoroutineScope()
+    var menu by remember { mutableStateOf(false) }
+    val unread = SoulLocal.unread(prefs, c, uid)
+    val pinned = SoulLocal.contains(prefs, SoulLocal.PINNED, c.id)
+    val archived = SoulLocal.contains(prefs, SoulLocal.ARCHIVED, c.id)
+    val muted = SoulLocal.contains(prefs, SoulLocal.MUTED, c.id)
+    val typing = c.typing.filter { it.key != uid && it.value > now }.keys.mapNotNull { c.names[it] }
+    Box {
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp).clip(RoundedCornerShape(20.dp))
+                .background(if (unread) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainer)
+                .combinedClickable(onClick = onOpen, onLongClick = { menu = true })
+                .padding(14.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Avatar(c.titleFor(uid), c.photoFor(uid), 52)
+            Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(c.titleFor(uid), fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                    if (c.channel) Text("  📣", fontSize = 12.sp)
+                    if (pinned) Icon(Icons.Rounded.PushPin, "Pinned", Modifier.padding(start = 4.dp).size(14.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                    if (muted) Icon(Icons.Rounded.NotificationsOff, "Muted", Modifier.padding(start = 4.dp).size(14.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (c.lastFrom == uid && typing.isEmpty()) Ticks(c, uid, c.lastAt, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(
+                        when {
+                            typing.isNotEmpty() -> if (c.group) "${typing.joinToString(", ")} typing…" else "typing…"
+                            c.lastText.isBlank() -> if (c.channel) "${c.members.size} subscribers" else "Say hello"
+                            else -> c.lastText
+                        },
+                        fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        color = if (typing.isNotEmpty()) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                        fontWeight = if (unread) FontWeight.Bold else FontWeight.Normal,
+                        modifier = Modifier.padding(start = if (c.lastFrom == uid && typing.isEmpty()) 4.dp else 0.dp)
+                    )
+                }
+            }
+            Column(horizontalAlignment = Alignment.End) {
+                if (c.lastAt > 0) Text(chatTime(c.lastAt), fontSize = 11.sp,
+                    color = if (unread) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                    fontWeight = if (unread) FontWeight.Bold else FontWeight.Normal)
+                if (unread) Box(
+                    Modifier.padding(top = 4.dp).clip(CircleShape)
+                        .background(if (muted) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.primary)
+                        .padding(horizontal = 7.dp, vertical = 2.dp)
+                ) {
+                    Text(if (unreadCount > 99) "99+" else maxOf(1, unreadCount).toString(),
+                        color = MaterialTheme.colorScheme.onPrimary, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                }
+            }
+        }
+        DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+            DropdownMenuItem(text = { Text(if (pinned) "Unpin chat" else "Pin chat") },
+                leadingIcon = { Icon(Icons.Rounded.PushPin, null) },
+                onClick = { menu = false; SoulLocal.toggle(prefs, SoulLocal.PINNED, c.id); onChanged() })
+            DropdownMenuItem(text = { Text(if (archived) "Unarchive" else "Archive") },
+                leadingIcon = { Icon(if (archived) Icons.Rounded.Unarchive else Icons.Rounded.Archive, null) },
+                onClick = { menu = false; SoulLocal.toggle(prefs, SoulLocal.ARCHIVED, c.id); onChanged() })
+            DropdownMenuItem(text = { Text(if (muted) "Unmute" else "Mute") },
+                leadingIcon = { Icon(Icons.Rounded.NotificationsOff, null) },
+                onClick = { menu = false; SoulLocal.toggle(prefs, SoulLocal.MUTED, c.id); onChanged() })
+            if (unread) DropdownMenuItem(text = { Text("Mark as read") },
+                leadingIcon = { Icon(Icons.Rounded.DoneAll, null) },
+                onClick = {
+                    menu = false
+                    SoulLocal.markLocalRead(prefs, c.id)
+                    if (prefs.custom("chat.privacy.receiptsOff", "0") != "1") scope.launch { ChatRepo.markRead(c.id) }
+                    onChanged()
+                })
+            if (!c.group && !c.channel) DropdownMenuItem(text = { Text("Block") },
+                leadingIcon = { Icon(Icons.Rounded.Block, null) },
+                onClick = {
+                    menu = false
+                    val other = c.otherUid(uid)
+                    SoulLocal.add(prefs, SoulLocal.BLOCKED, other)
+                    SoulLocal.setBlockedName(prefs, other, c.titleFor(uid))
+                    vm.say("Blocked"); onChanged()
+                })
+            if (c.group) DropdownMenuItem(text = { Text("Leave group") }, onClick = {
+                menu = false; scope.launch { ChatRepo.leave(c.id) }
+            })
+            if (c.channel && c.createdBy != uid) DropdownMenuItem(text = { Text("Unfollow channel") }, onClick = {
+                menu = false; scope.launch { ChatRepo.leave(c.id) }
             })
         }
     }
 }
 
-/** Find people by LinkBin code or email (one for a chat, several for a group). */
+/** Find people by Soul ID, @username or email (one for a chat, several for a group). */
 @Composable
-private fun FindPeopleDialog(vm: VaultViewModel, group: Boolean, onClose: () -> Unit, onDone: (List<ChatUser>, String) -> Unit) {
+fun FindPeopleDialog(vm: VaultViewModel, group: Boolean, onClose: () -> Unit, onDone: (List<ChatUser>, String) -> Unit) {
     val scope = rememberCoroutineScope()
     var query by remember { mutableStateOf("") }
     var title by remember { mutableStateOf("") }
@@ -379,17 +589,22 @@ private fun FindPeopleDialog(vm: VaultViewModel, group: Boolean, onClose: () -> 
         title = { Text(if (group) "New group" else "New chat") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (group) OutlinedTextField(title, { title = it }, singleLine = true, label = { Text("Group name") })
+                Text(
+                    if (group) "Add people by Soul ID or @username." else "Type their Soul ID or @username. No phone number needed.",
+                    fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                if (group) OutlinedTextField(title, { title = it }, singleLine = true, label = { Text("Group name") }, modifier = Modifier.fillMaxWidth())
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    OutlinedTextField(query, { query = it }, singleLine = true, label = { Text("LinkBin code or email") }, modifier = Modifier.weight(1f))
+                    OutlinedTextField(query, { query = it }, singleLine = true, label = { Text("Soul ID, @username or email") }, modifier = Modifier.weight(1f))
                     TextButton(onClick = {
                         busy = true; note = ""
                         scope.launch {
                             val u = try { ChatRepo.find(query) } catch (e: Exception) { null }
                             busy = false
                             when {
-                                u == null -> note = "Nobody found. They need to open LinkBin Chat once after signing in."
+                                u == null -> note = "Nobody found. They need to open LinkSouls once after signing in."
                                 u.uid == ChatRepo.uid() -> note = "That's you"
+                                group && u.groupAdd == "nobody" -> note = "${u.name} doesn't allow being added to groups"
                                 else -> { found = if (group) (found + u).distinctBy { it.uid } else listOf(u); query = "" }
                             }
                         }
@@ -400,7 +615,11 @@ private fun FindPeopleDialog(vm: VaultViewModel, group: Boolean, onClose: () -> 
                 found.forEach { u ->
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Avatar(u.name, u.photo, 34)
-                        Text("  " + u.name, Modifier.weight(1f), maxLines = 1)
+                        Column(Modifier.weight(1f).padding(horizontal = 8.dp)) {
+                            Text(u.name, maxLines = 1)
+                            Text("Soul ID ${u.code}" + if (u.username.isNotBlank()) " · @${u.username}" else "",
+                                fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
                         if (group) TextButton(onClick = { found = found - u }) { Text("Remove") }
                     }
                 }
@@ -413,285 +632,50 @@ private fun FindPeopleDialog(vm: VaultViewModel, group: Boolean, onClose: () -> 
     )
 }
 
-/** One conversation. */
 @Composable
-private fun ChatRoom(vm: VaultViewModel, chatId: String, chat: Chat?, me: ChatUser, onBack: () -> Unit) {
-    val ctx = LocalContext.current
-    val scope = rememberCoroutineScope()
-    var messages by remember { mutableStateOf<List<Message>>(emptyList()) }
-    var text by remember { mutableStateOf("") }
-    var sending by remember { mutableStateOf<Float?>(null) }
-    var menu by remember { mutableStateOf(false) }
-    var themeAsk by remember { mutableStateOf(false) }
-    var pickLinks by remember { mutableStateOf(false) }
-    var action by remember { mutableStateOf<Message?>(null) }
-    var themeKey by remember { mutableStateOf(themeOf(vm, chatId).key) }
-    val theme = ChatThemes.firstOrNull { it.key == themeKey } ?: ChatThemes[0]
-    val list = rememberLazyListState()
-    DisposableEffect(chatId) {
-        val reg = ChatRepo.listenMessages(chatId, { list ->
-            val cleared = vm.prefs.custom("chat.clear.$chatId", "0").toLongOrNull() ?: 0L
-            messages = list.filter { it.at > cleared }
-        }, { vm.say("Chat: $it") })
-        onDispose { reg?.remove() }
-    }
-    LaunchedEffect(messages.size) {
-        if (messages.isNotEmpty()) { list.scrollToItem(messages.size - 1); ChatRepo.markRead(chatId) }
-    }
-    BackHandler { onBack() }
-    val attach = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
-        if (uris.isEmpty()) return@rememberLauncherForActivityResult
-        scope.launch {
-            for (u in uris) {
-                val (file, name, mime) = withContext(Dispatchers.IO) { copyIn(ctx, u) } ?: continue
-                if (file.length() > ChatRepo.MAX_FILE && !mime.startsWith("image/")) { vm.say("$name is bigger than 15 MB — share big files as a link"); continue }
-                sending = 0f
-                val ok = try { ChatRepo.sendFile(chatId, me, file, name, mime) { sending = it } } catch (e: Exception) { false }
-                sending = null
-                file.delete()
-                if (!ok) vm.say("Could not send $name")
-            }
-        }
-    }
-    val title = chat?.titleFor(me.uid) ?: "Chat"
-
-    Column(Modifier.fillMaxSize().background(Brush.verticalGradient(theme.bg)).statusBarsPadding().navigationBarsPadding().imePadding()) {
-        Surface(color = MaterialTheme.colorScheme.surface, shadowElevation = 2.dp) {
-            Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back") }
-                Avatar(title, chat?.photoFor(me.uid) ?: "", 38)
-                Column(Modifier.weight(1f).padding(horizontal = 10.dp)) {
-                    Text(title, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    if (chat?.group == true) Text(chat.names.values.joinToString(", "), fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-                Box {
-                    IconButton(onClick = { menu = true }) { Icon(Icons.Rounded.MoreVert, "More") }
-                    DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                        DropdownMenuItem(text = { Text("Chat theme") }, onClick = { menu = false; themeAsk = true })
-                        DropdownMenuItem(text = { Text("Share links from LinkBin") }, onClick = { menu = false; pickLinks = true })
-                        DropdownMenuItem(text = { Text("Clear chat on this phone") }, onClick = {
-                            menu = false; vm.prefs.saveCustom("chat.clear.$chatId", System.currentTimeMillis().toString()); messages = emptyList()
-                        })
-                        if (chat?.group == true) DropdownMenuItem(text = { Text("Members (${chat.members.size})") }, onClick = { menu = false; vm.say(chat.names.values.joinToString(", ")) })
-                        if (chat != null && !chat.group) DropdownMenuItem(text = { Text("Block") }, onClick = {
-                            menu = false
-                            val other = chat.members.firstOrNull { it != me.uid } ?: ""
-                            vm.prefs.saveCustom("chat.blocked", (vm.prefs.custom("chat.blocked", "").split(',').filter { it.isNotBlank() } + other).joinToString(","))
-                            vm.say("Blocked. You won't see this chat."); onBack()
-                        })
-                        if (chat?.group == true) DropdownMenuItem(text = { Text("Leave group") }, onClick = { menu = false; scope.launch { ChatRepo.leave(chatId); onBack() } })
-                    }
-                }
-            }
-        }
-        sending?.let { LinearProgressIndicator(progress = { it }, modifier = Modifier.fillMaxWidth()) }
-        LazyColumn(Modifier.weight(1f).fillMaxWidth(), state = list, contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            items(messages, key = { it.id }) { m ->
-                Bubble(vm, chatId, m, m.from == me.uid, chat, me.uid, theme) { action = m }
-            }
-        }
-        Row(Modifier.fillMaxWidth().padding(6.dp), verticalAlignment = Alignment.Bottom) {
-            IconButton(onClick = { attach.launch(arrayOf("*/*")) }) { Icon(Icons.Rounded.AttachFile, "Attach") }
-            IconButton(onClick = { pickLinks = true }) { Icon(Icons.Rounded.Bookmarks, "Share links from LinkBin") }
-            val enterSends = vm.prefs.custom("chat.enter", "") == "1"
-            TextField(
-                text, { v ->
-                    if (enterSends && v.endsWith("\n") && v.trim().isNotEmpty()) {
-                        val t = v.trim(); text = ""
-                        val isLink = (t.startsWith("http://") || t.startsWith("https://")) && !t.contains(' ')
-                        scope.launch { try { ChatRepo.send(chatId, me, if (isLink) "link" else "text", t, if (isLink) t else "") } catch (e: Exception) { vm.say("Not sent") } }
-                    } else text = v
-                }, placeholder = { Text("Message") }, maxLines = 5,
-                colors = TextFieldDefaults.colors(focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent),
-                modifier = Modifier.weight(1f).heightIn(min = 48.dp).clip(RoundedCornerShape(24.dp))
-            )
-            IconButton(onClick = {
-                val t = text.trim()
-                if (t.isNotEmpty()) {
-                    text = ""
-                    val isLink = (t.startsWith("http://") || t.startsWith("https://")) && !t.contains(' ')
-                    scope.launch { try { ChatRepo.send(chatId, me, if (isLink) "link" else "text", t, if (isLink) t else "") } catch (e: Exception) { vm.say("Not sent: ${e.message}") } }
-                }
-            }) { Icon(Icons.AutoMirrored.Rounded.Send, "Send", tint = MaterialTheme.colorScheme.primary) }
-        }
-    }
-
-    if (themeAsk) {
-        AlertDialog(
-            onDismissRequest = { themeAsk = false },
-            title = { Text("Theme for this chat") },
-            text = { ThemeChips(themeKey) { themeKey = it; vm.prefs.saveCustom("chat.theme.$chatId", it) } },
-            confirmButton = { TextButton(onClick = { themeAsk = false }) { Text("Done") } }
-        )
-    }
-    if (pickLinks) LinkPicker(vm, onClose = { pickLinks = false }) { picked, asFolder ->
-        scope.launch {
-            try {
-                if (asFolder != null) {
-                    ChatRepo.send(chatId, me, "folder", asFolder + "\n" + picked.joinToString("\n") { (t, u) -> "$t | $u" })
-                } else picked.forEach { (t, u) -> ChatRepo.send(chatId, me, "link", t, u) }
-            } catch (e: Exception) { vm.say("Not sent") }
-        }
-    }
-    var styleMessage by remember { mutableStateOf<String?>(null) }
-    styleMessage?.let { key ->
-        com.blacklabs.linkbin.ui.home.StylePicker(vm.prefs, key) { styleMessage = null }
-    }
-    action?.let { m ->
-        AlertDialog(
-            onDismissRequest = { action = null },
-            title = { Text(m.fromName.ifBlank { "Message" }) },
-            text = {
-                Column(Modifier.verticalScroll(rememberScrollState())) {
-                    if (m.id.isNotBlank()) TextButton(onClick = {
-                        action = null
-                        styleMessage = "bubble.message.$chatId.${m.id}"
-                    }) { Text("Style this bubble") }
-                    if (m.text.isNotBlank()) TextButton(onClick = {
-                        (ctx.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("message", m.text)); action = null; vm.say("Copied")
-                    }) { Text("Copy text") }
-                    if (m.url.isNotBlank()) TextButton(onClick = { action = null; vm.openEditor(null, m.url) }) { Text("Save link to LinkBin") }
-                    if (m.kind == "folder") TextButton(onClick = {
-                        action = null
-                        val lines = m.text.lines()
-                        vm.saveLinks(lines.drop(1).mapNotNull { l -> l.split(" | ").takeIf { it.size == 2 }?.let { it[0] to it[1] } }, lines.firstOrNull()?.ifBlank { "From chat" } ?: "From chat")
-                    }) { Text("Save all links as a bin") }
-                    if (m.parts > 0) TextButton(onClick = {
-                        action = null
-                        scope.launch { ChatRepo.download(ctx, chatId, m)?.let { vm.saveChatFile(ctx, it, m.fileName, m.mime, open = false) } ?: vm.say("Download failed") }
-                    }) { Text("Save file to LinkBin") }
-                    if (m.from == me.uid && !m.deleted) TextButton(onClick = { action = null; scope.launch { ChatRepo.deleteMessage(chatId, m) } }) {
-                        Text("Delete for everyone", color = MaterialTheme.colorScheme.error)
-                    }
-                }
-            },
-            confirmButton = { TextButton(onClick = { action = null }) { Text("Close") } }
-        )
-    }
-}
-
-private fun copyIn(ctx: Context, uri: Uri): Triple<File, String, String>? = try {
-    var name = "file"
-    ctx.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c -> if (c.moveToFirst()) name = c.getString(0) ?: name }
-    val mime = ctx.contentResolver.getType(uri) ?: "application/octet-stream"
-    val f = File(ctx.cacheDir, "chat-out/" + System.nanoTime()).apply { parentFile?.mkdirs() }
-    ctx.contentResolver.openInputStream(uri)?.use { i -> f.outputStream().use { i.copyTo(it) } }
-    Triple(f, name, mime)
-} catch (e: Exception) { null }
-
-@Composable
-private fun Bubble(vm: VaultViewModel, chatId: String, m: Message, mine: Boolean, chat: Chat?, me: String, theme: ChatTheme, onLong: () -> Unit) {
-    val ctx = LocalContext.current
-    val scope = rememberCoroutineScope()
-    val bg = if (mine) theme.mine else theme.theirs
-    val fg = if (mine) theme.mineText else theme.theirsText
-    val bubbleStyle = vm.prefs.custom("chat.bubble", "round")
-    val size = when (vm.prefs.custom("chat.text", "m")) { "s" -> 13.sp; "l" -> 18.sp; else -> 15.sp }
-    val ticksOn = vm.prefs.custom("chat.ticks", "1") == "1"
-    val specific = vm.prefs.custom("bubble.message.$chatId.${m.id}", "inherit")
-    val art = Studio.parse(if (specific == "inherit") {
-        vm.prefs.custom(if (mine) "bubble.sent" else "bubble.received", "theme")
-    } else specific)
-    val shape = art?.shape ?: when (bubbleStyle) {
-        "square" -> RoundedCornerShape(6.dp)
-        "pill" -> RoundedCornerShape(24.dp)
-        "tail" -> RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp, bottomStart = if (mine) 18.dp else 2.dp, bottomEnd = if (mine) 2.dp else 18.dp)
-        else -> RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp, bottomStart = if (mine) 18.dp else 6.dp, bottomEnd = if (mine) 6.dp else 18.dp)
-    }
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = if (mine) Arrangement.End else Arrangement.Start) {
-        Column(
-            Modifier.widthIn(max = 300.dp)
-                .clip(shape)
-                .background(bg).ornament(art, fg)
-                .combinedClickable(onClick = {
-                    when {
-                        m.url.isNotBlank() -> vm.openWeb(m.url)
-                        m.parts > 0 && !m.uploading -> scope.launch {
-                            val f = ChatRepo.download(ctx, chatId, m)
-                            if (f != null) vm.saveChatFile(ctx, f, m.fileName, m.mime, open = true) else vm.say("Download failed")
-                        }
-                    }
-                }, onLongClick = onLong)
-                .padding(horizontal = if (art == null) 12.dp else 18.dp, vertical = 8.dp)
-        ) {
-            if (chat?.group == true && !mine) Text(m.fromName, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = fg.copy(alpha = 0.75f))
-            when {
-                m.deleted -> Text("This message was deleted", color = fg.copy(alpha = 0.6f), fontSize = 13.sp)
-                m.kind == "image" -> {
-                    val file by produceState<File?>(null, m.id, m.uploading) { if (!m.uploading) value = ChatRepo.download(ctx, chatId, m) }
-                    Box(Modifier.size(220.dp).clip(RoundedCornerShape(12.dp)).background(Color.Black.copy(alpha = 0.08f)), contentAlignment = Alignment.Center) {
-                        val f = file
-                        if (f != null) AsyncImage(f, m.fileName, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) else CircularProgressIndicator(Modifier.size(24.dp))
-                    }
-                }
-                m.kind == "file" -> Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Rounded.Description, null, tint = fg)
-                    Column(Modifier.padding(start = 8.dp)) {
-                        Text(m.fileName, color = fg, fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                        Text(if (m.uploading) "Sending…" else sizeText(m.fileSize) + " · tap to open", color = fg.copy(alpha = 0.7f), fontSize = 11.sp)
-                    }
-                }
-                m.kind == "folder" -> {
-                    val lines = m.text.lines()
-                    Text("📁 " + (lines.firstOrNull() ?: "Folder"), color = fg, fontWeight = FontWeight.Bold)
-                    lines.drop(1).take(8).forEach { l -> Text("• " + l.substringBefore(" | "), color = fg, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) }
-                    if (lines.size > 9) Text("+${lines.size - 9} more · hold to save all", color = fg.copy(alpha = 0.7f), fontSize = 11.sp)
-                }
-                m.kind == "link" -> {
-                    Text(m.text.ifBlank { m.url }, color = fg, fontWeight = FontWeight.Medium)
-                    if (m.url != m.text) Text(m.url, color = fg.copy(alpha = 0.75f), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
-                else -> Text(m.text, color = fg, fontSize = size)
-            }
-            Row(Modifier.align(Alignment.End), verticalAlignment = Alignment.CenterVertically) {
-                Text(time(m.at), color = fg.copy(alpha = 0.6f), fontSize = 10.sp)
-                if (mine && ticksOn) {
-                    val seen = chat != null && chat.members.filter { it != me }.any { (chat.read[it] ?: 0L) >= m.at }
-                    Icon(if (seen) Icons.Rounded.DoneAll else Icons.Rounded.Done, if (seen) "Seen" else "Sent", tint = if (seen) Color(0xFF34B7F1) else fg.copy(alpha = 0.6f), modifier = Modifier.padding(start = 3.dp).size(14.dp))
-                }
-            }
-        }
-    }
-}
-
-/** Pick links from LinkBin to send (one by one, or together as a folder). */
-@Composable
-private fun LinkPicker(vm: VaultViewModel, onClose: () -> Unit, onSend: (List<Pair<String, String>>, String?) -> Unit) {
-    val links by vm.allLinks.collectAsStateWithLifecycle()
-    val folders by vm.folders.collectAsStateWithLifecycle()
-    var query by remember { mutableStateOf("") }
-    var folder by remember { mutableStateOf<Long?>(null) }
-    var picked by remember { mutableStateOf(setOf<Long>()) }
-    val shown = links.filter { (folder == null || it.folderId == folder) && (query.isBlank() || it.title.contains(query, true) || it.url.contains(query, true)) }.take(300)
+private fun NewChannelDialog(onClose: () -> Unit, onDone: (String, String) -> Unit) {
+    var title by remember { mutableStateOf("") }
+    var desc by remember { mutableStateOf("") }
     AlertDialog(
         onDismissRequest = onClose,
-        title = { Text("Share from LinkBin") },
+        title = { Text("New channel") },
         text = {
-            Column {
-                OutlinedTextField(query, { query = it }, singleLine = true, placeholder = { Text("Search links") }, modifier = Modifier.fillMaxWidth())
-                androidx.compose.foundation.lazy.LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(vertical = 6.dp)) {
-                    item { ToolPill(selected = folder == null, onClick = { folder = null }, label = { Text("All") }) }
-                    items(folders.size) { i -> val f = folders[i]; ToolPill(selected = folder == f.id, onClick = { folder = f.id; picked = links.filter { it.folderId == f.id }.map { it.id }.toSet() }, label = { Text(f.name) }) }
-                }
-                LazyColumn(Modifier.heightIn(max = 340.dp)) {
-                    items(shown, key = { it.id }) { l ->
-                        Row(Modifier.fillMaxWidth().clickable { picked = if (l.id in picked) picked - l.id else picked + l.id }, verticalAlignment = Alignment.CenterVertically) {
-                            Checkbox(checked = l.id in picked, onCheckedChange = { picked = if (it) picked + l.id else picked - l.id })
-                            Column(Modifier.weight(1f)) {
-                                Text(l.title.ifBlank { l.url }, maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 14.sp)
-                                Text(l.domain, maxLines = 1, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            }
-                        }
-                    }
-                }
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Only you (and admins you add) post. Subscribers read and react.", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                OutlinedTextField(title, { title = it }, singleLine = true, label = { Text("Channel name") }, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(desc, { desc = it }, label = { Text("Description") }, modifier = Modifier.fillMaxWidth())
             }
         },
         confirmButton = {
-            Row {
-                val chosen = links.filter { it.id in picked }.map { it.title.ifBlank { it.url } to it.url }
-                if (folder != null) TextButton(onClick = { onSend(chosen, folders.firstOrNull { it.id == folder }?.name ?: "Folder"); onClose() }, enabled = chosen.isNotEmpty()) { Text("Send as folder") }
-                TextButton(onClick = { onSend(chosen, null); onClose() }, enabled = chosen.isNotEmpty()) { Text("Send ${chosen.size}") }
+            TextButton(onClick = { onDone(title.trim(), desc.trim()); onClose() }, enabled = title.isNotBlank()) { Text("Make channel") }
+        },
+        dismissButton = { TextButton(onClick = onClose) { Text("Cancel") } }
+    )
+}
+
+@Composable
+private fun JoinCodeDialog(vm: VaultViewModel, onClose: () -> Unit, onJoin: (String) -> Unit) {
+    val scope = rememberCoroutineScope()
+    var code by remember { mutableStateOf("") }
+    var preview by remember { mutableStateOf("") }
+    AlertDialog(
+        onDismissRequest = onClose,
+        title = { Text("Join with invite code") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Enter a group or channel invite code someone shared with you.", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                OutlinedTextField(code, {
+                    code = it.uppercase()
+                    preview = ""
+                    if (it.trim().length >= 6) scope.launch {
+                        preview = ChatRepo.inviteTitle(it)?.let { t -> "Joining: $t" } ?: ""
+                    }
+                }, singleLine = true, label = { Text("Invite code") }, modifier = Modifier.fillMaxWidth())
+                if (preview.isNotBlank()) Text(preview, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
             }
+        },
+        confirmButton = {
+            TextButton(onClick = { onJoin(code); onClose() }, enabled = code.isNotBlank()) { Text("Join") }
         },
         dismissButton = { TextButton(onClick = onClose) { Text("Cancel") } }
     )

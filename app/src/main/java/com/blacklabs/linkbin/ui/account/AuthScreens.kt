@@ -225,6 +225,12 @@ fun AuthScreen(vm: VaultViewModel, firstRun: Boolean) {
                     }
                 }
             }
+            // A restore started before sign-in finished keeps showing its progress here.
+            if (vm.backupBusy && vm.restoreProgress != null) {
+                Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
+                    RestoreProgressCard(vm.restoreProgress, vm.backupStatus)
+                }
+            }
             com.blacklabs.linkbin.ui.home.GlassCard(Modifier.fillMaxWidth().padding(horizontal = 16.dp), corner = 28.dp, topLine = true) {
                 Text(if (signup) "Create your account" else "Welcome to LinkBin", fontWeight = FontWeight.Bold, fontSize = 20.sp, color = cs.onSurface)
                 Text(

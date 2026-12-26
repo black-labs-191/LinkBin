@@ -31,6 +31,9 @@ open class AutoService : AccessibilityService() {
         @Volatile var instance: AutoService? = null
         private var job: Job? = null
         var lastResult: String = ""
+        /** Per-app outcome of the last run: "App name — cleared" / "App name — skipped (reason)". */
+        @Volatile var lastResults: List<String> = emptyList()
+        @Volatile var lastScore: Int = 0
 
         fun isEnabled(ctx: Context): Boolean {
             val want = ComponentName(ctx, com.blacklabs.datashelf.cleaner.AutoService::class.java).flattenToString()
@@ -58,6 +61,9 @@ open class AutoService : AccessibilityService() {
     private var index = 0
     private var step = 0          // 0 = waiting for app info, 1 = confirm dialog / storage page, 2 = done with this app
     private var done = 0
+    private val results = mutableListOf<String>()
+    private var freedBytes = 0L
+    private var cacheBefore = -1L
     private var overlay: View? = null
     private var timeout: Runnable? = null
 
@@ -65,13 +71,12 @@ open class AutoService : AccessibilityService() {
     override fun onDestroy() { instance = null; removeOverlay(); super.onDestroy() }
     override fun onInterrupt() {}
 
-    private val stopWords = listOf("force stop", "force-stop", "forcestop", "stop", "forzar detención", "arrêter", "beenden", "زبردستی روکیں", "إيقاف إجباري")
-    private val okWords = listOf("ok", "force stop", "yes", "confirm", "stop", "aceptar", "تأكيد", "ٹھیک ہے")
+    private val stopWords = listOf("force stop", "force-stop", "forcestop", "forzar detención", "arrêter", "beenden", "زبردستی روکیں", "إيقاف إجباري")
     private val storageWords = listOf("storage & cache", "storage and cache", "storage", "storage usage", "اسٹوریج")
     private val clearCacheWords = listOf("clear cache", "delete cache", "clear the cache", "کیشے صاف کریں")
 
     fun begin() {
-        index = 0; done = 0; step = 0
+        index = 0; done = 0; step = 0; results.clear(); freedBytes = 0L
         showOverlay()
         next()
     }
@@ -82,6 +87,7 @@ open class AutoService : AccessibilityService() {
         if (index >= j.pkgs.size) { finish(); return }
         val (pkg, name) = j.pkgs[index]
         step = 0
+        cacheBefore = if (j.mode == Mode.CACHE) cacheBytes(pkg) else -1L
         updateOverlay("${if (j.mode == Mode.STOP) "Hibernating" else "Cleaning"} ${index + 1} of ${j.pkgs.size}", name, index, j.pkgs.size)
         try {
             startActivity(
@@ -89,7 +95,7 @@ open class AutoService : AccessibilityService() {
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_HISTORY or Intent.FLAG_ACTIVITY_EXCLUDE_FROM_RECENTS or Intent.FLAG_ACTIVITY_CLEAR_TASK)
             )
         } catch (e: Exception) { index++; main.postDelayed({ next() }, 200); return }
-        val t = Runnable { index++; next() }       // skip an app that gets stuck
+        val t = Runnable { skip(name, "screen did not match") }       // skip an app that gets stuck — never guess-tap
         timeout = t
         main.postDelayed(t, 7000)
         main.postDelayed({ act() }, 700)
@@ -104,17 +110,36 @@ open class AutoService : AccessibilityService() {
 
     private val actRunnable = Runnable { act() }
 
-    private fun find(root: AccessibilityNodeInfo?, words: List<String>, ids: List<String>): AccessibilityNodeInfo? {
+    /** Buttons the cleaner must NEVER tap, whatever mode it is in. */
+    private val neverWords = listOf("uninstall", "delete app", "remove app", "clear data", "clear storage", "erase", "disable")
+
+    private fun labelOf(n: AccessibilityNodeInfo): String =
+        (n.text?.toString() ?: n.contentDescription?.toString() ?: "").trim().lowercase()
+
+    /**
+     * Finds a button ONLY by its exact visible label. View IDs are deliberately not trusted:
+     * the same Settings ID is "Clear cache" on one page and "Uninstall" on another, which is
+     * how cache cleaning could uninstall apps. If the label does not match exactly, or matches
+     * a never-tap word, the app is skipped instead.
+     */
+    private fun find(root: AccessibilityNodeInfo?, words: List<String>): AccessibilityNodeInfo? {
         if (root == null) return null
-        for (id in ids) {
-            val hits = root.findAccessibilityNodeInfosByViewId(id) ?: continue
-            for (n in hits) if (n.isVisibleToUser) return n
-        }
-        for (w in words) {
-            val hits = root.findAccessibilityNodeInfosByText(w) ?: continue
-            for (n in hits) if ((n.text?.toString() ?: "").trim().equals(w, true) && n.isVisibleToUser) return n
+        val queue = ArrayDeque<AccessibilityNodeInfo>(); queue.add(root)
+        var guard = 0
+        while (queue.isNotEmpty() && guard++ < 4000) {
+            val n = queue.removeFirst()
+            if (n.isVisibleToUser) {
+                val label = labelOf(n)
+                if (label.isNotEmpty() && neverWords.none { label.contains(it) } && words.any { label == it }) return n
+            }
+            for (i in 0 until n.childCount) n.getChild(i)?.let { queue.add(it) }
         }
         return null
+    }
+
+    private fun skip(name: String, reason: String) {
+        results += "$name — skipped ($reason)"
+        advance()
     }
 
     private fun clickable(n: AccessibilityNodeInfo): AccessibilityNodeInfo? {
@@ -133,40 +158,50 @@ open class AutoService : AccessibilityService() {
     private fun act() {
         val j = job ?: return
         val root = rootInActiveWindow ?: return
+        // Only ever act inside the system Settings app.
+        val rootPkg = root.packageName?.toString() ?: ""
+        if (!rootPkg.contains("settings") && !rootPkg.contains("securitycenter")) return
+        val name = j.pkgs.getOrNull(index)?.second ?: return
         when (j.mode) {
             Mode.STOP -> when (step) {
                 0 -> {
-                    val btn = find(root, stopWords, listOf("com.android.settings:id/force_stop_button", "com.android.settings:id/right_button", "com.miui.securitycenter:id/am_force_stop"))
+                    val btn = find(root, stopWords)
                     if (btn != null) {
                         val target = clickable(btn)
-                        if (target != null && !target.isEnabled) { done++; advance(); return }   // already stopped
+                        if (target != null && !target.isEnabled) { done++; results += "$name — already stopped"; advance(); return }
                         if (tap(btn)) step = 1
                     }
                 }
                 1 -> {
-                    val ok = find(root, okWords, listOf("android:id/button1", "com.miui.securitycenter:id/ok"))
-                    if (ok != null && tap(ok)) { done++; step = 2; advance() }
+                    val ok = find(root, listOf("ok", "force stop", "تأكيد", "ٹھیک ہے"))
+                    if (ok != null && tap(ok)) { done++; results += "$name — hibernated"; step = 2; advance() }
                 }
             }
             Mode.CACHE -> when (step) {
                 0 -> {
-                    val clear = find(root, clearCacheWords, listOf("com.android.settings:id/button2"))
-                    if (clear != null) { step = 1; act(); return }
-                    val st = find(root, storageWords, emptyList())
+                    // Already on the Storage page? Only an exact "Clear cache" label counts.
+                    if (find(root, clearCacheWords) != null) { step = 1; act(); return }
+                    val st = find(root, storageWords)
                     if (st != null && tap(st)) step = 1
                 }
                 1 -> {
-                    val clear = find(root, clearCacheWords, listOf("com.android.settings:id/button2"))
+                    val clear = find(root, clearCacheWords)
                     if (clear != null) {
                         val target = clickable(clear)
-                        if (target != null && !target.isEnabled) { done++; advance(); return }  // nothing to clear
+                        if (target != null && !target.isEnabled) { done++; results += "$name — cache already empty"; advance(); return }
                         if (tap(clear)) {
                             step = 2
-                            // some phones ask to confirm
+                            // Some phones ask to confirm. Only confirm a dialog that is
+                            // clearly about cache; anything else is left untouched.
                             main.postDelayed({
                                 val r = rootInActiveWindow
-                                find(r, okWords, listOf("android:id/button1"))?.let { if (it.text?.toString()?.equals("ok", true) == true || it.viewIdResourceName == "android:id/button1") tap(it) }
-                                done++; advance()
+                                val dialogText = r?.let { collectText(it) } ?: ""
+                                if (dialogText.contains("cache") && !dialogText.contains("uninstall")) {
+                                    find(r, listOf("ok", "clear cache", "delete cache"))?.let { tap(it) }
+                                }
+                                val after = cacheBytes(j.pkgs[index].first)
+                                if (cacheBefore > 0 && after in 0 until cacheBefore) freedBytes += cacheBefore - after
+                                done++; results += "$name — cache cleared"; advance()
                             }, 500)
                         }
                     }
@@ -174,6 +209,24 @@ open class AutoService : AccessibilityService() {
             }
         }
     }
+
+    private fun collectText(root: AccessibilityNodeInfo): String {
+        val sb = StringBuilder(); val queue = ArrayDeque<AccessibilityNodeInfo>(); queue.add(root)
+        var guard = 0
+        while (queue.isNotEmpty() && guard++ < 2000) {
+            val n = queue.removeFirst()
+            sb.append(labelOf(n)).append(' ')
+            for (i in 0 until n.childCount) n.getChild(i)?.let { queue.add(it) }
+        }
+        return sb.toString()
+    }
+
+    private fun cacheBytes(pkg: String): Long = try {
+        if (android.os.Build.VERSION.SDK_INT >= 26) {
+            val ssm = getSystemService(android.content.Context.STORAGE_STATS_SERVICE) as android.app.usage.StorageStatsManager
+            ssm.queryStatsForPackage(android.os.storage.StorageManager.UUID_DEFAULT, pkg, android.os.Process.myUserHandle()).cacheBytes
+        } else -1L
+    } catch (e: Exception) { -1L }
 
     private fun advance() {
         timeout?.let { main.removeCallbacks(it) }
@@ -185,7 +238,11 @@ open class AutoService : AccessibilityService() {
         val j = job
         job = null
         timeout?.let { main.removeCallbacks(it) }
-        lastResult = if (j == null) "" else "${if (j.mode == Mode.STOP) "Hibernated" else "Cleaned the cache of"} $done of ${j.pkgs.size} apps"
+        lastResults = results.toList()
+        lastScore = cleanerView?.score ?: 0
+        lastResult = if (j == null) "" else "${if (j.mode == Mode.STOP) "Hibernated" else "Cleaned the cache of"} $done of ${j.pkgs.size} apps" +
+            (if (results.size > done) " · ${results.size - done} skipped" else "") +
+            (if (lastScore > 0) " · game score $lastScore" else "")
         removeOverlay()
         try {
             startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
@@ -214,7 +271,7 @@ open class AutoService : AccessibilityService() {
     private fun updateOverlay(head: String, app: String, i: Int, n: Int) {
         val v = cleanerView ?: return
         v.mode = if (head.startsWith("Hibernating")) "Hibernating" else "Cleaning"
-        v.appName = app; v.done = i; v.total = n
+        v.appName = app; v.done = i; v.total = n; v.freedBytes = freedBytes
         val pkg = job?.pkgs?.getOrNull(i)?.first
         v.icon = try { if (pkg != null) packageManager.getApplicationIcon(pkg) else null } catch (_: Exception) { null }
     }

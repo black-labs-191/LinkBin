@@ -253,14 +253,39 @@ class QItem(val id: Int, val name: String, val uri: Uri?, val file: File?, val p
     var state by mutableStateOf(QState.WAITING)
     var message by mutableStateOf("")
     var confirmation by mutableStateOf<Intent?>(null)
+    /** Parsed package info for the installer sheet; filled by [InstallQueue.ensureParsed]. */
+    var info by mutableStateOf<InstallerInfo?>(null)
+    var parsing by mutableStateOf(false)
+    /** Manually chosen split ids; null means "use the auto-selected splits". */
+    var selectedParts by mutableStateOf<Set<String>?>(null)
+    var stage by mutableStateOf(InstallStage.PREPARING)
+    /** 0..1 while writing/copying; -1 when indeterminate. */
+    var progress by mutableStateOf(-1f)
+    var problem by mutableStateOf<InstallProblem?>(null)
+    var deleteAfterInstall by mutableStateOf(false)
+    /** Build a clone right after this installs (CloneEngine clones installed apps). */
+    var cloneRequested by mutableStateOf(false)
+    /** True while post-install work (OBB copy, clone hand-off, cleanup) is still running. */
+    var finishing by mutableStateOf(false)
+    var obbMessage by mutableStateOf("")
     internal var result: CompletableDeferred<Boolean>? = null
+    internal var tempDir: File? = null
+
+    /** The split ids that will be installed: the manual choice, else the auto-selected set. */
+    fun effectiveSelection(): Set<String> =
+        selectedParts ?: info?.parts?.filter { it.autoSelected }?.map { it.id }?.toSet() ?: emptySet()
 }
 
 /**
- * Installs APK, APKS, XAPK and APKM files through Android's PackageInstaller, one after another.
- * Android asks you to confirm each install (only root or Shizuku could skip that); "Install all"
- * lines the confirmations up so you just tap Install on each. Updates of apps LinkBin installed
- * itself go through without asking on Android 12 and newer.
+ * Installs APK, APKS, XAPK, APKM and zip bundles through Android's PackageInstaller, one after
+ * another. Android asks you to confirm each install (only root or Shizuku could skip that);
+ * "Install all" lines the confirmations up so you just tap Install on each. Updates of apps
+ * LinkBin installed itself go through without asking on Android 12 and newer.
+ *
+ * Each item is parsed first (see [Installer]) so the sheet can show the app, its splits and
+ * any problems, and so a manual split selection, OBB copy and clear error messages are
+ * possible. The public API (addUris/addFiles/installAll/installOne/visible/items) is unchanged
+ * for existing callers.
  */
 object InstallQueue {
     const val ACTION = "app.blacklabs.linkbin.INSTALL_STATUS"
@@ -278,7 +303,7 @@ object InstallQueue {
         }
     }
 
-    fun addUris(ctx: Context, uris: List<Uri>) {
+    fun addUris(ctx: Context, uris: List<Uri>, clone: Boolean = false) {
         val picked = uris.map { u ->
             var name = u.lastPathSegment ?: "app.apk"
             try {
@@ -286,13 +311,13 @@ object InstallQueue {
                     if (c.moveToFirst()) c.getString(0)?.let { name = it }
                 }
             } catch (_: Exception) { }
-            QItem(nextId++, name, u, null)
+            QItem(nextId++, name, u, null).apply { cloneRequested = clone }
         }
         enqueue(picked)
     }
 
-    fun addFiles(files: List<Pair<File, String>>) {
-        enqueue(files.map { (f, name) -> QItem(nextId++, name, null, f) })
+    fun addFiles(files: List<Pair<File, String>>, clone: Boolean = false) {
+        enqueue(files.map { (f, name) -> QItem(nextId++, name, null, f).apply { cloneRequested = clone } })
     }
 
     private fun enqueue(picked: List<QItem>) {
@@ -304,6 +329,7 @@ object InstallQueue {
     }
 
     private fun group(parts: List<QItem>) = QItem(nextId++, "Split app · ${parts.size} APKs", null, null, parts)
+        .apply { cloneRequested = parts.any { it.cloneRequested } }
 
     fun combine(parts: List<QItem>) {
         if (running || parts.size < 2) return
@@ -312,10 +338,64 @@ object InstallQueue {
     }
 
     fun separate(item: QItem) {
-        if (!running && items.remove(item)) items.addAll(item.parts)
+        if (!running && items.remove(item)) {
+            cleanup(item)
+            items.addAll(item.parts)
+        }
     }
 
-    fun clearFinished() { items.removeAll { it.state == QState.DONE } }
+    fun clearFinished() {
+        val done = items.filter { it.state == QState.DONE }
+        items.removeAll(done.toSet())
+        done.forEach { cleanup(it) }
+    }
+
+    /** Removes one item and its extracted temp files. */
+    fun discard(item: QItem) {
+        if (items.remove(item)) cleanup(item)
+        if (items.isEmpty()) visible = false
+    }
+
+    /** Empties the queue (the sheet's Close button) and deletes extracted temp files. */
+    fun clearAll() {
+        val all = items.toList()
+        items.clear()
+        visible = false
+        all.forEach { cleanup(it) }
+    }
+
+    private fun cleanup(item: QItem) {
+        val dir = item.tempDir ?: item.info?.tempDir ?: return
+        item.tempDir = null
+        Thread { try { dir.deleteRecursively() } catch (_: Exception) { } }.start()
+    }
+
+    /** Parses an item for the installer sheet (once). Safe to call repeatedly. */
+    suspend fun ensureParsed(ctx: Context, item: QItem): InstallerInfo? {
+        item.info?.let { return it }
+        while (item.parsing) {
+            kotlinx.coroutines.delay(50)
+            item.info?.let { return it }
+        }
+        item.parsing = true
+        return try {
+            val parsed = withContext(Dispatchers.IO) { Installer.parse(ctx.applicationContext, item) }
+            item.info = parsed
+            if (item.selectedParts == null) {
+                item.selectedParts = parsed.parts.filter { it.autoSelected }.map { it.id }.toSet()
+            }
+            parsed
+        } catch (e: Exception) {
+            item.problem = InstallProblem(
+                "Could not read this file",
+                e.message ?: "The file could not be opened.",
+                "Check the file still exists and the download finished, then try again."
+            )
+            null
+        } finally {
+            item.parsing = false
+        }
+    }
 
     /** Installs every waiting item, one confirmation after the other. */
     suspend fun installAll(ctx: Context) {
@@ -336,81 +416,230 @@ object InstallQueue {
 
     private suspend fun performInstall(ctx: Context, item: QItem): Boolean {
         item.confirmation = null
+        item.problem = null
+        item.obbMessage = ""
+        item.stage = InstallStage.PREPARING
+        item.progress = -1f
         item.state = QState.WRITING
         item.message = "Preparing…"
+        val info = ensureParsed(ctx, item)
+        if (info != null) {
+            val blocking = (info.problems + Installer.validateSelection(info, item.effectiveSelection()))
+                .filter { it.blocking }
+            // A missing-ABI note from parsing is only blocking while no matching split is
+            // selected; validateSelection already re-checks that against the manual choice.
+            val stillBlocking = blocking.filterNot {
+                it.title == "No matching processor split" &&
+                    Installer.validateSelection(info, item.effectiveSelection())
+                        .none { p -> p.title == "Missing processor split" }
+            }
+            if (stillBlocking.isNotEmpty()) {
+                item.state = QState.FAILED
+                item.stage = InstallStage.FAILED
+                item.problem = stillBlocking.first()
+                item.message = stillBlocking.first().title
+                return false
+            }
+        } else if (item.problem != null) {
+            item.state = QState.FAILED
+            item.stage = InstallStage.FAILED
+            item.message = item.problem!!.title
+            return false
+        }
+        item.finishing = info != null && (info.obbs.isNotEmpty() || item.cloneRequested || item.deleteAfterInstall)
         val done = CompletableDeferred<Boolean>()
         item.result = done
         val ok = withContext(Dispatchers.IO) {
             try {
-                writeSession(ctx, item)
+                writeSession(ctx, item, info)
                 true
             } catch (e: Exception) {
                 item.state = QState.FAILED
-                item.message = e.message ?: "Could not read this file"
+                item.stage = InstallStage.FAILED
+                item.progress = -1f
+                item.problem = InstallProblem(
+                    "Could not prepare the install",
+                    e.message ?: "The file could not be read.",
+                    "Check the file still exists and the download finished, then retry."
+                )
+                item.message = item.problem!!.title
                 false
             }
         }
-        if (!ok) return false
-        if (done.isCompleted) return done.await()
-        item.state = QState.CONFIRM
-        item.message = "Waiting for you to tap Install…"
-        // generous wait: the person has to look at the system dialog
-        return withTimeoutOrNull(10 * 60_000L) { done.await() } ?: run {
-            if (item.state != QState.DONE) { item.state = QState.FAILED; item.message = "No answer from the installer" }
-            false
+        if (!ok) {
+            item.finishing = false
+            return false
         }
+        val installed = if (done.isCompleted) done.await() else {
+            item.state = QState.CONFIRM
+            item.stage = InstallStage.CONFIRM
+            item.progress = -1f
+            item.message = "Waiting for you to tap Install…"
+            // generous wait: the person has to look at the system dialog
+            withTimeoutOrNull(10 * 60_000L) { done.await() } ?: run {
+                if (item.state != QState.DONE) {
+                    item.state = QState.FAILED
+                    item.stage = InstallStage.FAILED
+                    item.problem = InstallProblem(
+                        "No answer from the installer",
+                        "Android's installer did not report back.",
+                        "Tap Install again; if a system window is open, finish or cancel it first."
+                    )
+                    item.message = item.problem!!.title
+                }
+                false
+            }
+        }
+        if (!installed) {
+            item.finishing = false
+            return false
+        }
+        // Post-install work: OBB expansion files, delete-after-install, clone hand-off.
+        if (info != null && info.obbs.isNotEmpty()) {
+            item.stage = InstallStage.INSTALLING
+            item.message = "Copying expansion (OBB) files…"
+            item.obbMessage = withContext(Dispatchers.IO) {
+                Installer.copyObbs(ctx, item, info) { fraction, text ->
+                    item.progress = fraction
+                    item.message = text
+                }
+            }
+        }
+        if (item.deleteAfterInstall) {
+            val deleted = withContext(Dispatchers.IO) {
+                val f = item.file
+                f != null && f.exists() && try { f.delete() } catch (_: Exception) { false }
+            }
+            item.message = if (deleted) "Installed · installer file deleted" else "Installed"
+            item.deleteAfterInstall = false
+        }
+        if (item.cloneRequested && info != null) {
+            item.cloneRequested = false
+            val pkg = info.packageName
+            val app = pkg?.let { withContext(Dispatchers.IO) { Installer.installedApp(ctx, it) } }
+            item.message = when {
+                app == null -> "Installed, but the clone could not start: the app was not found after installing."
+                else -> {
+                    val blocked = com.blacklabs.linkbin.clone.CloneEngine.blockedReason(ctx, app)
+                    if (blocked != null) "Installed. Clone not built: $blocked"
+                    else {
+                        Installer.startClone(ctx, app) { _, message -> item.message = message }
+                        "Installed · building clone…"
+                    }
+                }
+            }
+        }
+        item.progress = -1f
+        item.stage = InstallStage.DONE
+        item.state = QState.DONE
+        if (item.message.isBlank() || item.message == "Installed") item.message = "Installed"
+        item.finishing = false
+        return true
     }
 
     private fun open(ctx: Context, item: QItem): InputStream =
-        item.file?.inputStream() ?: ctx.contentResolver.openInputStream(item.uri!!) ?: throw IllegalStateException("Cannot open the file")
+        item.file?.inputStream() ?: ctx.contentResolver.openInputStream(item.uri!!)
+        ?: throw IllegalStateException("Cannot open the file")
 
-    private fun isBundle(name: String) = name.endsWith(".apks", true) || name.endsWith(".xapk", true) || name.endsWith(".apkm", true) || name.endsWith(".zip", true)
-
-    private fun writeSession(ctx: Context, item: QItem) {
+    private fun writeSession(ctx: Context, item: QItem, info: InstallerInfo?) {
         val installer = ctx.packageManager.packageInstaller
         val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL)
         if (Build.VERSION.SDK_INT >= 31) params.setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED)
+        val selected = info?.parts?.filter { it.id in item.effectiveSelection() }.orEmpty()
+        if (info != null && info.parts.isNotEmpty() && selected.isEmpty()) {
+            throw IllegalStateException("No APKs are selected")
+        }
+        val totalBytes = selected.sumOf { it.size }.takeIf { it > 0 }
+            ?: item.file?.length()?.takeIf { it > 0 }
+        if (totalBytes != null) params.setSize(totalBytes)
         val sid = installer.createSession(params)
         val session = installer.openSession(sid)
         try {
-            val supported = Build.SUPPORTED_ABIS.toList()
-            val density = ctx.resources.displayMetrics.densityDpi
+            item.stage = InstallStage.WRITING
             var index = 0
-            fun write(input: InputStream, size: Long = -1) {
-                input.use { source ->
+            var written = 0L
+            fun write(name: String, size: Long, openInput: () -> InputStream) {
+                item.message = if (selected.size > 1) "Writing split ${index + 1} of ${selected.size} · $name"
+                else "Writing $name…"
+                openInput().use { source ->
                     session.openWrite("part${index++}.apk", 0, size).use { output ->
-                        source.copyTo(output)
+                        val buffer = ByteArray(256 * 1024)
+                        while (true) {
+                            val read = source.read(buffer)
+                            if (read < 0) break
+                            output.write(buffer, 0, read)
+                            written += read
+                            if (totalBytes != null && totalBytes > 0) {
+                                item.progress = (written.toFloat() / totalBytes).coerceIn(0f, 1f)
+                            }
+                        }
                         session.fsync(output)
                     }
                 }
             }
             when {
-                item.parts.isNotEmpty() -> {
-                    val selected = selectParts(item.parts.map { it.name }, supported, density)
-                    selected.forEach { name -> write(open(ctx, item.parts.single { it.name == name })) }
+                info != null && selected.isNotEmpty() && item.parts.isNotEmpty() -> {
+                    // Grouped loose APKs: part ids are part:<index>:<name>.
+                    for (part in selected) {
+                        val partIndex = part.id.removePrefix("part:").substringBefore(':').toIntOrNull()
+                        val source = partIndex?.let { item.parts.getOrNull(it) }
+                            ?: throw IllegalStateException("Split ${part.displayName} is missing")
+                        write(part.displayName, part.size) { open(ctx, source) }
+                    }
                 }
-                isBundle(item.name) -> {
+                info != null && selected.isNotEmpty() && Installer.isBundleName(item.name) -> {
+                    val bundle = item.file ?: info.materialized
+                        ?: throw IllegalStateException("Cannot reopen the bundle")
+                    ZipFile(bundle).use { zip ->
+                        for (part in selected) {
+                            val entry = zip.getEntry(part.entryName)
+                                ?: throw IllegalStateException("Split ${part.displayName} is missing from the bundle")
+                            write(part.displayName, entry.size) { zip.getInputStream(entry) }
+                        }
+                    }
+                }
+                info != null && selected.isNotEmpty() -> {
+                    val part = selected.first()
+                    write(part.displayName, part.size) {
+                        info.materialized?.inputStream() ?: open(ctx, item)
+                    }
+                }
+                item.parts.isNotEmpty() -> {
+                    // Unparsed fallback (should not happen; performInstall parses first).
+                    val names = selectParts(
+                        item.parts.map { it.name }, Build.SUPPORTED_ABIS.toList(),
+                        ctx.resources.displayMetrics.densityDpi
+                    )
+                    names.forEach { name ->
+                        val source = item.parts.single { it.name == name }
+                        write(name, -1) { open(ctx, source) }
+                    }
+                }
+                Installer.isBundleName(item.name) -> {
                     val tmp = if (item.file == null) File.createTempFile("bundle", ".zip", ctx.cacheDir) else null
                     try {
                         if (tmp != null) open(ctx, item).use { input -> tmp.outputStream().use { input.copyTo(it) } }
                         ZipFile(tmp ?: requireNotNull(item.file)).use { zip ->
                             val names = zip.entries().asSequence().filterNot { it.isDirectory }.map { it.name }.toList()
-                            val selected = selectParts(names, supported, density)
-                            for (name in selected) {
+                            val chosen = selectParts(names, Build.SUPPORTED_ABIS.toList(), ctx.resources.displayMetrics.densityDpi)
+                            for (name in chosen) {
                                 val entry = zip.getEntry(name)
-                                write(zip.getInputStream(entry), entry.size)
+                                write(name.substringAfterLast('/'), entry.size) { zip.getInputStream(entry) }
                             }
                         }
                     } finally { tmp?.delete() }
                 }
-                else -> write(open(ctx, item))
+                else -> write(item.name, item.file?.length() ?: -1) { open(ctx, item) }
             }
+            item.stage = InstallStage.INSTALLING
+            item.progress = -1f
+            item.message = "Handing over to Android…"
             val intent = Intent(ctx, InstallReceiver::class.java).setAction(ACTION).putExtra("qid", item.id).setPackage(ctx.packageName)
             val flags = PendingIntent.FLAG_UPDATE_CURRENT or (if (Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_MUTABLE else 0)
             val pending = PendingIntent.getBroadcast(ctx, sid, intent, flags)
             session.commit(pending.intentSender)
         } catch (e: Exception) {
-            session.abandon()
+            try { session.abandon() } catch (_: Exception) { }
             throw e
         } finally {
             session.close()
@@ -423,30 +652,38 @@ object InstallQueue {
         when (status) {
             PackageInstaller.STATUS_PENDING_USER_ACTION -> {
                 item.state = QState.CONFIRM
+                item.stage = InstallStage.CONFIRM
+                item.progress = -1f
                 item.message = "Tap Install in the system window"
                 item.confirmation = confirm
                 if (confirm == null) {
                     item.state = QState.FAILED
-                    item.message = "Android did not provide a confirmation window"
+                    item.stage = InstallStage.FAILED
+                    item.problem = InstallProblem(
+                        "No confirmation window",
+                        "Android did not provide a confirmation window for this install.",
+                        "Retry; if it keeps happening, restart the phone and try again."
+                    )
+                    item.message = item.problem!!.title
                     item.result?.complete(false)
                 } else {
                     try { ctx.startActivity(confirm.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (_: Exception) { }
                 }
             }
             PackageInstaller.STATUS_SUCCESS -> {
-                item.state = QState.DONE; item.message = "Installed"; item.result?.complete(true)
+                item.state = QState.DONE
+                item.stage = InstallStage.DONE
+                item.progress = -1f
+                item.message = "Installed"
+                item.result?.complete(true)
             }
             else -> {
+                val problem = Installer.errorFor(status, msg, item.info)
                 item.state = QState.FAILED
-                item.message = when (status) {
-                    PackageInstaller.STATUS_FAILURE_ABORTED -> "Cancelled"
-                    PackageInstaller.STATUS_FAILURE_BLOCKED -> "Blocked by the phone"
-                    PackageInstaller.STATUS_FAILURE_CONFLICT -> "Conflicts with an installed app (different signature?)"
-                    PackageInstaller.STATUS_FAILURE_INCOMPATIBLE -> "Not compatible with this phone"
-                    PackageInstaller.STATUS_FAILURE_INVALID -> msg?.take(180) ?: "Check that the base APK and all required splits match"
-                    PackageInstaller.STATUS_FAILURE_STORAGE -> "Not enough storage"
-                    else -> msg ?: "Install failed"
-                }
+                item.stage = InstallStage.FAILED
+                item.progress = -1f
+                item.problem = problem
+                item.message = problem.title
                 item.result?.complete(false)
             }
         }

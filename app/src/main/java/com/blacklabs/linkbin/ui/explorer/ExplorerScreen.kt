@@ -73,8 +73,11 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import coil.compose.AsyncImage
 import com.blacklabs.linkbin.VaultViewModel
 import com.blacklabs.linkbin.data.FileEntity
+import com.blacklabs.linkbin.explorer.ConflictPolicy
 import com.blacklabs.linkbin.explorer.FileOps
+import com.blacklabs.linkbin.explorer.TransferProgress
 import com.blacklabs.linkbin.ui.common.AlertDialog
+import com.blacklabs.linkbin.ui.common.IconPickerDialog
 import com.blacklabs.linkbin.ui.common.sizeText
 import com.blacklabs.linkbin.ui.settings.PageHeader
 import com.blacklabs.linkbin.ui.theme.LocalLook
@@ -105,6 +108,7 @@ private fun iconFor(f: File): Pair<ImageVector, Color> {
 
 private fun isImage(f: File) = f.extension.lowercase() in setOf("jpg", "jpeg", "png", "gif", "webp", "bmp", "heic")
 private fun isArchive(f: File) = com.blacklabs.linkbin.archive.Archives.supported(f.name)
+private fun isInstallable(f: File) = f.isFile && com.blacklabs.linkbin.apps.Installer.isInstallableName(f.name)
 
 /** A full file explorer for every file on the phone, with a simple Basic mode and an Advanced (MT Manager-style) mode. */
 @Composable
@@ -127,9 +131,15 @@ fun ExplorerScreen(vm: VaultViewModel) {
     var refresh by remember { mutableIntStateOf(0) }
     var hidden by remember { mutableStateOf(prefs.custom("fx.hidden", "") == "1") }
     var sort by remember { mutableStateOf(prefs.custom("fx.sort", "name")) }
-    var grid by remember { mutableStateOf(prefs.custom("fx.grid", "") == "1") }
+    var view by remember { mutableStateOf(prefs.custom("fx.view", if (prefs.custom("fx.grid", "") == "1") "grid" else "list")) }
+    var foldersFirst by remember { mutableStateOf(prefs.custom("fx.foldersFirst", "1") == "1") }
     var selected by remember { mutableStateOf(setOf<String>()) }
     var clip by remember { mutableStateOf<Pair<List<File>, Boolean>?>(null) }   // files, isCut
+    var pasteProgress by remember { mutableStateOf<TransferProgress?>(null) }
+    var pasting by remember { mutableStateOf(false) }
+    var pasteCut by remember { mutableStateOf(false) }
+    var conflictNames by remember { mutableStateOf<List<String>?>(null) }
+    var iconForFolder by remember { mutableStateOf<File?>(null) }
     var busy by remember { mutableStateOf<String?>(null) }
     var menu by remember { mutableStateOf(false) }
     var searchQ by remember { mutableStateOf<String?>(null) }
@@ -140,6 +150,34 @@ fun ExplorerScreen(vm: VaultViewModel) {
     fun go(p: String?) { path = p; selected = emptySet(); searchQ = null; kind = null; if (p != null) { if (tabs.isEmpty()) tabs.add(p) else tabs[tabIndex.coerceIn(0, tabs.lastIndex)] = p; prefs.saveCustom("fx.last", p) } }
     fun run(label: String, block: suspend () -> Unit) {
         scope.launch { busy = label; try { withContext(Dispatchers.IO) { block() } } catch (e: Exception) { vm.say(e.message ?: "Failed") }; busy = null; selected = emptySet(); refresh++ }
+    }
+    /** Pastes the clipboard into the open folder, asking about name clashes first when there are any. */
+    fun paste(policy: ConflictPolicy?) {
+        val (list, cut) = clip ?: return
+        val dir = path?.let { File(it) } ?: return
+        if (cut && isInsideAny(dir, list.filter { it.isDirectory })) { vm.say("A folder cannot be moved into itself"); return }
+        if (policy == null) {
+            val clashes = FileOps.conflicts(list, dir)
+            if (clashes.isNotEmpty()) { conflictNames = clashes; return }
+        }
+        conflictNames = null
+        clip = null
+        pasting = true; pasteCut = cut; pasteProgress = null
+        scope.launch {
+            val result = try {
+                withContext(Dispatchers.IO) {
+                    val onProgress: (TransferProgress) -> Unit = { p -> pasteProgress = p }
+                    if (cut) FileOps.moveWithProgress(list, dir, policy ?: ConflictPolicy.KEEP_BOTH, onProgress)
+                    else FileOps.copyWithProgress(list, dir, policy ?: ConflictPolicy.KEEP_BOTH, onProgress)
+                }
+            } catch (e: Exception) { vm.say(e.message ?: "Paste failed"); null }
+            pasting = false; pasteProgress = null; refresh++
+            if (result != null) vm.say(buildString {
+                append("${result.done} item(s) ${if (cut) "moved" else "copied"}")
+                if (result.skipped > 0) append(" · ${result.skipped} skipped")
+                if (result.failed > 0) append(" · ${result.failed} failed")
+            })
+        }
     }
     BackHandler {
         when {
@@ -159,6 +197,7 @@ fun ExplorerScreen(vm: VaultViewModel) {
     }
 
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+      Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
             PageHeader("File explorer", if (mode == "basic") "Storage & categories" else "Tabs & file operations", onBack = { vm.page = null }) {
                 Row(Modifier.clip(RoundedCornerShape(20.dp)).background(MaterialTheme.colorScheme.surfaceContainerHigh)) {
@@ -197,12 +236,14 @@ fun ExplorerScreen(vm: VaultViewModel) {
                 }
                 val list = files
                 if (list == null) Box(Modifier.fillMaxWidth().padding(40.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
-                else FileList(list, selected, grid || k == "image" || k == "video", onTap = { f ->
+                else FileList(list, selected, if (view == "compact") "compact" else if (view == "grid" || k == "image" || k == "video") "grid" else "list", prefs, showParent = true, onTap = { f ->
                     if (selected.isNotEmpty()) selected = if (f.path in selected) selected - f.path else selected + f.path
+                    else if (isInstallable(f)) com.blacklabs.linkbin.apps.InstallQueue.addFiles(listOf(f to f.name))
                     else if (isArchive(f)) archive = f else if (!FileOps.openWith(ctx, f)) vm.say("No app can open this file")
                 }, onLong = { f -> selected = selected + f.path }, modifier = Modifier.weight(1f))
                 if (selected.isNotEmpty()) ActionBar(ctx, vm, selected, onClear = { selected = emptySet() }, onCopy = { clip = selected.map { File(it) } to false; selected = emptySet(); vm.say("Copied · open a folder and Paste") },
-                    onCut = { clip = selected.map { File(it) } to true; selected = emptySet(); vm.say("Cut · open a folder and Paste") }, onDelete = { ask = "delete" }, onMore = { ask = it })
+                    onCut = { clip = selected.map { File(it) } to true; selected = emptySet(); vm.say("Cut · open a folder and Paste") }, onDelete = { ask = "delete" },
+                    onSelectAll = { selected = (files ?: emptyList()).map { it.path }.toSet() }, onMore = { ask = it })
                 return@Column
             }
 
@@ -230,31 +271,32 @@ fun ExplorerScreen(vm: VaultViewModel) {
             // path bar
             Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = { if (path == root) { if (mode == "basic") go(null) } else go(dir.parent) }) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Up") }
-                if (searchQ != null) OutlinedTextField(searchQ ?: "", { searchQ = it }, singleLine = true, placeholder = { Text("Search in ${dir.name.ifBlank { "storage" }}") }, modifier = Modifier.weight(1f))
-                else LazyRow(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically) {
-                    val rel = dir.path.removePrefix(root).trim('/')
-                    val parts = if (rel.isEmpty()) emptyList() else rel.split('/')
-                    item { Text("Internal", Modifier.clip(RoundedCornerShape(8.dp)).clickable { go(root) }.padding(6.dp), fontSize = 13.sp, color = MaterialTheme.colorScheme.primary) }
-                    items(parts.size) { i ->
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Rounded.ChevronRight, null, Modifier.size(14.dp))
-                            Text(parts[i], Modifier.clip(RoundedCornerShape(8.dp)).clickable { go(root + "/" + parts.take(i + 1).joinToString("/")) }.padding(6.dp), fontSize = 13.sp,
-                                fontWeight = if (i == parts.lastIndex) FontWeight.Bold else FontWeight.Normal)
-                        }
-                    }
-                }
+                if (searchQ != null) OutlinedTextField(searchQ ?: "", { searchQ = it }, singleLine = true, placeholder = { Text("Search in ${dir.name.ifBlank { "storage" }} and below") },
+                    trailingIcon = { if (!searchQ.isNullOrEmpty()) IconButton(onClick = { searchQ = "" }) { Icon(Icons.Rounded.Close, "Clear search") } },
+                    modifier = Modifier.weight(1f))
+                else BreadcrumbBar(
+                    dir.path,
+                    remember { FileOps.volumes(ctx).map { (if (it.path == root) "Internal" else it.name) to it.path } },
+                    Modifier.weight(1f)
+                ) { go(it) }
                 IconButton(onClick = { searchQ = if (searchQ == null) "" else null }) { Icon(Icons.Rounded.Search, "Search") }
                 Box {
                     IconButton(onClick = { menu = true }) { Icon(Icons.Rounded.MoreVert, "More") }
                     DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                         DropdownMenuItem(text = { Text("New folder") }, leadingIcon = { Icon(Icons.Rounded.CreateNewFolder, null) }, onClick = { menu = false; ask = "newfolder" })
                         DropdownMenuItem(text = { Text("New file") }, leadingIcon = { Icon(Icons.Rounded.NoteAdd, null) }, onClick = { menu = false; ask = "newfile" })
-                        DropdownMenuItem(text = { Text(if (grid) "List view" else "Grid view") }, leadingIcon = { Icon(if (grid) Icons.Rounded.ViewList else Icons.Rounded.GridView, null) },
-                            onClick = { menu = false; grid = !grid; prefs.saveCustom("fx.grid", if (grid) "1" else "") })
-                        listOf("name" to "Sort by name", "size" to "Sort by size", "date" to "Sort by date", "type" to "Sort by type").forEach { (k, l) ->
-                            DropdownMenuItem(text = { Text((if (sort == k) "✓ " else "") + l) }, onClick = { menu = false; sort = k; prefs.saveCustom("fx.sort", k) })
+                        ViewModes.forEach { (k, l) ->
+                            DropdownMenuItem(text = { Text((if (view == k) "✓ " else "") + "$l view") },
+                                onClick = { menu = false; view = k; prefs.saveCustom("fx.view", k) })
                         }
-                        if (mode == "advanced") DropdownMenuItem(text = { Text((if (hidden) "✓ " else "") + "Show hidden files") }, onClick = { menu = false; hidden = !hidden; prefs.saveCustom("fx.hidden", if (hidden) "1" else "") })
+                        SortModes.forEach { (k, l) ->
+                            DropdownMenuItem(text = { Text((if (sort == k) "✓ " else "") + "Sort by ${l.lowercase()}") }, onClick = { menu = false; sort = k; prefs.saveCustom("fx.sort", k) })
+                        }
+                        DropdownMenuItem(text = { Text((if (foldersFirst) "✓ " else "") + "Folders first") },
+                            onClick = { menu = false; foldersFirst = !foldersFirst; prefs.saveCustom("fx.foldersFirst", if (foldersFirst) "1" else "") })
+                        DropdownMenuItem(text = { Text((if (hidden) "✓ " else "") + "Show hidden files") }, onClick = { menu = false; hidden = !hidden; prefs.saveCustom("fx.hidden", if (hidden) "1" else "") })
+                        if (dir.isDirectory) DropdownMenuItem(text = { Text("Folder icon…") }, leadingIcon = { Icon(Icons.Rounded.Folder, null) },
+                            onClick = { menu = false; iconForFolder = dir })
                         DropdownMenuItem(text = { Text(if (dir.path in bookmarks) "Remove bookmark" else "Bookmark this folder") }, leadingIcon = { Icon(Icons.Rounded.Bookmark, null) }, onClick = {
                             menu = false
                             prefs.saveCustom("fx.bookmarks", (if (dir.path in bookmarks) bookmarks - dir.path else bookmarks + dir.path).joinToString("\n"))
@@ -266,24 +308,29 @@ fun ExplorerScreen(vm: VaultViewModel) {
                     }
                 }
             }
-            val q = searchQ
-            val files by produceState<List<File>?>(null, dir.path, refresh, hidden, sort, q) {
-                value = withContext(Dispatchers.IO) { if (!q.isNullOrBlank()) FileOps.search(dir, q) else FileOps.sort(FileOps.list(dir, hidden), sort) }
+            // storage roots: internal, SD/USB volumes and the well-known folders
+            val places = remember {
+                FileOps.volumes(ctx).map { (if (it.path == root) "Internal" else it.name) to it.path } + FileOps.quickPlaces()
             }
-            clip?.let { (list, cut) ->
-                Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.inverseSurface, modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp)) {
-                    Row(Modifier.padding(start = 14.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text("${list.size} ${if (cut) "to move" else "to copy"}", Modifier.weight(1f), color = MaterialTheme.colorScheme.inverseOnSurface, fontSize = 13.sp)
-                        TextButton(onClick = { clip = null }) { Text("Cancel", color = MaterialTheme.colorScheme.inverseOnSurface) }
-                        TextButton(onClick = {
-                            val (l, c) = clip!!; clip = null
-                            run(if (c) "Moving…" else "Copying…") {
-                                var bad = 0
-                                l.forEach { f -> if (!(if (c) FileOps.move(f, dir) else FileOps.copy(f, dir))) bad++ }
-                                withContext(Dispatchers.Main) { vm.say(if (bad == 0) "Done" else "$bad item(s) could not be ${if (c) "moved" else "copied"}") }
-                            }
-                        }) { Text("Paste here", color = MaterialTheme.colorScheme.inversePrimary, fontWeight = FontWeight.Bold) }
-                    }
+            LazyRow(contentPadding = PaddingValues(horizontal = 12.dp, vertical = 2.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                items(places) { (label, target) ->
+                    ToolPill(selected = dir.path == target, onClick = { go(target) }, label = { Text(label) },
+                        leadingIcon = { Icon(if (target == root) Icons.Rounded.SdStorage else Icons.Rounded.Folder, null, Modifier.size(15.dp)) })
+                }
+            }
+            ViewOptionsRow(view, sort,
+                onView = { view = it; prefs.saveCustom("fx.view", it) },
+                onSort = { sort = it; prefs.saveCustom("fx.sort", it) }) {
+                ToolPill(selected = foldersFirst, onClick = { foldersFirst = !foldersFirst; prefs.saveCustom("fx.foldersFirst", if (foldersFirst) "1" else "") },
+                    label = { Text("Folders first") })
+                ToolPill(selected = hidden, onClick = { hidden = !hidden; prefs.saveCustom("fx.hidden", if (hidden) "1" else "") },
+                    label = { Text("Hidden") })
+            }
+            val q = searchQ
+            val files by produceState<List<File>?>(null, dir.path, refresh, hidden, sort, foldersFirst, q) {
+                value = withContext(Dispatchers.IO) {
+                    if (!q.isNullOrBlank()) FileOps.sort(FileOps.search(dir, q, hidden = hidden), sort, foldersFirst)
+                    else FileOps.sort(FileOps.list(dir, hidden), sort, foldersFirst)
                 }
             }
             var filter by remember(dir.path, q) { mutableStateOf("All") }
@@ -308,6 +355,10 @@ fun ExplorerScreen(vm: VaultViewModel) {
                 }
             }
             val visible = list
+            if (!q.isNullOrBlank() && visible != null) Text(
+                "${visible.size} result(s) in ${dir.name.ifBlank { "storage" }} and below",
+                Modifier.padding(horizontal = 16.dp, vertical = 2.dp), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
             if (visible == null) Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
             else if (visible.isEmpty()) Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -315,24 +366,51 @@ fun ExplorerScreen(vm: VaultViewModel) {
                     Text(if (filter != "All") "No matches · Try All" else if (q.isNullOrBlank()) "This folder is empty" else "Nothing found", color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
-            else FileList(visible, selected, grid, onTap = { f ->
+            else FileList(visible, selected, view, prefs, showParent = !q.isNullOrBlank(), onTap = { f ->
                 when {
                     selected.isNotEmpty() -> selected = if (f.path in selected) selected - f.path else selected + f.path
                     f.isDirectory -> go(f.path)
+                    isInstallable(f) -> com.blacklabs.linkbin.apps.InstallQueue.addFiles(listOf(f to f.name))
                     isArchive(f) -> archive = f
-                    f.extension.lowercase() in setOf("apk", "apks", "xapk", "apkm") -> com.blacklabs.linkbin.apps.InstallQueue.addFiles(listOf(f to f.name))
                     else -> if (!FileOps.openWith(ctx, f)) vm.say("No app can open this file")
                 }
             }, onLong = { f -> selected = selected + f.path }, modifier = Modifier.weight(1f))
             if (selected.isNotEmpty()) ActionBar(ctx, vm, selected, onClear = { selected = emptySet() },
                 onCopy = { clip = selected.map { File(it) } to false; selected = emptySet() }, onCut = { clip = selected.map { File(it) } to true; selected = emptySet() },
-                onDelete = { ask = "delete" }, onMore = { ask = it })
+                onDelete = { ask = "delete" }, onSelectAll = { selected = (visible ?: emptyList()).map { it.path }.toSet() }, onMore = { ask = it })
         }
+        // Floating paste bar: stays while browsing anywhere until pasted or cancelled.
+        clip?.let { (list, cut) ->
+            FxPasteBar(
+                count = list.size, cut = cut,
+                destination = path?.let { if (it == root) "Internal" else File(it).name.ifBlank { "Internal" } },
+                modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding()
+                    .padding(start = 12.dp, end = 12.dp, bottom = if (selected.isNotEmpty()) 84.dp else 14.dp)
+                    .fillMaxWidth(),
+                onCancel = { clip = null },
+                onPaste = { paste(null) }
+            )
+        }
+      }
     }
 
     // ---------------- dialogs
     val here = path?.let { File(it) }
     val sel = selected.map { File(it) }
+    conflictNames?.let { names ->
+        ConflictDialog(names, clip?.second == true, onDismiss = { conflictNames = null }) { policy -> paste(policy) }
+    }
+    if (pasting) TransferProgressDialog(if (pasteCut) "Moving…" else "Copying…", pasteProgress)
+    iconForFolder?.let { folder ->
+        val chosen = FolderIconStore.get(prefs, folder.path)
+        IconPickerDialog(
+            current = chosen?.first ?: "", currentColor = chosen?.second ?: 0L,
+            initialQuery = folder.name, onDismiss = { iconForFolder = null }
+        ) { key, color ->
+            FolderIconStore.save(prefs, folder.path, key, color)
+            vm.say(if (key.isBlank()) "Default folder icon" else "Folder icon set")
+        }
+    }
     when (ask) {
         "newfolder", "newfile", "rename", "zip" -> {
             var name by remember(ask) { mutableStateOf(if (ask == "rename") sel.firstOrNull()?.name ?: "" else if (ask == "zip") (sel.firstOrNull()?.nameWithoutExtension ?: "archive") else "") }
@@ -344,7 +422,10 @@ fun ExplorerScreen(vm: VaultViewModel) {
                     Column {
                         OutlinedTextField(name, { name = it }, singleLine = true, label = { Text("Name") })
                         if (ask == "zip") Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(top = 8.dp).horizontalScroll(rememberScrollState())) {
-                            com.blacklabs.linkbin.archive.Archives.makeFormats.forEach { (f, _) -> ToolPill(selected = fmt == f, onClick = { fmt = f }, label = { Text(f.uppercase()) }) }
+                            com.blacklabs.linkbin.archive.Archives.makeFormats.forEach { (f, _) ->
+                                ToolPill(selected = fmt == f, onClick = { fmt = f },
+                                    label = { Text(when (f) { "zip" -> "ZIP"; "7z" -> "7z"; "tar" -> "TAR"; "tar.gz" -> "TAR.GZ"; else -> f.uppercase() }) })
+                            }
                         }
                     }
                 },
@@ -375,18 +456,27 @@ fun ExplorerScreen(vm: VaultViewModel) {
         "info" -> {
             val f = sel.firstOrNull()
             val size by produceState(-1L, f) { value = withContext(Dispatchers.IO) { f?.let { FileOps.sizeOf(it) } ?: 0L } }
+            val deepCount by produceState(-1, f) { value = withContext(Dispatchers.IO) { f?.let { FileOps.countRecursive(it) } ?: 0 } }
             val md5 by produceState("", f) { value = withContext(Dispatchers.IO) { if (f != null && f.isFile && f.length() < 300L * 1024 * 1024) FileOps.md5(f) else "" } }
             AlertDialog(
                 onDismissRequest = { ask = null },
-                title = { Text(f?.name ?: "Details") },
+                title = { Text(f?.name ?: "Properties") },
                 text = {
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         if (f != null) {
-                            Text("Where: ${f.parent}", fontSize = 13.sp)
-                            Text("Size: " + if (size < 0) "counting…" else sizeText(size), fontSize = 13.sp)
-                            if (f.isDirectory) Text("Items: ${FileOps.countIn(f)}", fontSize = 13.sp)
-                            Text("Changed: " + DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(f.lastModified())), fontSize = 13.sp)
-                            Text("Can read: ${f.canRead()} · can write: ${f.canWrite()} · hidden: ${f.isHidden}", fontSize = 13.sp)
+                            Text("Type: " + if (f.isDirectory) "Folder" else FileOps.mimeOf(f), fontSize = 13.sp)
+                            Text("Path: ${f.path}", fontSize = 13.sp)
+                            Text("Size: " + if (size < 0) "counting…" else sizeText(size) + if (f.isDirectory) " (everything inside)" else "", fontSize = 13.sp)
+                            if (f.isDirectory) Text(
+                                "Items: ${FileOps.countIn(f)} here" + if (deepCount >= 0) " · $deepCount in total" else " · counting total…",
+                                fontSize = 13.sp
+                            )
+                            Text("Modified: " + DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(f.lastModified())), fontSize = 13.sp)
+                            Text(
+                                "Permissions: " + (if (f.canRead()) "read " else "") + (if (f.canWrite()) "write " else "") +
+                                    (if (f.canExecute()) "execute" else "") + if (f.isHidden) " · hidden" else "",
+                                fontSize = 13.sp
+                            )
                             if (md5.isNotBlank()) Text("MD5: $md5", fontSize = 12.sp)
                         }
                     }
@@ -394,12 +484,17 @@ fun ExplorerScreen(vm: VaultViewModel) {
                 confirmButton = { TextButton(onClick = { ask = null }) { Text("Close") } }
             )
         }
-        "unzip" -> { ask = null; val a = sel.firstOrNull(); if (a != null) run("Unpacking…") { val base = a.nameWithoutExtension.removeSuffix(".tar").trim('.').ifBlank { "Archive" }
+        "unzip", "unzipFolder" -> { ask = null; val a = sel.firstOrNull(); if (a != null) run("Unpacking…") { val base = a.nameWithoutExtension.removeSuffix(".tar").trim('.').ifBlank { "Archive" }
             var out = File(a.parentFile, base)
             var suffix = 1
             while (out.exists()) out = File(a.parentFile, "$base (${suffix++})")
             require(out.mkdir()) { "Cannot create folder" }
-            FileOps.extract(a, out) } }
+            val n = FileOps.extract(a, out)
+            withContext(Dispatchers.Main) { vm.say("Unpacked $n file(s) into ${out.name}") } } }
+        "unzipHere" -> { ask = null; val a = sel.firstOrNull(); if (a != null) run("Unpacking…") {
+            val n = FileOps.extract(a, a.parentFile ?: File(root))
+            withContext(Dispatchers.Main) { vm.say("Unpacked $n file(s) here") } } }
+        "foldericon" -> { ask = null; iconForFolder = sel.firstOrNull { it.isDirectory } }
         "tolinkbin" -> { ask = null; vm.importFiles(sel.filter { it.isFile }.map { android.net.Uri.fromFile(it) }, null); selected = emptySet() }
     }
 }
@@ -481,8 +576,9 @@ private fun BasicHome(vm: VaultViewModel, bookmarks: List<String>, onOpen: (Stri
             Text("Bookmarks", fontWeight = FontWeight.Bold)
             bookmarks.forEach { b ->
                 Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(MaterialTheme.colorScheme.surfaceContainer).clickable { onOpen(b) }.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Rounded.Bookmark, null, tint = look.accent)
+                    FxFolderIcon(vm.prefs, b, 36.dp)
                     Text("  " + File(b).name, Modifier.weight(1f), maxLines = 1)
+                    Icon(Icons.Rounded.Bookmark, null, tint = look.accent)
                 }
             }
         }
@@ -491,8 +587,11 @@ private fun BasicHome(vm: VaultViewModel, bookmarks: List<String>, onOpen: (Stri
 }
 
 @Composable
-private fun FileList(list: List<File>, selected: Set<String>, grid: Boolean, onTap: (File) -> Unit, onLong: (File) -> Unit, modifier: Modifier) {
-    if (grid) LazyVerticalGrid(GridCells.Adaptive(100.dp), modifier.fillMaxWidth(), contentPadding = PaddingValues(10.dp),
+private fun FileList(
+    list: List<File>, selected: Set<String>, view: String, prefs: com.blacklabs.linkbin.data.Prefs,
+    showParent: Boolean, onTap: (File) -> Unit, onLong: (File) -> Unit, modifier: Modifier
+) {
+    if (view == "grid") LazyVerticalGrid(GridCells.Adaptive(100.dp), modifier.fillMaxWidth(), contentPadding = PaddingValues(10.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         items(list.size) { i ->
             val f = list[i]
@@ -504,39 +603,65 @@ private fun FileList(list: List<File>, selected: Set<String>, grid: Boolean, onT
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 Box(Modifier.size(76.dp).clip(RoundedCornerShape(12.dp)).background(col.copy(alpha = 0.14f)), contentAlignment = Alignment.Center) {
-                    if (isImage(f) || f.extension.lowercase() in setOf("mp4", "mkv", "mov", "webm")) AsyncImage(f, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-                    else Icon(ic, null, tint = col, modifier = Modifier.size(36.dp))
+                    when {
+                        isImage(f) || f.extension.lowercase() in setOf("mp4", "mkv", "mov", "webm") ->
+                            AsyncImage(f, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                        f.isDirectory -> FxFolderIcon(prefs, f.path, 52.dp)
+                        else -> Icon(ic, null, tint = col, modifier = Modifier.size(36.dp))
+                    }
+                    if (selected.isNotEmpty()) Icon(
+                        if (sel) Icons.Rounded.CheckCircle else Icons.Rounded.RadioButtonUnchecked, null,
+                        tint = if (sel) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
+                        modifier = Modifier.align(Alignment.TopEnd).size(20.dp)
+                    )
                 }
                 Text(f.name, fontSize = 11.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 4.dp))
+                if (showParent) Text(f.parent ?: "", fontSize = 9.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    textAlign = TextAlign.Center, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
     } else LazyColumn(modifier.fillMaxWidth(), contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)) {
         items(list, key = { it.path }) { f ->
             val sel = f.path in selected
             val (ic, col) = iconFor(f)
+            val compact = view == "compact"
             Row(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(if (sel) MaterialTheme.colorScheme.primaryContainer else Color.Transparent)
-                    .combinedClickable(onClick = { onTap(f) }, onLongClick = { onLong(f) }).padding(horizontal = 8.dp, vertical = 8.dp),
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(if (compact) 10.dp else 14.dp))
+                    .background(if (sel) MaterialTheme.colorScheme.primaryContainer else Color.Transparent)
+                    .combinedClickable(onClick = { onTap(f) }, onLongClick = { onLong(f) })
+                    .padding(horizontal = 8.dp, vertical = if (compact) 3.dp else 8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Box(Modifier.size(44.dp).clip(RoundedCornerShape(12.dp)).background(col.copy(alpha = 0.14f)), contentAlignment = Alignment.Center) {
-                    if (isImage(f)) AsyncImage(f, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) else Icon(ic, null, tint = col, modifier = Modifier.size(24.dp))
+                if (f.isDirectory) FxFolderIcon(prefs, f.path, if (compact) 30.dp else 44.dp)
+                else Box(Modifier.size(if (compact) 30.dp else 44.dp).clip(RoundedCornerShape(12.dp)).background(col.copy(alpha = 0.14f)), contentAlignment = Alignment.Center) {
+                    if (isImage(f)) AsyncImage(f, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                    else Icon(ic, null, tint = col, modifier = Modifier.size(if (compact) 18.dp else 24.dp))
                 }
                 Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
-                    Text(f.name, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = if (f.isDirectory) FontWeight.SemiBold else FontWeight.Normal)
-                    Text(
-                        (if (f.isDirectory) "${FileOps.countIn(f)} items" else sizeText(f.length())) + " · " + DateFormat.getDateInstance(DateFormat.SHORT).format(Date(f.lastModified())),
-                        fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant
+                    Text(f.name, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        fontWeight = if (f.isDirectory) FontWeight.SemiBold else FontWeight.Normal,
+                        fontSize = if (compact) 13.sp else 15.sp)
+                    if (!compact) Text(
+                        (if (f.isDirectory) "${FileOps.countIn(f)} items" else sizeText(f.length())) + " · " +
+                            DateFormat.getDateInstance(DateFormat.SHORT).format(Date(f.lastModified())) +
+                            if (showParent) " · " + (f.parent ?: "") else "",
+                        fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis
                     )
                 }
-                if (selected.isNotEmpty()) Icon(if (sel) Icons.Rounded.CheckCircle else Icons.Rounded.RadioButtonUnchecked, null, tint = if (sel) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline)
+                if (compact) Text(
+                    if (f.isDirectory) "${FileOps.countIn(f)}" else sizeText(f.length()),
+                    fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                if (selected.isNotEmpty()) Icon(if (sel) Icons.Rounded.CheckCircle else Icons.Rounded.RadioButtonUnchecked, null,
+                    tint = if (sel) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
+                    modifier = Modifier.padding(start = 8.dp))
             }
         }
     }
 }
 
 @Composable
-private fun ActionBar(ctx: android.content.Context, vm: VaultViewModel, selected: Set<String>, onClear: () -> Unit, onCopy: () -> Unit, onCut: () -> Unit, onDelete: () -> Unit, onMore: (String) -> Unit) {
+private fun ActionBar(ctx: android.content.Context, vm: VaultViewModel, selected: Set<String>, onClear: () -> Unit, onCopy: () -> Unit, onCut: () -> Unit, onDelete: () -> Unit, onSelectAll: () -> Unit, onMore: (String) -> Unit) {
     var more by remember { mutableStateOf(false) }
     val sel = selected.map { File(it) }
     Surface(tonalElevation = 3.dp, shadowElevation = 8.dp) {
@@ -549,11 +674,32 @@ private fun ActionBar(ctx: android.content.Context, vm: VaultViewModel, selected
             Box {
                 Bar(Icons.Rounded.MoreVert, "More") { more = true }
                 DropdownMenu(expanded = more, onDismissRequest = { more = false }) {
+                    DropdownMenuItem(text = { Text("Select all") }, onClick = { more = false; onSelectAll() })
                     if (sel.size == 1) DropdownMenuItem(text = { Text("Rename") }, onClick = { more = false; onMore("rename") })
-                    DropdownMenuItem(text = { Text("Compress") }, onClick = { more = false; onMore("zip") })
-                    if (sel.size == 1 && isArchive(sel[0])) DropdownMenuItem(text = { Text("Unpack here") }, onClick = { more = false; onMore("unzip") })
+                    if (sel.size == 1 && sel[0].isDirectory) DropdownMenuItem(text = { Text("Folder icon…") }, onClick = { more = false; onMore("foldericon") })
+                    if (sel.isNotEmpty() && sel.all { isInstallable(it) }) {
+                        DropdownMenuItem(text = { Text(if (sel.size == 1) "Install" else "Install ${sel.size} apps") }, onClick = {
+                            more = false; com.blacklabs.linkbin.apps.InstallQueue.addFiles(sel.map { it to it.name })
+                        })
+                    }
+                    if (sel.size == 1 && isInstallable(sel[0])) {
+                        DropdownMenuItem(text = { Text("Install as clone") }, onClick = {
+                            more = false; com.blacklabs.linkbin.apps.InstallQueue.addFiles(listOf(sel[0] to sel[0].name), clone = true)
+                        })
+                        if (com.blacklabs.linkbin.apps.Installer.isBundleName(sel[0].name)) {
+                            DropdownMenuItem(text = { Text("Extract bundle") }, onClick = {
+                                more = false
+                                com.blacklabs.linkbin.apps.Installer.extractFileAsync(ctx, sel[0]) { vm.say(it) }
+                            })
+                        }
+                    }
+                    DropdownMenuItem(text = { Text("Compress…") }, onClick = { more = false; onMore("zip") })
+                    if (sel.size == 1 && isArchive(sel[0])) {
+                        DropdownMenuItem(text = { Text("Extract here") }, onClick = { more = false; onMore("unzipHere") })
+                        DropdownMenuItem(text = { Text("Extract to folder") }, onClick = { more = false; onMore("unzipFolder") })
+                    }
                     DropdownMenuItem(text = { Text("Add to LinkBin") }, onClick = { more = false; onMore("tolinkbin") })
-                    if (sel.size == 1) DropdownMenuItem(text = { Text("Details") }, onClick = { more = false; onMore("info") })
+                    if (sel.size == 1) DropdownMenuItem(text = { Text("Properties") }, onClick = { more = false; onMore("info") })
                     if (sel.size == 1 && sel[0].isFile) DropdownMenuItem(text = { Text("Open with…") }, onClick = { more = false; if (!FileOps.openWith(ctx, sel[0])) vm.say("No app can open this file") })
                 }
             }

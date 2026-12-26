@@ -123,7 +123,7 @@ fun StylePicker(prefs: Prefs, initial: String = "tile.all", close: () -> Unit) {
 
 private val tileTargets = mapOf(
     "files" to "kinds:pdf,doc,sheet,image,video,audio", "docs" to "kinds:pdf,doc",
-    "links" to "tab:VAULT", "sheets" to "tab:OFFICE", "media" to "tab:MEDIA",
+    "clone" to "tab:CLONE", "links" to "tab:CLONE", "sheets" to "tab:OFFICE", "media" to "tab:MEDIA",
     "apps" to "tab:APPS", "backup" to "page:BACKUP", "chat" to "page:CHATS",
     "services" to "page:SERVICES", "cleaner" to "page:CLEANER", "explorer" to "page:FILEMANAGER",
     "passwords" to "page:PASSWORDS", "bins" to "tab:COLLECTIONS", "browser" to "web:https://www.google.com",
@@ -138,7 +138,7 @@ private fun tilePin(key: String): HomePin {
 }
 
 private fun appPins(prefs: Prefs) =
-    prefs.custom("apps.tiles", "").split(',').filter { it in tileTargets }.distinct()
+    prefs.custom("apps.tiles", "clone,passwords,speed,explorer,cleaner").split(',').filter { it in tileTargets }.distinct()
 
 @Composable
 internal fun TileActions(vm: VaultViewModel, key: String, close: () -> Unit) {

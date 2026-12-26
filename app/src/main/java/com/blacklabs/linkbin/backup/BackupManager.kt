@@ -6,6 +6,7 @@ import com.blacklabs.linkbin.data.ImportResult
 import com.blacklabs.linkbin.data.Repository
 import org.json.JSONObject
 import java.io.File
+import java.io.FilterInputStream
 import java.io.InputStream
 import java.net.HttpURLConnection
 import java.net.URL
@@ -24,6 +25,74 @@ data class DriveBackup(val id: String, val name: String, val modified: String, v
 
 /** Kept for older callers. */
 data class DriveInfo(val id: String, val modified: String)
+
+/** Where a restore has got to. */
+enum class RestoreStage { DOWNLOADING, VERIFYING, RESTORING, FINISHING }
+
+/**
+ * Real restore progress. [percent] is 0..100 when a byte total is known and
+ * -1 when it is not (the UI then shows an indeterminate bar, never a fake %).
+ */
+data class RestoreProgress(
+    val stage: RestoreStage,
+    val percent: Int = -1,
+    val bytesDone: Long = 0L,
+    val bytesTotal: Long = 0L,
+    val message: String = ""
+)
+
+/** Emits [RestoreProgress] at most every ~100 ms, or when the percent moves by 1. */
+internal class RestoreProgressReporter(
+    private val stage: RestoreStage,
+    private val totalBytes: Long,
+    private val onProgress: ((RestoreProgress) -> Unit)?,
+    private var message: String
+) {
+    private var lastAt = 0L
+    private var lastPercent = Int.MIN_VALUE
+    private var lastDone = -1L
+
+    fun report(done: Long, newMessage: String? = null, force: Boolean = false) {
+        if (onProgress == null) return
+        if (newMessage != null) message = newMessage
+        val percent = if (totalBytes > 0) ((done.coerceIn(0L, totalBytes) * 100) / totalBytes).toInt() else -1
+        val now = System.currentTimeMillis()
+        val moved = if (percent >= 0) kotlin.math.abs(percent - lastPercent) >= 1 else done != lastDone
+        if (!force && !moved && now - lastAt < 100) return
+        if (!force && now - lastAt < 100 && percent == lastPercent) return
+        lastAt = now
+        lastPercent = percent
+        lastDone = done
+        onProgress?.invoke(RestoreProgress(stage, percent, done, totalBytes.coerceAtLeast(0L), message))
+    }
+}
+
+/** Counts the bytes actually read through it and reports them. */
+internal class CountingInputStream(
+    delegate: InputStream,
+    private val reporter: RestoreProgressReporter?
+) : FilterInputStream(delegate) {
+    var count = 0L
+        private set
+
+    override fun read(): Int {
+        val b = super.read()
+        if (b >= 0) { count++; reporter?.report(count) }
+        return b
+    }
+
+    override fun read(buf: ByteArray, off: Int, len: Int): Int {
+        val n = super.read(buf, off, len)
+        if (n > 0) { count += n; reporter?.report(count) }
+        return n
+    }
+
+    override fun skip(n: Long): Long {
+        val skipped = super.skip(n)
+        if (skipped > 0) { count += skipped; reporter?.report(count) }
+        return skipped
+    }
+}
 
 object BackupManager {
 
@@ -71,9 +140,15 @@ object BackupManager {
             ?.map { LocalBackup(it, it.lastModified(), it.length()) } ?: emptyList()
 
     /** Older links-only JSON backup. */
-    suspend fun restoreLocal(repo: Repository, file: File, replace: Boolean): ImportResult {
+    suspend fun restoreLocal(
+        repo: Repository, file: File, replace: Boolean,
+        onProgress: ((RestoreProgress) -> Unit)? = null
+    ): ImportResult {
+        onProgress?.invoke(RestoreProgress(RestoreStage.RESTORING, -1, 0L, 0L, "Restoring links and folders…"))
         val text = file.readText(Charsets.UTF_8)
-        return if (replace) ImportExport.restoreAll(repo, text) else ImportExport.import(repo, text)
+        val result = if (replace) ImportExport.restoreAll(repo, text) else ImportExport.import(repo, text)
+        onProgress?.invoke(RestoreProgress(RestoreStage.FINISHING, 100, file.length(), file.length(), "Finishing…"))
+        return result
     }
 
     /** Kept for older callers: makes a full backup with the default count. */
@@ -170,18 +245,54 @@ object BackupManager {
         }
     }
 
-    /** Opens a Drive backup for reading (download stream). */
-    fun driveOpen(token: String, id: String): InputStream {
+    /**
+     * Opens a Drive backup for reading (download stream). When [onProgress] is
+     * given, bytes read are counted against the response content length
+     * (falling back to [expectedBytes] from the Drive listing).
+     */
+    fun driveOpen(
+        token: String, id: String,
+        onProgress: ((RestoreProgress) -> Unit)? = null,
+        expectedBytes: Long = 0L
+    ): InputStream {
         val c = open("https://www.googleapis.com/drive/v3/files/$id?alt=media", token, "GET")
         val code = c.responseCode
         if (code !in 200..299) throw Exception(driveError(code, c.errorStream?.bufferedReader()?.use { it.readText() }.orEmpty()))
-        return c.inputStream
+        if (onProgress == null) return c.inputStream
+        val total = c.contentLengthLong.takeIf { it > 0 } ?: expectedBytes
+        val reporter = RestoreProgressReporter(
+            RestoreStage.DOWNLOADING, total, onProgress, "Downloading from Google Drive…"
+        )
+        reporter.report(0L, force = true)
+        return CountingInputStream(c.inputStream, reporter)
+    }
+
+    /** Downloads a Drive backup into [dest], reporting real bytes against its size. */
+    fun driveDownload(
+        token: String, backup: DriveBackup, dest: File,
+        onProgress: ((RestoreProgress) -> Unit)? = null
+    ): File {
+        driveOpen(token, backup.id, onProgress, backup.size).use { input ->
+            dest.outputStream().use { output -> input.copyTo(output, 1 shl 16) }
+        }
+        onProgress?.invoke(
+            RestoreProgress(RestoreStage.DOWNLOADING, 100, dest.length(), backup.size.coerceAtLeast(dest.length()),
+                "Download complete")
+        )
+        return dest
     }
 
     /** Older links-only Drive backup. */
-    suspend fun driveRestoreLegacy(repo: Repository, token: String, id: String, replace: Boolean): ImportResult {
-        val text = driveOpen(token, id).bufferedReader(Charsets.UTF_8).use { it.readText() }
-        return if (replace) ImportExport.restoreAll(repo, text) else ImportExport.import(repo, text)
+    suspend fun driveRestoreLegacy(
+        repo: Repository, token: String, id: String, replace: Boolean,
+        onProgress: ((RestoreProgress) -> Unit)? = null,
+        expectedBytes: Long = 0L
+    ): ImportResult {
+        val text = driveOpen(token, id, onProgress, expectedBytes).bufferedReader(Charsets.UTF_8).use { it.readText() }
+        onProgress?.invoke(RestoreProgress(RestoreStage.RESTORING, -1, 0L, 0L, "Restoring links and folders…"))
+        val result = if (replace) ImportExport.restoreAll(repo, text) else ImportExport.import(repo, text)
+        onProgress?.invoke(RestoreProgress(RestoreStage.FINISHING, 100, 0L, 0L, "Finishing…"))
+        return result
     }
 
     // ---------- automatic schedule ----------

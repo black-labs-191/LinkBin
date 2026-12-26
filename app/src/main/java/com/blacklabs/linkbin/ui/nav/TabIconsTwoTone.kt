@@ -2,7 +2,7 @@ package com.blacklabs.linkbin.ui.nav
 
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.twotone.Home
-import androidx.compose.material.icons.twotone.Link
+import androidx.compose.material.icons.twotone.ContentCopy
 import androidx.compose.material.icons.twotone.Folder
 import androidx.compose.material.icons.twotone.Android
 import androidx.compose.material.icons.twotone.Widgets
@@ -17,7 +17,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 /** Bottom bar icons from the Material "TwoTone" set. */
 internal fun twotoneTabIcon(key: String): ImageVector? = when (key) {
     "home" -> Icons.TwoTone.Home
-    "vault" -> Icons.TwoTone.Link
+    "clone" -> Icons.TwoTone.ContentCopy
     "files" -> Icons.TwoTone.Folder
     "apps" -> Icons.TwoTone.Android
     "tools" -> Icons.TwoTone.Widgets

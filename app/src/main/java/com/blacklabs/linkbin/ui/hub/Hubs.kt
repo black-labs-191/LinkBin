@@ -8,6 +8,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.StarBorder
 import androidx.compose.material.icons.rounded.Search
 import com.blacklabs.linkbin.ui.common.FeatureBanner
@@ -167,8 +168,8 @@ fun ToolsScreen(vm: VaultViewModel, padding: PaddingValues, actions: HomeActions
             Tool("Add media", "Import photos, videos or songs", Icons.Rounded.UploadFile, Color(0xFF12857A), "action:importMedia") { actions.importMedia() },
             Tool("Ringtones", "Open a song in Media, then ⋮ → Set as ringtone or notification", Icons.Rounded.MusicNote, Color(0xFF7B2FF7), "tab:MEDIA") { vm.tab = Tab.MEDIA }
         ),
-        "Chat & phone care" to listOf(
-            Tool("Chat", "Talk with other LinkBin users, send links, files and folders", Icons.Rounded.Forum, Color(0xFF0B7A75), "page:CHATS") { vm.page = Page.CHATS },
+        "LinkSouls & phone care" to listOf(
+            Tool("LinkSouls", "Chat with other LinkBin users by Soul ID — links, files, groups and channels", Icons.Rounded.Forum, Color(0xFF0B7A75), "page:CHATS") { vm.page = Page.CHATS },
             Tool("Cleaner & hibernator", "Stop background apps and clear their cache, one tap", Icons.Rounded.CleaningServices, Color(0xFF2E9E5B), "page:CLEANER") { vm.page = Page.CLEANER },
             Tool("Hibernate my list", "Stops the apps in your saved list right away", Icons.Rounded.Bedtime, Color(0xFF3D5AFE), "action:hibernate") { vm.openTarget("action:hibernate") },
             Tool("Speed test & network", "Internet speed, servers, Wi-Fi & mobile signal, ping", Icons.Rounded.Speed, Color(0xFF00A8A8), "page:NETWORK") { vm.page = Page.NETWORK },
@@ -176,6 +177,7 @@ fun ToolsScreen(vm: VaultViewModel, padding: PaddingValues, actions: HomeActions
             Tool("Passwords & 2FA", "Locked password manager, authenticator codes, autofill", Icons.Rounded.Key, Color(0xFF6C47E0), "page:PASSWORDS") { vm.page = Page.PASSWORDS }
         ),
         "Apps" to listOf(
+            Tool("AppClone", "Clone apps with microG Google sign-in, unlimited copies", Icons.Rounded.ContentCopy, Color(0xFF7B2FF7), "tab:CLONE") { vm.tab = Tab.CLONE },
             Tool("App extractor", "Backup any installed app to APK / APKS", Icons.Rounded.Android, Color(0xFF5B6CFF), "tab:APPS") { vm.tab = Tab.APPS },
             Tool("Batch installer", "Install many APK, APKS, XAPK files in a row", Icons.Rounded.InstallMobile, Color(0xFF3DAA5C), "action:installApk") { actions.installApk() }
         ),

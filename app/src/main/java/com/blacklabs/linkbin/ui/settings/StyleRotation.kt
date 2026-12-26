@@ -14,6 +14,7 @@ import com.blacklabs.linkbin.data.Prefs
 import com.blacklabs.linkbin.ui.common.PopupStyles
 import com.blacklabs.linkbin.ui.common.TabLooks
 import com.blacklabs.linkbin.ui.common.packNames
+import com.blacklabs.linkbin.ui.common.surface2
 import com.blacklabs.linkbin.ui.nav.*
 import com.blacklabs.linkbin.ui.theme.*
 
@@ -44,6 +45,8 @@ private class Rotation(
 
 private val rotations by lazy {
     val art = Studio.choices.map { it.first }
+    val tileArt = com.blacklabs.linkbin.ui.common.TileStyles.list.map { it.first }
+    val bubbleArt = com.blacklabs.linkbin.ui.common.BubbleStyles.list.map { it.first }
     val themes = object : AbstractList<String>() {
         override val size = ThemeEngine.count
         override fun get(index: Int) = ThemeFamilies[index / ThemePalettes.size].key + "_" + ThemePalettes[index % ThemePalettes.size].key
@@ -52,10 +55,10 @@ private val rotations by lazy {
         Rotation("bar", "Bottom bar", BarKit.presets.map { it.second.encode() },
             { barConfig().encode() }, { BarConfig.decode(it)?.let { bar -> saveBar(bar) } }),
         Rotation("glyph.pack", "Icon pack", packNames.indices.map { it.toString() }),
-        Rotation("tile", "Home tiles", art, { homeTileStyle }, { saveHomeTileStyle(it) }),
-        Rotation("pin.style", "Pinned shortcuts", art),
-        Rotation("bubble.sent", "Sent messages", art),
-        Rotation("bubble.received", "Received messages", art),
+        Rotation("tile", "Home tiles", tileArt, { homeTileStyle }, { saveHomeTileStyle(it) }),
+        Rotation("pin.style", "Pinned shortcuts", tileArt),
+        Rotation("bubble.sent", "LinkSouls sent messages", bubbleArt),
+        Rotation("bubble.received", "LinkSouls received messages", bubbleArt),
         Rotation("popup.style", "Popups", PopupStyles.list.map { it.first }),
         Rotation("font.family", "Fonts", AppFonts.list.map { it.first }.filterNot { it == "custom" }),
         Rotation("wall", "Wallpaper", Wallpapers.presets.map { it.key }, { wallpaper }, { saveWallpaperPreset(it) }),
@@ -96,7 +99,7 @@ internal fun RotationDialog(prefs: Prefs, close: () -> Unit) {
                 }
                 var active by remember { mutableStateOf(rotations.first()) }
                 val selected = active.current(prefs)
-                val spec = if (active.id.startsWith("tool.") && active.id != "tool.pills" && selected.isNotEmpty()) ThemeEngine.byId(selected) else currentSpec(prefs)
+                val spec = if (active.id.startsWith("tool.") && active.id != "tool.pills" && selected.isNotEmpty()) com.blacklabs.linkbin.ui.common.ThemeCatalog2.resolve(selected) else currentSpec(prefs)
                 if (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp > 540) {
                     ThemeProvider(spec, prefs.corners) {
                         Box(Modifier.fillMaxWidth().height(104.dp), contentAlignment = Alignment.Center) {
@@ -106,10 +109,21 @@ internal fun RotationDialog(prefs: Prefs, close: () -> Unit) {
                                 "popup.style" -> com.blacklabs.linkbin.ui.common.PopupPreview(selected, Modifier.fillMaxWidth(.84f))
                                 else -> {
                                     val art = Studio.parse(selected) ?: spec.design?.art
-                                    Surface(Modifier.ornament(art, spec.accent), shape = art?.shape ?: MaterialTheme.shapes.large) {
+                                    val surfaceShape = com.blacklabs.linkbin.ui.common.SurfaceStyles2.shape(selected)
+                                        ?: art?.shape ?: MaterialTheme.shapes.large
+                                    Surface(
+                                        Modifier.then(
+                                            if (com.blacklabs.linkbin.ui.common.SurfaceStyles2.parse(selected) != null)
+                                                Modifier.surface2(
+                                                    selected, spec.accent, spec.accent2, spec.solid, spec.dark
+                                                )
+                                            else Modifier.ornament(art, spec.accent)
+                                        ),
+                                        shape = surfaceShape
+                                    ) {
                                         Column(Modifier.padding(12.dp)) {
                                             Text(active.title, style = MaterialTheme.typography.titleMedium)
-                                            Text(Studio.choices.find { it.first == selected }?.second
+                                            Text(com.blacklabs.linkbin.ui.common.SurfaceStyles2.label(selected)
                                                 ?: if (active.id.startsWith("tool.") || selected.isBlank()) spec.name else selected,
                                                 maxLines = 1, style = MaterialTheme.typography.bodySmall)
                                         }
@@ -131,7 +145,7 @@ internal fun RotationDialog(prefs: Prefs, close: () -> Unit) {
                                 Text(item.title, style = MaterialTheme.typography.titleSmall)
                                 if (item.id.startsWith("tool.") && item.id != "tool.pills") {
                                     val key = item.current(prefs)
-                                    Text(if (key.isEmpty()) "Follows app" else ThemeEngine.byId(key).name, style = MaterialTheme.typography.bodySmall)
+                                    Text(if (key.isEmpty()) "Follows app" else com.blacklabs.linkbin.ui.common.ThemeCatalog2.resolve(key).name, style = MaterialTheme.typography.bodySmall)
                                     Row {
                                         TextButton({ prefs.saveCustom(item.id, currentSpec(prefs).id) }) { Text("Pin current theme") }
                                         if (key.isNotEmpty()) TextButton({

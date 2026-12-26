@@ -17,6 +17,7 @@ import android.os.Build
 import android.os.Bundle
 import android.service.quicksettings.Tile
 import android.service.quicksettings.TileService
+import android.view.WindowManager
 import android.widget.Toast
 import androidx.browser.customtabs.CustomTabsIntent
 import androidx.core.app.NotificationCompat
@@ -68,6 +69,9 @@ class QuickSaveActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // The notification / tile is meant to be usable straight from the lock screen.
+        if (Build.VERSION.SDK_INT >= 27) setShowWhenLocked(true)
+        else window.addFlags(WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED)
         val app = application as LinkBinApp
         setContent {
             val text = clip
@@ -121,18 +125,24 @@ object QuickSaveNotification {
         val i = Intent(context, QuickSaveActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         val pi = PendingIntent.getActivity(context, 1, i, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         val n = NotificationCompat.Builder(context, CHANNEL)
+            // Monochrome basket-and-link silhouette for the status bar.
             .setSmallIcon(R.drawable.ic_save_link)
             .setColor(0xFF12857A.toInt())
-            .setLargeIcon(try { android.graphics.BitmapFactory.decodeResource(context.resources, R.drawable.ic_widget_logo)?.let { source ->
-                val side = (minOf(source.width, source.height) * .90f).toInt()
+            // The full-colour LinkBin logo beside the text.
+            .setLargeIcon(try { android.graphics.BitmapFactory.decodeResource(context.resources, R.drawable.linkbin_logo)?.let { source ->
+                val side = (minOf(source.width, source.height) * .90f).toInt().coerceAtLeast(1)
                 android.graphics.Bitmap.createBitmap(source, (source.width-side)/2, (source.height-side)/2, side, side)
             } } catch (e: Throwable) { null })
-            .setContentTitle("LinkBin")
+            .setContentTitle("Save a link to LinkBin")
             .setContentText("Copy a link, then tap to choose a folder and save")
+            .setStyle(NotificationCompat.BigTextStyle()
+                .bigText("Copy a link, then tap to choose a folder and save"))
+            .setCategory(NotificationCompat.CATEGORY_SERVICE)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setOngoing(true)
             .setSilent(true)
             .setContentIntent(pi)
-            .addAction(0, "Save copied link…", pi)
+            .addAction(R.drawable.ic_save_link, "Save copied link…", pi)
             .build()
         try {
             nm.notify(ID, n)

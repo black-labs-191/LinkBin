@@ -81,27 +81,31 @@ object OfficePdf {
     }
 
     /** Lays styled text (a Word document) out on A4 pages. */
-    fun textToPdf(text: CharSequence, out: File, fontSize: Float = 11f) {
+    fun textToPdf(text: CharSequence, out: File, fontSize: Float = 11f, pageW: Int = PW, pageH: Int = PH, marginPt: Int = 56) {
         val doc = PdfDocument()
-        val margin = 56
-        val width = PW - 2 * margin
+        val margin = marginPt.coerceIn(18, 144)
+        val width = pageW - 2 * margin
         val paint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { textSize = fontSize; color = Color.BLACK }
         @Suppress("DEPRECATION")
         val layout = if (android.os.Build.VERSION.SDK_INT >= 23)
             StaticLayout.Builder.obtain(text, 0, text.length, paint, width).setAlignment(Layout.Alignment.ALIGN_NORMAL).setLineSpacing(2f, 1.1f).build()
         else StaticLayout(text, paint, width, Layout.Alignment.ALIGN_NORMAL, 1.1f, 2f, false)
-        val pageH = PH - 2 * margin
+        val contentH = pageH - 2 * margin
         var top = 0
         var pageNo = 1
         while (top < layout.height || pageNo == 1) {
             // do not cut a line in half: end the page at the last full line
-            val lastLine = layout.getLineForVertical(top + pageH)
+            val lastLine = layout.getLineForVertical(top + contentH)
             var bottom = layout.getLineBottom(lastLine)
-            if (bottom > top + pageH && lastLine > 0) bottom = layout.getLineTop(lastLine)
-            if (bottom <= top) bottom = top + pageH
-            val page = doc.startPage(PdfDocument.PageInfo.Builder(PW, PH, pageNo++).create())
+            if (bottom > top + contentH && lastLine > 0) bottom = layout.getLineTop(lastLine)
+            if (bottom <= top) bottom = top + contentH
+            val page = doc.startPage(PdfDocument.PageInfo.Builder(pageW, pageH, pageNo++).create())
             val c = page.canvas
             c.save()
+            c.drawColor(Color.WHITE)
+            // footer page number
+            val fp = Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize = 9f; color = Color.GRAY; textAlign = Paint.Align.CENTER }
+            c.drawText((pageNo - 1).toString(), pageW / 2f, (pageH - margin / 2).toFloat(), fp)
             c.translate(margin.toFloat(), (margin - top).toFloat())
             c.clipRect(0, top, width, bottom)
             layout.draw(c)

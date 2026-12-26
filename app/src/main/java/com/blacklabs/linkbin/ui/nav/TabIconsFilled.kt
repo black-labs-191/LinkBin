@@ -2,7 +2,7 @@ package com.blacklabs.linkbin.ui.nav
 
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Home
-import androidx.compose.material.icons.filled.Link
+import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Android
 import androidx.compose.material.icons.filled.Widgets
@@ -17,7 +17,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 /** Bottom bar icons from the Material "Filled" set. */
 internal fun filledTabIcon(key: String): ImageVector? = when (key) {
     "home" -> Icons.Filled.Home
-    "vault" -> Icons.Filled.Link
+    "clone" -> Icons.Filled.ContentCopy
     "files" -> Icons.Filled.Folder
     "apps" -> Icons.Filled.Android
     "tools" -> Icons.Filled.Widgets

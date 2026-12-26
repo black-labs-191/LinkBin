@@ -39,7 +39,7 @@ import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.FolderSpecial
 import androidx.compose.material.icons.rounded.Home
-import androidx.compose.material.icons.rounded.Link
+import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Tag
@@ -92,8 +92,8 @@ data class BarTab(val key: String, val label: String, val icon: ImageVector)
 
 val AllBarTabs = listOf(
     BarTab("home", "Home", Icons.Rounded.Home),
-    BarTab("vault", "Links", Icons.Rounded.Link),
-    BarTab("files", "Files", Icons.Rounded.Folder),
+    BarTab("clone", "AppClone", Icons.Rounded.ContentCopy),
+    BarTab("files", "LinkFiles", Icons.Rounded.Folder),
     BarTab("apps", "Apps", Icons.Rounded.Android),
     BarTab("tools", "Tools", Icons.Rounded.Widgets),
     BarTab("office", "Office", Icons.Rounded.Description),
@@ -105,9 +105,10 @@ val AllBarTabs = listOf(
 )
 
 fun barTabsFrom(csv: String): List<BarTab> {
-    val keys = csv.split(',').map { it.trim() }.filter { it.isNotEmpty() }
+    // Layouts saved before AppClone existed used "vault" (Links); it now opens AppClone.
+    val keys = csv.split(',').map { it.trim() }.filter { it.isNotEmpty() }.map { if (it == "vault") "clone" else it }
     val list = keys.mapNotNull { k -> AllBarTabs.firstOrNull { it.key == k } }.distinctBy { it.key }
-    return if (list.size >= 2) list.take(6) else AllBarTabs.filter { it.key in setOf("home", "vault", "files", "apps", "tools", "settings") }
+    return if (list.size >= 2) list.take(6) else AllBarTabs.filter { it.key in setOf("home", "clone", "files", "apps", "tools", "settings") }
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -468,7 +469,7 @@ fun barPaint(color: String): BarPaint {
 
 private fun tabColor(key: String, look: ThemeSpec): Color = when (key) {
     "home" -> look.accent
-    "vault" -> look.cat(Cat.LINKS)
+    "clone" -> look.cat(Cat.APPS)
     "files" -> look.cat(Cat.DOCS)
     "apps" -> look.cat(Cat.APPS)
     "tools" -> look.accent2

@@ -1,0 +1,287 @@
+package com.blacklabs.linkbin.ui.media
+
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.PorterDuff
+import android.graphics.PorterDuffXfermode
+import android.graphics.Rect
+import android.graphics.RectF
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.SnapshotStateList
+import androidx.compose.ui.geometry.Offset
+import com.blacklabs.linkbin.media.ImageOps
+import com.blacklabs.linkbin.media.typefaceFor
+import kotlin.math.cos
+import kotlin.math.max
+import kotlin.math.sin
+
+/**
+ * One thing placed on a photo: text, sticker, shape, brush stroke, mosaic/blur brush or heal spot.
+ * Positions and sizes are fractions of the picture, so they render the same at any resolution.
+ */
+class PhotoElement(val kind: String) {
+    var text by mutableStateOf("")
+    var emoji by mutableStateOf("")
+    var iconKey by mutableStateOf("")
+    var imagePath by mutableStateOf("")
+    var shape by mutableStateOf("rect")          // rect, circle, line, arrow, triangle, star
+    var x by mutableFloatStateOf(0.5f)
+    var y by mutableFloatStateOf(0.5f)
+    var scale by mutableFloatStateOf(1f)
+    var rotation by mutableFloatStateOf(0f)
+    var opacity by mutableFloatStateOf(1f)
+    var color by mutableIntStateOf(0xFFFFFFFF.toInt())
+    var fontKey by mutableStateOf("sans-bold")
+    var textSize by mutableFloatStateOf(0.07f)   // fraction of picture width
+    var strokeColor by mutableIntStateOf(0)
+    var strokeWidth by mutableFloatStateOf(0f)   // fraction of picture width
+    var bgColor by mutableIntStateOf(0)
+    var shadow by mutableStateOf(true)
+    var filled by mutableStateOf(false)
+    var brushWidth by mutableFloatStateOf(0.012f) // fraction of picture width
+    var eraser by mutableStateOf(false)
+    val points: SnapshotStateList<Offset> = mutableStateListOf()
+
+    fun copy(): PhotoElement {
+        val e = PhotoElement(kind)
+        e.text = text; e.emoji = emoji; e.iconKey = iconKey; e.imagePath = imagePath; e.shape = shape
+        e.x = x; e.y = y; e.scale = scale; e.rotation = rotation; e.opacity = opacity; e.color = color
+        e.fontKey = fontKey; e.textSize = textSize; e.strokeColor = strokeColor; e.strokeWidth = strokeWidth
+        e.bgColor = bgColor; e.shadow = shadow; e.filled = filled; e.brushWidth = brushWidth; e.eraser = eraser
+        e.points.addAll(points)
+        return e
+    }
+}
+
+val StickerEmojis = listOf(
+    "😀", "😂", "😍", "😎", "🤔", "😴", "🥳", "😭", "🔥", "⭐", "❤️", "💯", "👍", "👏", "🙏", "💪",
+    "🎉", "🎂", "🌸", "🌈", "☀️", "🌙", "🍕", "☕", "⚽", "🎵", "✈️", "🚗", "🐶", "🐱", "🦋", "🌍"
+)
+
+object PhotoRender {
+
+    fun stickerBitmap(ctx: Context, e: PhotoElement): Bitmap? = when {
+        e.imagePath.isNotEmpty() -> try {
+            BitmapFactory.decodeFile(e.imagePath, BitmapFactory.Options().apply { inSampleSize = 2 })
+        } catch (ex: Exception) { null }
+        e.iconKey.isNotEmpty() -> try {
+            ctx.assets.open("icons/${e.iconKey}.webp").use { BitmapFactory.decodeStream(it) }
+        } catch (ex: Exception) { null }
+        e.emoji.isNotEmpty() -> {
+            val size = 384
+            val b = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+            val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize = size * 0.78f; textAlign = Paint.Align.CENTER }
+            Canvas(b).drawText(e.emoji, size / 2f, size * 0.82f, p)
+            b
+        }
+        else -> null
+    }
+
+    /**
+     * Draws [elements] onto [target] (must be mutable). [source] is the picture before elements,
+     * used as the sample for mosaic, blur-brush and heal. Brush strokes go through a transparent
+     * layer so the eraser only removes ink, never the photo.
+     */
+    fun render(ctx: Context, target: Bitmap, source: Bitmap, elements: List<PhotoElement>) {
+        val w = target.width.toFloat(); val h = target.height.toFloat()
+        val c = Canvas(target)
+        var layer: Bitmap? = null
+        var layerCanvas: Canvas? = null
+        fun flushLayer() {
+            layer?.let { c.drawBitmap(it, 0f, 0f, null); it.recycle() }
+            layer = null; layerCanvas = null
+        }
+        for (e in elements) {
+            if (e.kind == "stroke") {
+                if (layer == null) {
+                    layer = Bitmap.createBitmap(target.width, target.height, Bitmap.Config.ARGB_8888)
+                    layerCanvas = Canvas(layer!!)
+                }
+                drawStroke(layerCanvas!!, e, w, h)
+                continue
+            }
+            flushLayer()
+            when (e.kind) {
+                "text" -> drawText(c, e, w, h)
+                "sticker" -> stickerBitmap(ctx, e)?.let { bmp ->
+                    val dw = w * 0.34f * e.scale
+                    val dh = dw * bmp.height / bmp.width
+                    c.save()
+                    c.translate(e.x * w, e.y * h); c.rotate(e.rotation)
+                    val p = Paint(Paint.FILTER_BITMAP_FLAG).apply { alpha = (e.opacity * 255).toInt() }
+                    c.drawBitmap(bmp, Rect(0, 0, bmp.width, bmp.height), RectF(-dw / 2, -dh / 2, dw / 2, dh / 2), p)
+                    c.restore()
+                    bmp.recycle()
+                }
+                "shape" -> drawShape(c, e, w, h)
+                "mosaic" -> maskedBrush(c, e, w, h, ImageOps.pixelate(source, 36))
+                "blurbrush" -> maskedBrush(c, e, w, h, ImageOps.boxBlur(source, 0.92f))
+                "heal" -> heal(c, e, w, h, source)
+            }
+        }
+        flushLayer()
+    }
+
+    private fun strokePath(points: List<Offset>, w: Float, h: Float): Path {
+        val path = Path()
+        points.forEachIndexed { i, o ->
+            if (i == 0) path.moveTo(o.x * w, o.y * h) else path.lineTo(o.x * w, o.y * h)
+        }
+        if (points.size == 1) path.lineTo(points[0].x * w + 0.1f, points[0].y * h)
+        return path
+    }
+
+    private fun drawStroke(c: Canvas, e: PhotoElement, w: Float, h: Float) {
+        if (e.points.isEmpty()) return
+        val p = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND
+            strokeWidth = e.brushWidth * w
+            if (e.eraser) xfermode = PorterDuffXfermode(PorterDuff.Mode.CLEAR)
+            else color = e.color
+            alpha = if (e.eraser) 255 else (e.opacity * 255).toInt()
+        }
+        c.drawPath(strokePath(e.points, w, h), p)
+    }
+
+    /** Paints [overlay] only where the brush went (mosaic / blur brush). */
+    private fun maskedBrush(c: Canvas, e: PhotoElement, w: Float, h: Float, overlay: Bitmap) {
+        if (e.points.isEmpty()) { overlay.recycle(); return }
+        val saved = c.saveLayer(null, null)
+        c.drawBitmap(overlay, Rect(0, 0, overlay.width, overlay.height), RectF(0f, 0f, w, h), Paint(Paint.FILTER_BITMAP_FLAG))
+        val mask = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND
+            strokeWidth = e.brushWidth * w; color = 0xFFFFFFFF.toInt()
+            xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_IN)
+        }
+        c.drawPath(strokePath(e.points, w, h), mask)
+        c.restoreToCount(saved)
+        overlay.recycle()
+    }
+
+    /** Spot heal: blends a patch sampled from just above each spot over the spot itself. */
+    private fun heal(c: Canvas, e: PhotoElement, w: Float, h: Float, source: Bitmap) {
+        val r = e.brushWidth * w * 1.6f
+        if (r < 2f) return
+        for (o in e.points) {
+            val cx = o.x * w; val cy = o.y * h
+            val sx = cx.coerceIn(r, w - r)
+            val sy = (cy - r * 3.2f).coerceIn(r, h - r)
+            val srcRect = Rect(
+                ((sx - r) / w * source.width).toInt().coerceIn(0, source.width - 1),
+                ((sy - r) / h * source.height).toInt().coerceIn(0, source.height - 1),
+                ((sx + r) / w * source.width).toInt().coerceIn(1, source.width),
+                ((sy + r) / h * source.height).toInt().coerceIn(1, source.height)
+            )
+            if (srcRect.width() < 2 || srcRect.height() < 2) continue
+            c.save()
+            val clip = Path().apply { addCircle(cx, cy, r, Path.Direction.CW) }
+            c.clipPath(clip)
+            val p = Paint(Paint.FILTER_BITMAP_FLAG).apply { alpha = 225 }
+            c.drawBitmap(source, srcRect, RectF(cx - r, cy - r, cx + r, cy + r), p)
+            c.restore()
+        }
+    }
+
+    private fun drawText(c: Canvas, e: PhotoElement, w: Float, h: Float) {
+        val sizePx = e.textSize * w * e.scale
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            typeface = typefaceFor(e.fontKey); textSize = sizePx; color = e.color
+            alpha = (e.opacity * 255).toInt()
+            if (e.shadow) setShadowLayer(sizePx * 0.08f, 2f, 3f, 0xAA000000.toInt())
+        }
+        val lines = e.text.ifBlank { " " }.split('\n')
+        val textW = lines.maxOf { paint.measureText(it) }
+        val lineH = sizePx * 1.25f
+        val textH = lineH * lines.size
+        c.save()
+        c.translate(e.x * w, e.y * h); c.rotate(e.rotation)
+        if (e.bgColor != 0) {
+            val pad = sizePx * 0.35f
+            val bg = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = e.bgColor; alpha = (e.opacity * 255).toInt() }
+            c.drawRoundRect(-textW / 2 - pad, -textH / 2 - pad * 0.6f, textW / 2 + pad, textH / 2 + pad * 0.6f, 18f, 18f, bg)
+        }
+        lines.forEachIndexed { i, line ->
+            val x = -paint.measureText(line) / 2f
+            val y = -textH / 2 + sizePx * 0.9f + i * lineH
+            if (e.strokeWidth > 0f && e.strokeColor != 0) {
+                val sp = Paint(paint).apply {
+                    style = Paint.Style.STROKE; strokeWidth = e.strokeWidth * w; color = e.strokeColor; clearShadowLayer()
+                }
+                c.drawText(line, x, y, sp)
+            }
+            c.drawText(line, x, y, paint)
+        }
+        c.restore()
+    }
+
+    private fun drawShape(c: Canvas, e: PhotoElement, w: Float, h: Float) {
+        val size = w * 0.3f * e.scale
+        val p = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = e.color; alpha = (e.opacity * 255).toInt()
+            style = if (e.filled) Paint.Style.FILL else Paint.Style.STROKE
+            strokeWidth = max(2f, e.brushWidth * w); strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND
+        }
+        c.save()
+        c.translate(e.x * w, e.y * h); c.rotate(e.rotation)
+        val half = size / 2
+        when (e.shape) {
+            "circle" -> c.drawOval(RectF(-half, -half * 0.75f, half, half * 0.75f), p)
+            "line" -> c.drawLine(-half, 0f, half, 0f, p)
+            "arrow" -> {
+                c.drawLine(-half, 0f, half, 0f, p)
+                val head = size * 0.18f
+                c.drawLine(half, 0f, half - head, -head * 0.6f, p)
+                c.drawLine(half, 0f, half - head, head * 0.6f, p)
+            }
+            "triangle" -> {
+                val path = Path().apply { moveTo(0f, -half); lineTo(half, half); lineTo(-half, half); close() }
+                c.drawPath(path, p)
+            }
+            "star" -> {
+                val path = Path()
+                for (i in 0 until 10) {
+                    val r = if (i % 2 == 0) half else half * 0.45f
+                    val a = -Math.PI / 2 + i * Math.PI / 5
+                    val px = (r * cos(a)).toFloat(); val py = (r * sin(a)).toFloat()
+                    if (i == 0) path.moveTo(px, py) else path.lineTo(px, py)
+                }
+                path.close(); c.drawPath(path, p)
+            }
+            else -> c.drawRoundRect(RectF(-half, -half * 0.7f, half, half * 0.7f), 16f, 16f, p)
+        }
+        c.restore()
+    }
+
+    /** Grid collage: each picture centre-cropped into its cell. */
+    fun collage(bitmaps: List<Bitmap>, cols: Int, spacingFraction: Float, bgColor: Int, maxSide: Int = 2048): Bitmap {
+        val n = bitmaps.size.coerceAtLeast(1)
+        val c = cols.coerceIn(1, n)
+        val rows = (n + c - 1) / c
+        val cell = maxSide / max(c, rows)
+        val gap = (spacingFraction * cell).toInt()
+        val outW = cell * c + gap * (c + 1)
+        val outH = cell * rows + gap * (rows + 1)
+        val out = Bitmap.createBitmap(outW, outH, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(out)
+        canvas.drawColor(bgColor)
+        bitmaps.forEachIndexed { i, bmp ->
+            val col = i % c; val row = i / c
+            val dx = gap + col * (cell + gap); val dy = gap + row * (cell + gap)
+            val scale = max(cell.toFloat() / bmp.width, cell.toFloat() / bmp.height)
+            val sw = (cell / scale).toInt().coerceIn(1, bmp.width)
+            val sh = (cell / scale).toInt().coerceIn(1, bmp.height)
+            val sx = (bmp.width - sw) / 2; val sy = (bmp.height - sh) / 2
+            canvas.drawBitmap(bmp, Rect(sx, sy, sx + sw, sy + sh), Rect(dx, dy, dx + cell, dy + cell), Paint(Paint.FILTER_BITMAP_FLAG))
+        }
+        return out
+    }
+}

@@ -16,6 +16,19 @@ import java.security.MessageDigest
 /** A place to start browsing: internal storage, SD card, USB… */
 data class Volume(val name: String, val path: String, val total: Long, val free: Long)
 
+/** What paste does when the destination already has an item with the same name. */
+enum class ConflictPolicy { SKIP, REPLACE, KEEP_BOTH }
+
+/** Live progress of a copy/move: files and bytes done so far, and the file being worked on. */
+data class TransferProgress(
+    val doneFiles: Int, val totalFiles: Int,
+    val doneBytes: Long, val totalBytes: Long,
+    val current: String
+)
+
+/** Outcome of a paste: how many top-level items landed, were skipped, or failed. */
+data class TransferResult(val done: Int, val skipped: Int, val failed: Int)
+
 /** Everything the file explorer does with real files on the phone. Works from Android 7. */
 object FileOps {
     /** Android 11+: "All files access"; Android 7–10: storage permission. */
@@ -45,6 +58,15 @@ object FileOps {
             }
         }
         return out
+    }
+
+    /** Well-known folders on internal storage that exist, for the roots row: label to path. */
+    fun quickPlaces(): List<Pair<String, String>> {
+        val root = Environment.getExternalStorageDirectory()
+        return listOf(
+            "Downloads" to "Download", "Camera" to "DCIM", "Pictures" to "Pictures",
+            "Documents" to "Documents", "Music" to "Music", "Movies" to "Movies"
+        ).map { (label, rel) -> label to File(root, rel).path }.filter { File(it.second).isDirectory }
     }
 
     private fun space(f: File): Pair<Long, Long> = try {
@@ -86,6 +108,129 @@ object FileOps {
         if (src.renameTo(dest)) return true
         return copy(src, toDir) && src.deleteRecursively()
     }
+
+    /** Names in [toDir] that pasting [sources] would clash with (same name, different item). */
+    fun conflicts(sources: List<File>, toDir: File): List<String> =
+        sources.filter { src ->
+            val dest = File(toDir, src.name)
+            dest.exists() && dest.canonicalPath != src.canonicalPath
+        }.map { it.name }
+
+    private class Counter(var files: Int = 0, var bytes: Long = 0L)
+
+    private fun measure(f: File, c: Counter) {
+        if (f.isDirectory) (f.listFiles() ?: emptyArray()).forEach { measure(it, c) }
+        else { c.files++; c.bytes += f.length() }
+    }
+
+    /** Copies one file byte-wise so progress can be reported as it goes. */
+    private fun copyFileProgress(src: File, dest: File, total: Counter, done: Counter, onProgress: (TransferProgress) -> Unit) {
+        dest.parentFile?.mkdirs()
+        src.inputStream().use { input ->
+            dest.outputStream().use { output ->
+                val buf = ByteArray(256 * 1024)
+                while (true) {
+                    val r = input.read(buf)
+                    if (r < 0) break
+                    output.write(buf, 0, r)
+                    done.bytes += r
+                    onProgress(TransferProgress(done.files, total.files, done.bytes, total.bytes, src.name))
+                }
+            }
+        }
+        dest.setLastModified(src.lastModified())
+        done.files++
+        onProgress(TransferProgress(done.files, total.files, done.bytes, total.bytes, src.name))
+    }
+
+    private fun copyTreeProgress(src: File, dest: File, total: Counter, done: Counter, onProgress: (TransferProgress) -> Unit) {
+        if (src.isDirectory) {
+            dest.mkdirs()
+            (src.listFiles() ?: emptyArray()).forEach { child -> copyTreeProgress(child, File(dest, child.name), total, done, onProgress) }
+            dest.setLastModified(src.lastModified())
+        } else copyFileProgress(src, dest, total, done, onProgress)
+    }
+
+    /**
+     * Copies [sources] into [toDir] honouring [policy] for name clashes, reporting
+     * file/byte progress. Blocking: call from a background dispatcher.
+     */
+    fun copyWithProgress(
+        sources: List<File>, toDir: File, policy: ConflictPolicy,
+        onProgress: (TransferProgress) -> Unit = {}
+    ): TransferResult {
+        val total = Counter(); sources.forEach { measure(it, total) }
+        val done = Counter()
+        var ok = 0; var skipped = 0; var failed = 0
+        onProgress(TransferProgress(0, total.files, 0, total.bytes, ""))
+        for (src in sources) {
+            try {
+                if (!src.exists()) { failed++; continue }
+                if (src.isDirectory && (toDir.canonicalPath == src.canonicalPath ||
+                        toDir.canonicalPath.startsWith(src.canonicalPath + File.separator))) { failed++; continue }
+                var dest = File(toDir, src.name)
+                if (dest.exists()) {
+                    if (dest.canonicalPath == src.canonicalPath) {
+                        // Pasting onto itself: keep both makes a copy, anything else is a no-op.
+                        if (policy != ConflictPolicy.KEEP_BOTH) { skipped++; continue }
+                        dest = freeName(toDir, src.name)
+                    } else when (policy) {
+                        ConflictPolicy.SKIP -> { skipped++; continue }
+                        ConflictPolicy.REPLACE -> if (!dest.deleteRecursively()) { failed++; continue }
+                        ConflictPolicy.KEEP_BOTH -> dest = freeName(toDir, src.name)
+                    }
+                }
+                copyTreeProgress(src, dest, total, done, onProgress)
+                ok++
+            } catch (e: Exception) { failed++ }
+        }
+        onProgress(TransferProgress(total.files, total.files, total.bytes, total.bytes, ""))
+        return TransferResult(ok, skipped, failed)
+    }
+
+    /**
+     * Moves [sources] into [toDir] honouring [policy]. A plain rename is used when the
+     * destination is free (instant, same volume); otherwise it falls back to a
+     * progress-reporting copy followed by deleting the source. Blocking.
+     */
+    fun moveWithProgress(
+        sources: List<File>, toDir: File, policy: ConflictPolicy,
+        onProgress: (TransferProgress) -> Unit = {}
+    ): TransferResult {
+        var ok = 0; var skipped = 0; var failed = 0
+        val slow = ArrayList<File>()
+        for (src in sources) {
+            val dest = File(toDir, src.name)
+            when {
+                !src.exists() -> failed++
+                src.isDirectory && (toDir.canonicalPath == src.canonicalPath ||
+                    toDir.canonicalPath.startsWith(src.canonicalPath + File.separator)) -> failed++
+                dest.exists() && dest.canonicalPath == src.canonicalPath -> skipped++
+                !dest.exists() && src.renameTo(dest) -> ok++
+                else -> slow.add(src)
+            }
+        }
+        if (slow.isNotEmpty()) {
+            val r = copyWithProgress(slow, toDir, policy, onProgress)
+            // Only sources that really landed are removed; skipped ones stay put, and
+            // if anything failed the sources are kept so nothing is lost.
+            if (r.failed == 0) slow.forEach { src ->
+                val dest = File(toDir, src.name)
+                val landed = when (policy) {
+                    ConflictPolicy.SKIP -> false
+                    ConflictPolicy.REPLACE -> dest.exists()
+                    ConflictPolicy.KEEP_BOTH -> true
+                }
+                if (landed && dest.canonicalPath != src.canonicalPath) src.deleteRecursively()
+            }
+            ok += r.done; skipped += r.skipped; failed += r.failed
+        }
+        return TransferResult(ok, skipped, failed)
+    }
+
+    /** Every file and folder inside [f], at any depth (for Properties). */
+    fun countRecursive(f: File): Int =
+        if (f.isDirectory) (f.listFiles() ?: emptyArray()).sumOf { 1 + countRecursive(it) } else 0
 
     fun delete(f: File): Boolean = f.deleteRecursively()
 
@@ -174,10 +319,10 @@ object FileOps {
     }
 
     /** Searches names inside [dir] (and below), up to [limit] hits. */
-    fun search(dir: File, q: String, limit: Int = 300): List<File> {
+    fun search(dir: File, q: String, limit: Int = 300, hidden: Boolean = false): List<File> {
         val out = ArrayList<File>()
         try {
-            dir.walkTopDown().maxDepth(12).onEnter { !it.name.startsWith(".") || it == dir }.forEach { f ->
+            dir.walkTopDown().maxDepth(12).onEnter { hidden || !it.name.startsWith(".") || it == dir }.forEach { f ->
                 if (out.size >= limit) return out
                 if (f != dir && f.name.contains(q, true)) out.add(f)
             }

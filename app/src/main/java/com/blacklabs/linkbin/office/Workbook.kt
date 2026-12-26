@@ -30,13 +30,25 @@ data class CellStyle(
 
 class Cell(var raw: String = "", var style: CellStyle = CellStyle.DEFAULT)
 
+/** Conditional formatting rule over a range. kind: "gt" (greater than value) or "scale" (colour scale). */
+data class CondRule(val r0: Int, val c0: Int, val r1: Int, val c1: Int, val kind: String, val value: Double = 0.0, val color: Long = 0xFFFFC7CE) {
+    fun contains(r: Int, c: Int) = r in r0..r1 && c in c0..c1
+}
+
 class Sheet(var name: String) {
     val cells = HashMap<Long, Cell>()
     var rows = 200
     var cols = 30
     val colWidths = HashMap<Int, Float>()   // in dp
+    val rowHeights = HashMap<Int, Float>()  // in dp
+    val hiddenRows = HashSet<Int>()
+    /** Merged ranges as [r0, c0, r1, c1]. */
+    val merges = ArrayList<IntArray>()
+    val condRules = ArrayList<CondRule>()
     var freezeRows = 0
     var freezeCols = 0
+
+    fun mergeAt(r: Int, c: Int): IntArray? = merges.firstOrNull { r in it[0]..it[2] && c in it[1]..it[3] }
 
     fun key(r: Int, c: Int): Long = (r.toLong() shl 20) or c.toLong()
     fun get(r: Int, c: Int): Cell? = cells[key(r, c)]
@@ -66,7 +78,9 @@ class Sheet(var name: String) {
     fun copy(): Sheet {
         val s = Sheet(name)
         cells.forEach { (k, v) -> s.cells[k] = Cell(v.raw, v.style) }
-        s.rows = rows; s.cols = cols; s.colWidths.putAll(colWidths); s.freezeRows = freezeRows; s.freezeCols = freezeCols
+        s.rows = rows; s.cols = cols; s.colWidths.putAll(colWidths); s.rowHeights.putAll(rowHeights)
+        s.hiddenRows.addAll(hiddenRows); merges.forEach { s.merges.add(it.copyOf()) }; s.condRules.addAll(condRules)
+        s.freezeRows = freezeRows; s.freezeCols = freezeCols
         return s
     }
 
@@ -92,6 +106,16 @@ class Sheet(var name: String) {
             if (r >= 0 && c >= 0) moved[key(r, c)] = v
         }
         cells.clear(); cells.putAll(moved)
+        if (rowDelta != 0) {
+            val h = HashMap<Int, Float>(); val hid = HashSet<Int>()
+            rowHeights.forEach { (r, v) -> val nr = if (r >= rowAt) r + rowDelta else r; if (nr >= 0 && !(rowDelta < 0 && r == rowAt)) h[nr] = v }
+            hiddenRows.forEach { r -> val nr = if (r >= rowAt) r + rowDelta else r; if (nr >= 0 && !(rowDelta < 0 && r == rowAt)) hid.add(nr) }
+            rowHeights.clear(); rowHeights.putAll(h); hiddenRows.clear(); hiddenRows.addAll(hid)
+            merges.removeAll { m -> if (m[0] >= rowAt) { m[0] += rowDelta; m[2] += rowDelta }; m[2] < m[0] || m[0] < 0 }
+        }
+        if (colDelta != 0) {
+            merges.removeAll { m -> if (m[1] >= colAt) { m[1] += colDelta; m[3] += colDelta }; m[3] < m[1] || m[1] < 0 }
+        }
         if (rowDelta > 0) rows++
         if (colDelta > 0) cols++
     }
@@ -383,7 +407,21 @@ object Xlsx {
             }
             sb.append("</row>")
         }
-        sb.append("</sheetData></worksheet>")
+        sb.append("</sheetData>")
+        if (sh.merges.isNotEmpty()) {
+            sb.append("<mergeCells count=\"${sh.merges.size}\">")
+            for (m in sh.merges) sb.append("<mergeCell ref=\"${CellRef.name(m[0], m[1])}:${CellRef.name(m[2], m[3])}\"/>")
+            sb.append("</mergeCells>")
+        }
+        for (rule in sh.condRules) {
+            val ref = "${CellRef.name(rule.r0, rule.c0)}:${CellRef.name(rule.r1, rule.c1)}"
+            if (rule.kind == "scale") {
+                sb.append("<conditionalFormatting sqref=\"$ref\"><cfRule type=\"colorScale\" priority=\"1\"><colorScale><cfvo type=\"min\"/><cfvo type=\"max\"/><color rgb=\"FFF8696B\"/><color rgb=\"FF63BE7B\"/></colorScale></cfRule></conditionalFormatting>")
+            } else {
+                sb.append("<conditionalFormatting sqref=\"$ref\"><cfRule type=\"cellIs\" operator=\"greaterThan\" priority=\"1\" dxfId=\"0\"><formula>${rule.value}</formula></cfRule></conditionalFormatting>")
+            }
+        }
+        sb.append("</worksheet>")
         return sb.toString()
     }
 
@@ -537,6 +575,7 @@ object Xlsx {
     private fun readSheet(input: InputStream, sh: Sheet, shared: List<String>, styles: List<CellStyle>) {
         val p = parser(input)
         var ref = ""; var type = ""; var styleIdx = 0
+        var cfRef: String? = null; var cfOp: String? = null; var cfFormula = StringBuilder(); var inCfFormula = false
         val value = StringBuilder(); val formula = StringBuilder()
         var inV = false; var inF = false; var inT = false; var sharedF: String? = null
         while (p.next() != XmlPullParser.END_DOCUMENT) {
@@ -557,6 +596,23 @@ object Xlsx {
                         val w = p.getAttributeValue(null, "width")?.toFloatOrNull()
                         if (min != null && max != null && w != null && max - min < 60) for (c in min..max) sh.colWidths[c - 1] = (w * 7f).coerceIn(30f, 600f)
                     }
+                    "row" -> {
+                        val r = (p.getAttributeValue(null, "r")?.toIntOrNull() ?: 0) - 1
+                        if (r >= 0) {
+                            p.getAttributeValue(null, "ht")?.toFloatOrNull()?.let { sh.rowHeights[r] = (it / 0.75f).coerceIn(10f, 400f) }
+                            if (p.getAttributeValue(null, "hidden") == "1") sh.hiddenRows.add(r)
+                        }
+                    }
+                    "mergeCell" -> {
+                        val parts = (p.getAttributeValue(null, "ref") ?: "").split(":")
+                        if (parts.size == 2) {
+                            val a = CellRef.parse(parts[0]); val b = CellRef.parse(parts[1])
+                            if (a != null && b != null) sh.merges.add(intArrayOf(a.first, a.second, b.first, b.second))
+                        }
+                    }
+                    "conditionalFormatting" -> cfRef = p.getAttributeValue(null, "sqref")
+                    "cfRule" -> { cfOp = p.getAttributeValue(null, "operator") ?: p.getAttributeValue(null, "type"); cfFormula = StringBuilder() }
+                    "formula" -> if (cfRef != null) inCfFormula = true
                     "pane" -> {
                         if (p.getAttributeValue(null, "state") == "frozen") {
                             sh.freezeRows = p.getAttributeValue(null, "ySplit")?.toDoubleOrNull()?.toInt() ?: 0
@@ -565,6 +621,7 @@ object Xlsx {
                     }
                 }
                 XmlPullParser.TEXT -> {
+                    if (inCfFormula) cfFormula.append(p.text)
                     if (inV) value.append(p.text)
                     if (inF) formula.append(p.text)
                     if (inT) value.append(p.text)
@@ -572,6 +629,19 @@ object Xlsx {
                 XmlPullParser.END_TAG -> when (p.name) {
                     "v" -> inV = false
                     "f" -> inF = false
+                    "formula" -> inCfFormula = false
+                    "cfRule" -> {
+                        val parts = (cfRef ?: "").split(" ").firstOrNull()?.split(":") ?: emptyList()
+                        if (parts.size == 2) {
+                            val a = CellRef.parse(parts[0]); val b = CellRef.parse(parts[1])
+                            if (a != null && b != null) {
+                                if (cfOp == "colorScale") sh.condRules.add(CondRule(a.first, a.second, b.first, b.second, "scale"))
+                                else if (cfOp == "greaterThan") sh.condRules.add(CondRule(a.first, a.second, b.first, b.second, "gt", cfFormula.toString().toDoubleOrNull() ?: 0.0))
+                            }
+                        }
+                        cfOp = null
+                    }
+                    "conditionalFormatting" -> cfRef = null
                     "t" -> inT = false
                     "c" -> {
                         val rc = CellRef.parse(ref)

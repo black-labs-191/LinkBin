@@ -1,7 +1,7 @@
 # LinkBin
 
 <p align="center">
-  <a href="https://github.com/black-labs-191/LinkBin/releases/latest"><img src="docs/images/LinkBin_v0.1.1_promo.png" width="720" alt="Download LinkBin for Android by Mr Malic Muneeb, Black Labs Tech. Version 0.1.1 previews of Home, Customizations and Tools."></a>
+  <a href="https://github.com/black-labs-191/LinkBin/releases/latest"><img src="docs/images/LinkBin_v0.1.1_promo.png" width="720" alt="Download LinkBin for Android by Mr Malic Muneeb, Black Labs Tech. Previews of Home, Customizations and Tools."></a>
 </p>
 
 **All your links, files and apps. One basket.** An Android app by **Black Labs Tech**, made by Mr Malic Muneeb.
@@ -14,6 +14,6 @@ Get the newest APK from the [Releases page](../../releases/latest). Open it on y
 
 ## What's new
 
-**[LinkBin 0.1.1](docs/releases/v0.1.1.md)** build 103 fixes setup after restore and adds archive, editing and browser controls.
+**[LinkBin 1.0.2](docs/releases/v1.0.2.md)** is the big upgrade: AppClone with microG, LinkFiles, LinkSouls, new editors, Office suite, split-APK installer and a safer cleaner. (Earlier releases 0.1.0/0.1.1 are now numbered 1.0.0/1.0.1; version numbers keep the middle number at zero.)
 
 See [CHANGELOG.md](CHANGELOG.md) and the notes for each version in [docs/releases/](docs/releases/).

@@ -120,7 +120,7 @@ class Prefs(context: Context) {
     // ---------- v0.1 looks, bottom bar, splash and tools ----------
     var themeId by mutableStateOf(sp.getString("theme_id", "glass_teal") ?: "glass_teal")
         private set
-    var navTabs by mutableStateOf(sp.getString("nav_tabs", "home,vault,files,apps,tools,settings") ?: "home,vault,files,apps,tools,settings")
+    var navTabs by mutableStateOf(sp.getString("nav_tabs", "home,clone,files,apps,tools,settings") ?: "home,clone,files,apps,tools,settings")
         private set
     var navLabels by mutableStateOf(sp.getBoolean("nav_labels", true))
         private set

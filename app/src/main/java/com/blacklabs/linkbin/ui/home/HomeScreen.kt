@@ -2,6 +2,7 @@ package com.blacklabs.linkbin.ui.home
 
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.material.icons.rounded.Speed
+import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.FolderSpecial
 import androidx.compose.material.icons.rounded.Key
@@ -266,7 +267,7 @@ fun HomeScreen(vm: VaultViewModel, padding: PaddingValues, actions: HomeActions)
                         }
                         "apps" -> CategoryTile(Cat.APPS, "APKs & Apps", "$apkCount saved · Extract, backup & batch install", null, m, ts, onClick = { vm.tab = Tab.APPS }, height = tileH)
                         "backup" -> CategoryTile(Cat.BACKUP, "Backup & Restore", "$backups backups · Phone & Google Drive", null, m, ts, onClick = { vm.page = Page.BACKUP }, height = tileH)
-                        "chat" -> CategoryTile(Cat.LINKS, "Chat", "Talk with LinkBin users", null, m, ts, onClick = { vm.page = Page.CHATS }, height = tileH,
+                        "chat" -> CategoryTile(Cat.LINKS, "LinkSouls", "Chat by Soul ID, no phone number", null, m, ts, onClick = { vm.page = Page.CHATS }, height = tileH,
                             artwork = { ChatMark(Modifier.size(56.dp, if (tileH < 110.dp) 34.dp else 50.dp)) })
                         "services" -> CategoryTile(Cat.APPS, "Apps & services", "Canva, Gemini, YouTube…", null, m, ts, onClick = { vm.page = Page.SERVICES }, icon = Icons.Rounded.Apps, height = tileH)
                         "cleaner" -> CategoryTile(Cat.SHEETS, "Cleaner", "Hibernate apps, clear cache", null, m, ts, onClick = { vm.page = Page.CLEANER }, icon = Icons.Rounded.CleaningServices, height = tileH)
@@ -274,6 +275,7 @@ fun HomeScreen(vm: VaultViewModel, padding: PaddingValues, actions: HomeActions)
                         "passwords" -> CategoryTile(Cat.BACKUP, "Passwords", "Passwords & 2FA codes", null, m, ts, onClick = { vm.page = Page.PASSWORDS }, icon = Icons.Rounded.Key, height = tileH)
                         "bins" -> CategoryTile(Cat.SHEETS, "Bins", "${folders.size} folders", null, m, ts, onClick = { vm.tab = Tab.COLLECTIONS }, icon = Icons.Rounded.FolderSpecial, height = tileH)
                         "browser" -> CategoryTile(Cat.LINKS, "Browser", "Mobile & desktop sites", null, m, ts, onClick = { vm.openWeb("https://www.google.com") }, icon = Icons.Rounded.Public, height = tileH)
+                        "clone", "links" -> CategoryTile(Cat.APPS, "AppClone", "Clone apps · microG Google sign-in", null, m, ts, onClick = { vm.tab = Tab.CLONE }, icon = Icons.Rounded.ContentCopy, height = tileH)
                         "speed" -> CategoryTile(Cat.APPS, "Speed test", "Internet speed, Wi-Fi & mobile signal", null, m, ts, onClick = { vm.page = Page.NETWORK }, icon = Icons.Rounded.Speed, height = tileH)
                         "files" -> AllFilesTile(
                             total = n("pdf", "doc", "sheet", "image", "video", "audio"),

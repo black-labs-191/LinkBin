@@ -13,9 +13,15 @@
     <string name="cleaner_service_label">LinkBin Cleaner</string>
     <string name="cleaner_service_desc">Lets LinkBin hibernate (force stop) apps and clear their cache for you, one app after another, only when you start it from LinkBin → Tools → Cleaner. It does not read or send anything else.</string>
     <string name="widget_tools_label">LinkBin tools</string>
-    <string name="widget_tools_desc">Cleaner, hibernate, chat, browser, services, files, backup and themes</string>
+    <string name="widget_tools_desc">Cleaner, hibernate, LinkSouls, browser, services, files, backup and themes</string>
     <string name="widget_ai_label">LinkBin AI &amp; video</string>
-    <string name="widget_ai_desc">Gemini, ChatGPT, Claude, YouTube and Chat in one tap</string>
+    <string name="widget_ai_desc">Gemini, ChatGPT, Claude, YouTube and LinkSouls in one tap</string>
     <string name="widget_basket_label">LinkBin basket</string>
     <string name="widget_basket_desc">One tap to add a link</string>
+    <string name="shortcut_clone_short">AppClone</string>
+    <string name="shortcut_clone_long">Open AppClone</string>
+    <string name="shortcut_passwords_short">Passwords</string>
+    <string name="shortcut_passwords_long">Open Passwords</string>
+    <string name="shortcut_speed_short">Speed test</string>
+    <string name="shortcut_speed_long">Open Speed test</string>
 </resources>

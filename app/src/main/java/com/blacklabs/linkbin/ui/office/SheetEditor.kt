@@ -11,6 +11,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.rememberScrollableState
 import androidx.compose.foundation.gestures.scrollable
@@ -96,6 +98,7 @@ import androidx.compose.ui.unit.sp
 import com.blacklabs.linkbin.VaultViewModel
 import com.blacklabs.linkbin.data.FileEntity
 import com.blacklabs.linkbin.office.CellRef
+import com.blacklabs.linkbin.office.CondRule
 import com.blacklabs.linkbin.office.CellStyle
 import com.blacklabs.linkbin.office.Csv
 import com.blacklabs.linkbin.office.Fmt
@@ -106,6 +109,7 @@ import com.blacklabs.linkbin.office.Workbook
 import com.blacklabs.linkbin.office.Xlsx
 import com.blacklabs.linkbin.ui.theme.LocalLook
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -150,6 +154,13 @@ fun SheetEditor(vm: VaultViewModel, file: FileEntity, onClose: () -> Unit) {
     var findDialog by remember { mutableStateOf(false) }
     var renameSheet by remember { mutableStateOf<Int?>(null) }
     var renameFile by remember { mutableStateOf(false) }
+    var ribbonTab by remember { mutableStateOf("Home") }
+    var chartType by remember { mutableStateOf<String?>(null) }
+    var filterDialog by remember { mutableStateOf(false) }
+    var condDialog by remember { mutableStateOf(false) }
+    var draftOffer by remember { mutableStateOf<File?>(null) }
+    var recentsDialog by remember { mutableStateOf(false) }
+    var clipboard by remember { mutableStateOf<List<List<Pair<String, CellStyle>>>?>(null) }
     var name by remember { mutableStateOf(file.name) }
     val undo = remember { ArrayList<Pair<Int, Sheet>>() }
     val redo = remember { ArrayList<Pair<Int, Sheet>>() }
@@ -157,6 +168,8 @@ fun SheetEditor(vm: VaultViewModel, file: FileEntity, onClose: () -> Unit) {
     val measurer = rememberTextMeasurer(512)
 
     LaunchedEffect(file.id) {
+        OfficeRecents.record(vm, file, "sheet")
+        if (!isCsv) draftOffer = OfficeDrafts.recoverable(ctx, "sheet", file, "xlsx")
         try {
             wb = withContext(Dispatchers.IO) {
                 val f = File(file.path)
@@ -226,7 +239,7 @@ fun SheetEditor(vm: VaultViewModel, file: FileEntity, onClose: () -> Unit) {
                     true
                 } catch (e: Exception) { false }
             }
-            if (ok) { dirty = false; vm.fileChanged(file); vm.say("Saved") } else vm.say("Could not save")
+            if (ok) { dirty = false; OfficeDrafts.clear(ctx, "sheet", file, "xlsx"); vm.fileChanged(file); vm.say("Saved") } else vm.say("Could not save")
             then?.invoke()
         }
     }
@@ -247,6 +260,101 @@ fun SheetEditor(vm: VaultViewModel, file: FileEntity, onClose: () -> Unit) {
         }
     }
 
+
+    fun copySel() {
+        val rows = (sel.top..sel.bottom).map { r -> (sel.left..sel.right).map { c -> sheet.raw(r, c) to sheet.style(r, c) } }
+        clipboard = rows
+        val tsv = rows.joinToString("\n") { row -> row.joinToString("\t") { it.first } }
+        val cm = ctx.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+        cm.setPrimaryClip(android.content.ClipData.newPlainText("cells", tsv))
+        vm.say("Copied ${rows.size} × ${rows.firstOrNull()?.size ?: 0} cells")
+    }
+    fun pasteSel() {
+        val cm = ctx.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+        val sysText = cm.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(ctx)?.toString()
+        val internal = clipboard
+        val internalTsv = internal?.joinToString("\n") { row -> row.joinToString("\t") { it.first } }
+        snapshot()
+        if (internal != null && sysText == internalTsv) {
+            internal.forEachIndexed { dr, row ->
+                row.forEachIndexed { dc, (raw, stl) ->
+                    sheet.set(sel.top + dr, sel.left + dc, shiftFormula(raw, dr, dc))
+                    sheet.setStyle(sel.top + dr, sel.left + dc, stl)
+                }
+            }
+        } else if (!sysText.isNullOrEmpty()) {
+            sysText.trimEnd('\n').split('\n').forEachIndexed { dr, line ->
+                line.split('\t').forEachIndexed { dc, v -> sheet.set(sel.top + dr, sel.left + dc, v.trimEnd('\r')) }
+            }
+        } else {
+            vm.say("Nothing to paste")
+            return
+        }
+        changed(); loadEdit()
+    }
+    /** Fill down/right with pattern: numeric series continue, formulas shift, text repeats. */
+    fun fillPattern(down: Boolean) {
+        if (sel.single) { vm.say("Long-press another cell to select a range first"); return }
+        snapshot()
+        if (down) {
+            for (c in sel.left..sel.right) {
+                val src = (sel.top..sel.bottom).map { sheet.raw(it, c) }
+                val nums = src.mapNotNull { it.toDoubleOrNull() }
+                val step = if (src.size >= 2 && nums.size == src.size) nums[1] - nums[0] else null
+                // source is the top row(s); fill the rest of the selection from the first cell / series
+                val base = sheet.raw(sel.top, c)
+                val baseNum = base.toDoubleOrNull()
+                for (r in sel.top + 1..sel.bottom) {
+                    val v = when {
+                        step != null && baseNum != null && sel.bottom - sel.top >= 2 && r > sel.top + 1 -> Fmt.general(baseNum + step * (r - sel.top))
+                        else -> shiftFormula(base, r - sel.top, 0)
+                    }
+                    if (!(step != null && r == sel.top + 1)) {
+                        sheet.set(r, c, v)
+                        sheet.setStyle(r, c, sheet.style(sel.top, c))
+                    }
+                }
+            }
+        } else {
+            for (r in sel.top..sel.bottom) {
+                val base = sheet.raw(r, sel.left)
+                val baseNum = base.toDoubleOrNull()
+                val second = if (sel.right > sel.left) sheet.raw(r, sel.left + 1).toDoubleOrNull() else null
+                val step = if (baseNum != null && second != null && sel.right - sel.left >= 2) second - baseNum else null
+                for (c in sel.left + 1..sel.right) {
+                    if (step != null && c == sel.left + 1) continue
+                    val v = if (step != null && baseNum != null) Fmt.general(baseNum + step * (c - sel.left)) else shiftFormula(base, 0, c - sel.left)
+                    sheet.set(r, c, v)
+                    sheet.setStyle(r, c, sheet.style(r, sel.left))
+                }
+            }
+        }
+        changed(); loadEdit()
+    }
+    fun mergeSel() {
+        val existing = sheet.merges.firstOrNull { it[0] == sel.top && it[1] == sel.left && it[2] == sel.bottom && it[3] == sel.right }
+        snapshot()
+        if (existing != null) {
+            sheet.merges.remove(existing)
+            vm.say("Cells unmerged")
+        } else if (!sel.single) {
+            sheet.merges.removeAll { m -> m[0] <= sel.bottom && m[2] >= sel.top && m[1] <= sel.right && m[3] >= sel.left }
+            sheet.merges.add(intArrayOf(sel.top, sel.left, sel.bottom, sel.right))
+            vm.say("Cells merged")
+        } else vm.say("Select a range to merge")
+        changed()
+    }
+
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(8000)
+            if (dirty && !isCsv) {
+                withContext(Dispatchers.IO) {
+                    try { Xlsx.write(OfficeDrafts.draftFile(ctx, "sheet", file, "xlsx"), book) } catch (_: Exception) { }
+                }
+            }
+        }
+    }
     BackHandler { if (dirty) confirmExit = true else onClose() }
     LaunchedEffect(Unit) { loadEdit() }
 
@@ -289,6 +397,15 @@ fun SheetEditor(vm: VaultViewModel, file: FileEntity, onClose: () -> Unit) {
                         }
                     })
                     DropdownMenuItem(text = { Text("Share") }, onClick = { menu = false; save { vm.shareFile(ctx, file) } })
+                    DropdownMenuItem(text = { Text("Print") }, onClick = {
+                        menu = false
+                        co.launch {
+                            val out = File(ctx.cacheDir, name.substringBeforeLast('.') + ".pdf")
+                            withContext(Dispatchers.IO) { OfficePdf.sheetToPdf(book, sheet, out) }
+                            printPdfFile(ctx, out, name)
+                        }
+                    })
+                    DropdownMenuItem(text = { Text("Recent documents") }, onClick = { menu = false; recentsDialog = true })
                     DropdownMenuItem(text = { Text("Selection summary") }, onClick = {
                         menu = false
                         if ((sel.bottom - sel.top + 1L) * (sel.right - sel.left + 1L) > 10000L) {
@@ -331,81 +448,100 @@ fun SheetEditor(vm: VaultViewModel, file: FileEntity, onClose: () -> Unit) {
             }
         }
         val st = sheet.style(sel.r, sel.c)
-        LazyRow(Modifier.fillMaxWidth().background(cs.surfaceContainer), contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 6.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            item { ToolChip("B", st.bold, bold = true) { val on = !all { it.bold }; styleSel { it.copy(bold = on) } } }
-            item { ToolChip("I", st.italic, italic = true) { val on = !all { it.italic }; styleSel { it.copy(italic = on) } } }
-            item { ToolChip("U", st.underline, underline = true) { val on = !all { it.underline }; styleSel { it.copy(underline = on) } } }
-            item { ToolChip("S", st.strike, strike = true) { val on = !all { it.strike }; styleSel { it.copy(strike = on) } } }
-            item { ToolChip("⇤", st.align == 1) { styleSel { it.copy(align = 1) } } }
-            item { ToolChip("≡", st.align == 2) { styleSel { it.copy(align = 2) } } }
-            item { ToolChip("⇥", st.align == 3) { styleSel { it.copy(align = 3) } } }
-            item { ToolChip("A", false, color = st.color?.let { Color(it) } ?: cs.onSurface) { colorPick = "text" } }
-            item { ToolChip("▣ Fill", false, color = st.fill?.let { Color(it) }) { colorPick = "fill" } }
-            item {
-                Box {
+        Ribbon(listOf("Home", "Insert", "Data", "View"), ribbonTab, { ribbonTab = it }) {
+            when (ribbonTab) {
+                "Home" -> {
+                    ToolChip("B", st.bold, bold = true) { val on = !all { it.bold }; styleSel { it.copy(bold = on) } }
+                    ToolChip("I", st.italic, italic = true) { val on = !all { it.italic }; styleSel { it.copy(italic = on) } }
+                    ToolChip("U", st.underline, underline = true) { val on = !all { it.underline }; styleSel { it.copy(underline = on) } }
+                    ToolChip("S", st.strike, strike = true) { val on = !all { it.strike }; styleSel { it.copy(strike = on) } }
+                    ToolChip("⇤", st.align == 1) { styleSel { it.copy(align = 1) } }
+                    ToolChip("≡", st.align == 2) { styleSel { it.copy(align = 2) } }
+                    ToolChip("⇥", st.align == 3) { styleSel { it.copy(align = 3) } }
+                    ToolChip("A", false, color = st.color?.let { Color(it) } ?: cs.onSurface) { colorPick = "text" }
+                    ToolChip("▣ Fill", false, color = st.fill?.let { Color(it) }) { colorPick = "fill" }
+                    Box {
                     ToolChip("123 ▾", false) { fmtMenu = true }
                     DropdownMenu(fmtMenu, { fmtMenu = false }) {
-                        listOf("general" to "General", "0" to "Number 0", "0.00" to "Number 0.00", "#,##0.00" to "Thousands 1,234.00", "0%" to "Percent 12%",
-                            "0.00%" to "Percent 12.34%", "currency" to "Rupees Rs", "usd" to "Dollars $", "date" to "Date", "datetime" to "Date & time", "text" to "Text").forEach { (k, l) ->
-                            DropdownMenuItem(text = { Text(l) }, onClick = { fmtMenu = false; styleSel { s -> s.copy(format = k) } })
-                        }
+                    listOf("general" to "General", "0" to "Number 0", "0.00" to "Number 0.00", "#,##0.00" to "Thousands 1,234.00", "0%" to "Percent 12%",
+                    "0.00%" to "Percent 12.34%", "currency" to "Rupees Rs", "usd" to "Dollars $", "date" to "Date", "datetime" to "Date & time", "text" to "Text").forEach { (k, l) ->
+                    DropdownMenuItem(text = { Text(l) }, onClick = { fmtMenu = false; styleSel { s -> s.copy(format = k) } })
                     }
+                    }
+                    }
+                    ToolChip("↵ Wrap", st.wrap) { val on = !all { it.wrap }; styleSel { it.copy(wrap = on) } }
+                    ToolChip("▦ Border", st.border) { val on = !all { it.border }; styleSel { it.copy(border = on) } }
+                    ToolChip("A+", false) { styleSel { it.copy(size = (it.size + 1f).coerceAtMost(36f)) } }
+                    ToolChip("A−", false) { styleSel { it.copy(size = (it.size - 1f).coerceAtLeast(7f)) } }
+                    ToolChip("Clear", false) { snapshot(); for (r in sel.top..sel.bottom) for (c in sel.left..sel.right) sheet.set(r, c, ""); changed(); loadEdit() }
+                    ToolChip("Clear format", false) { styleSel { CellStyle.DEFAULT } }
+                    ToolChip("Copy", false) { copySel() }
+                    ToolChip("Paste", false) { pasteSel() }
+                    ToolChip("Merge cells", false) { mergeSel() }
                 }
-            }
-            item { ToolChip("↵ Wrap", st.wrap) { val on = !all { it.wrap }; styleSel { it.copy(wrap = on) } } }
-            item { ToolChip("▦ Border", st.border) { val on = !all { it.border }; styleSel { it.copy(border = on) } } }
-            item { ToolChip("A+", false) { styleSel { it.copy(size = (it.size + 1f).coerceAtMost(36f)) } } }
-            item { ToolChip("A−", false) { styleSel { it.copy(size = (it.size - 1f).coerceAtLeast(7f)) } } }
-            item {
-                ToolChip("Σ Sum", false) {
+                "Insert" -> {
+                    ToolChip("Σ Sum", false) {
                     // sum of the numbers above (or to the left)
                     var r0 = sel.r - 1
                     while (r0 >= 0 && ev.value(r0, sel.c) is Double) r0--
                     val f = if (r0 < sel.r - 1) "=SUM(${CellRef.name(r0 + 1, sel.c)}:${CellRef.name(sel.r - 1, sel.c)})" else {
-                        var c0 = sel.c - 1
-                        while (c0 >= 0 && ev.value(sel.r, c0) is Double) c0--
-                        if (c0 < sel.c - 1) "=SUM(${CellRef.name(sel.r, c0 + 1)}:${CellRef.name(sel.r, sel.c - 1)})" else "=SUM()"
+                    var c0 = sel.c - 1
+                    while (c0 >= 0 && ev.value(sel.r, c0) is Double) c0--
+                    if (c0 < sel.c - 1) "=SUM(${CellRef.name(sel.r, c0 + 1)}:${CellRef.name(sel.r, sel.c - 1)})" else "=SUM()"
                     }
                     edit = TextFieldValue(f, androidx.compose.ui.text.TextRange(f.length)); commit(false)
+                    }
+                    ToolChip("fx", false) { fxDialog = true }
+                    ToolChip("+ Row", false) { snapshot(); sheet.insertRow(sel.top); changed(); loadEdit() }
+                    ToolChip("+ Col", false) { snapshot(); sheet.insertCol(sel.left); changed(); loadEdit() }
+                    ToolChip("− Row", false) { snapshot(); for (k in sel.bottom downTo sel.top) sheet.deleteRow(k); changed(); loadEdit() }
+                    ToolChip("− Col", false) { snapshot(); for (k in sel.right downTo sel.left) sheet.deleteCol(k); changed(); loadEdit() }
+                    ToolChip("Bar chart", false) { chartType = "bar" }
+                    ToolChip("Line chart", false) { chartType = "line" }
+                    ToolChip("Pie chart", false) { chartType = "pie" }
                 }
-            }
-            item { ToolChip("fx", false) { fxDialog = true } }
-            item { ToolChip("+ Row", false) { snapshot(); sheet.insertRow(sel.top); changed(); loadEdit() } }
-            item { ToolChip("+ Col", false) { snapshot(); sheet.insertCol(sel.left); changed(); loadEdit() } }
-            item { ToolChip("− Row", false) { snapshot(); for (k in sel.bottom downTo sel.top) sheet.deleteRow(k); changed(); loadEdit() } }
-            item { ToolChip("− Col", false) { snapshot(); for (k in sel.right downTo sel.left) sheet.deleteCol(k); changed(); loadEdit() } }
-            item {
-                ToolChip("Sort A→Z", false) {
+                "Data" -> {
+                    ToolChip("Sort A→Z", false) {
                     snapshot()
                     val r0 = if (sel.single) maxOf(sheet.freezeRows, 0) else sel.top
                     val r1 = if (sel.single) sheet.usedRows() - 1 else sel.bottom
                     if (r1 > r0) sheet.sortRows(r0, r1, sel.c, true, book); changed(); loadEdit()
-                }
-            }
-            item {
-                ToolChip("Sort Z→A", false) {
+                    }
+                    ToolChip("Sort Z→A", false) {
                     snapshot()
                     val r0 = if (sel.single) maxOf(sheet.freezeRows, 0) else sel.top
                     val r1 = if (sel.single) sheet.usedRows() - 1 else sel.bottom
                     if (r1 > r0) sheet.sortRows(r0, r1, sel.c, false, book); changed(); loadEdit()
-                }
-            }
-            item {
-                ToolChip("Fill ↓", false) {
+                    }
+                    ToolChip("Fill ↓", false) { fillPattern(true); return@ToolChip
+                    
                     if (!sel.single) {
-                        snapshot()
-                        for (c in sel.left..sel.right) {
-                            val src = sheet.raw(sel.top, c); val stl = sheet.style(sel.top, c)
-                            for (r in sel.top + 1..sel.bottom) { sheet.set(r, c, shiftFormula(src, r - sel.top, 0)); sheet.setStyle(r, c, stl) }
-                        }
-                        changed()
+                    snapshot()
+                    for (c in sel.left..sel.right) {
+                    val src = sheet.raw(sel.top, c); val stl = sheet.style(sel.top, c)
+                    for (r in sel.top + 1..sel.bottom) { sheet.set(r, c, shiftFormula(src, r - sel.top, 0)); sheet.setStyle(r, c, stl) }
+                    }
+                    changed()
                     } else vm.say("Long-press another cell to select a range first")
+                    }
+                    ToolChip("Fill →", false) { fillPattern(false) }
+                    ToolChip("Filter…", false) { filterDialog = true }
+                    ToolChip("Show all rows", false) { sheet.hiddenRows.clear(); changed() }
+                    ToolChip("Conditional…", false) { condDialog = true }
+                    ToolChip("Clear conditional", false) { snapshot(); sheet.condRules.clear(); changed() }
+                    ToolChip("Find & replace", false) { findDialog = true }
+                }
+                "View" -> {
+                    ToolChip("Width −", false) { val w = sheet.colWidths[sel.c] ?: 96f; sheet.colWidths[sel.c] = (w - 16f).coerceAtLeast(36f); changed() }
+                    ToolChip("Width +", false) { val w = sheet.colWidths[sel.c] ?: 96f; sheet.colWidths[sel.c] = (w + 16f).coerceAtMost(480f); changed() }
+                    ToolChip(if (sheet.freezeRows > 0) "Unfreeze row" else "Freeze top row", sheet.freezeRows > 0) { sheet.freezeRows = if (sheet.freezeRows > 0) 0 else 1; changed() }
+                    ToolChip(if (sheet.freezeCols > 0) "Unfreeze column" else "Freeze first column", sheet.freezeCols > 0) { sheet.freezeCols = if (sheet.freezeCols > 0) 0 else 1; changed() }
+                    ToolChip("Height +", false) { val h = sheet.rowHeights[sel.r] ?: 30f; sheet.rowHeights[sel.r] = (h + 8f).coerceAtMost(200f); changed() }
+                    ToolChip("Height −", false) { val h = sheet.rowHeights[sel.r] ?: 30f; sheet.rowHeights[sel.r] = (h - 8f).coerceAtLeast(14f); changed() }
+                    ToolChip("Hide row", false) { sheet.hiddenRows.add(sel.r); changed() }
+                    ToolChip("Top left", false) { scrollX = 0f; scrollY = 0f }
                 }
             }
-            item { ToolChip("Width −", false) { val w = sheet.colWidths[sel.c] ?: 96f; sheet.colWidths[sel.c] = (w - 16f).coerceAtLeast(36f); changed() } }
-            item { ToolChip("Width +", false) { val w = sheet.colWidths[sel.c] ?: 96f; sheet.colWidths[sel.c] = (w + 16f).coerceAtMost(480f); changed() } }
-            item { ToolChip("Clear", false) { snapshot(); for (r in sel.top..sel.bottom) for (c in sel.left..sel.right) sheet.set(r, c, ""); changed(); loadEdit() } }
-            item { ToolChip("Clear format", false) { styleSel { CellStyle.DEFAULT } } }
         }
 
         // formula bar
@@ -447,10 +583,15 @@ fun SheetEditor(vm: VaultViewModel, file: FileEntity, onClose: () -> Unit) {
             for (c in 0 until sheet.cols) a[c + 1] = a[c] + (sheet.colWidths[c] ?: 96f) * dpPx * zoom
             a
         }
+        val rowStarts = remember(ver, zoom, sheetIdx) {
+            val a = FloatArray(sheet.rows + 1)
+            for (r in 0 until sheet.rows) a[r + 1] = a[r] + if (r in sheet.hiddenRows) 0f else (sheet.rowHeights[r] ?: 30f) * dpPx * zoom
+            a
+        }
         var viewW by remember { mutableFloatStateOf(1f) }
         var viewH by remember { mutableFloatStateOf(1f) }
         val maxX = (colStarts.last() + headW - viewW + 40f).coerceAtLeast(0f)
-        val maxY = (sheet.rows * rowH + headH - viewH + 40f).coerceAtLeast(0f)
+        val maxY = (rowStarts.last() + headH - viewH + 40f).coerceAtLeast(0f)
         val vScroll = rememberScrollableState { d -> val t = (scrollY - d).coerceIn(0f, maxY); val used = scrollY - t; scrollY = t; if (scrollY > maxY - rowH * 10) { sheet.rows += 50 }; used }
         val hScroll = rememberScrollableState { d -> val t = (scrollX - d).coerceIn(0f, maxX); val used = scrollX - t; scrollX = t; if (scrollX > maxX - 300f) { sheet.cols += 5 }; used }
 
@@ -463,14 +604,57 @@ fun SheetEditor(vm: VaultViewModel, file: FileEntity, onClose: () -> Unit) {
             while (lo < hi) { val m = (lo + hi + 1) / 2; if (colStarts[m] <= gx) lo = m else hi = m - 1 }
             return lo
         }
+        val latestRows = androidx.compose.runtime.rememberUpdatedState(rowStarts)
         fun rowAt(y: Float): Int {
-            val fh = sheet.freezeRows * rowH
+            val rs = latestRows.value
+            val fh = rs[minOf(sheet.freezeRows, sheet.rows)]
             val gy = if (y - headH < fh) y - headH else y - headH + scrollY
-            return (gy / rowH).toInt().coerceAtLeast(0)
+            var lo = 0; var hi = sheet.rows - 1
+            while (lo < hi) { val m = (lo + hi + 1) / 2; if (rs[m] <= gy) lo = m else hi = m - 1 }
+            return lo.coerceAtLeast(0)
+        }
+        fun setZoomAnchored(newZoom: Float, centroid: Offset? = null) {
+            val z = newZoom.coerceIn(0.4f, 3f)
+            if (centroid != null && zoom > 0f) {
+                val ratio = z / zoom
+                scrollX = ((scrollX + centroid.x - headW) * ratio - (centroid.x - headW)).coerceAtLeast(0f)
+                scrollY = ((scrollY + centroid.y - headH) * ratio - (centroid.y - headH)).coerceAtLeast(0f)
+            }
+            zoom = z
         }
 
         Box(
             Modifier.weight(1f).fillMaxWidth()
+                .pinchZoom { factor, centroid -> setZoomAnchored(zoom * factor, centroid) }
+                .observeDoubleTap { p -> if (p.x < headW || p.y < headH) setZoomAnchored(toggledZoom(zoom, 1.8f), p) }
+                .pointerInput(sel, zoom, scrollX, scrollY) {
+                    // fill handle: drag the small square at the selection's bottom-right corner
+                    awaitEachGesture {
+                        val down = awaitFirstDown(requireUnconsumed = false)
+                        val cornerX = headW + colStarts[sel.right + 1] - scrollX
+                        val cornerY = headH + rowStarts[sel.bottom + 1] - scrollY
+                        if (kotlin.math.abs(down.position.x - cornerX) < 44f && kotlin.math.abs(down.position.y - cornerY) < 44f && down.position.x > headW && down.position.y > headH) {
+                            var last = down.position
+                            var dragged = false
+                            do {
+                                val ev = awaitPointerEvent()
+                                val change = ev.changes.firstOrNull { it.id == down.id }
+                                if (change != null && change.pressed) {
+                                    last = change.position
+                                    if (kotlin.math.abs(last.x - down.position.x) > 24f || kotlin.math.abs(last.y - down.position.y) > 24f) dragged = true
+                                    if (dragged) change.consume()
+                                }
+                            } while (ev.changes.any { it.pressed })
+                            if (dragged) {
+                                val tr = rowAt(last.y); val tc = colAt(last.x)
+                                val downFill = tr - sel.bottom >= tc - sel.right
+                                sel = if (downFill) SheetSel(sel.top, sel.left, maxOf(tr, sel.bottom), sel.right)
+                                      else SheetSel(sel.top, sel.left, sel.bottom, maxOf(tc, sel.right))
+                                fillPattern(downFill)
+                            }
+                        }
+                    }
+                }
                 .scrollable(vScroll, Orientation.Vertical)
                 .scrollable(hScroll, Orientation.Horizontal)
                 .pointerInput(sheet, zoom) {
@@ -493,10 +677,28 @@ fun SheetEditor(vm: VaultViewModel, file: FileEntity, onClose: () -> Unit) {
                 viewW = size.width; viewH = size.height
                 @Suppress("UNUSED_EXPRESSION") ver
                 drawRect(gridBg)
-                drawGrid(sheet, ev, measurer, colStarts, rowH, headW, headH, scrollX, scrollY, sel.let { listOf(it.top, it.left, it.bottom, it.right, it.r, it.c) },
+                drawGrid(sheet, ev, measurer, colStarts, rowStarts, headW, headH, scrollX, scrollY, sel.let { listOf(it.top, it.left, it.bottom, it.right, it.r, it.c) },
                     textCol, gridLine, headBg, accent, zoom, dark)
             }
         }
+
+        ZoomBar(zoom, 0.4f, 3f, onZoom = { setZoomAnchored(it) },
+            onFitPage = {
+                val cols = sheet.usedCols().coerceIn(1, 100)
+                val rows = sheet.usedRows().coerceIn(1, 500)
+                val wDp = (0 until cols).sumOf { (sheet.colWidths[it] ?: 96f).toDouble() } + 46.0
+                val hDp = rows * 30.0 + 26.0
+                val vwDp = viewW / dpPx; val vhDp = viewH / dpPx
+                setZoomAnchored(minOf((vwDp / wDp).toFloat(), (vhDp / hDp).toFloat()).coerceIn(0.2f, 2f))
+                scrollX = 0f; scrollY = 0f
+            },
+            onFitWidth = {
+                val cols = sheet.usedCols().coerceIn(1, 100)
+                val width = (0 until cols).sumOf { (sheet.colWidths[it] ?: 96f).toDouble() }
+                setZoomAnchored(((ctx.resources.configuration.screenWidthDp / (46.0 + width)).toFloat()).coerceIn(.4f, 2f))
+                scrollX = 0f
+            },
+            onActualSize = { setZoomAnchored(1f) })
 
         // sheet tabs
         LazyRow(Modifier.fillMaxWidth().background(cs.surfaceContainer), contentPadding = androidx.compose.foundation.layout.PaddingValues(6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -510,6 +712,14 @@ fun SheetEditor(vm: VaultViewModel, file: FileEntity, onClose: () -> Unit) {
                     ) { Text(book.sheets[i].name, Modifier.padding(horizontal = 14.dp, vertical = 8.dp), fontWeight = if (i == sheetIdx) FontWeight.SemiBold else FontWeight.Normal) }
                     DropdownMenu(tabMenu, { tabMenu = false }) {
                         DropdownMenuItem(text = { Text("Rename") }, onClick = { tabMenu = false; renameSheet = i })
+                        DropdownMenuItem(text = { Text("Move left") }, onClick = {
+                            tabMenu = false
+                            if (i > 0) { val t = book.sheets.removeAt(i); book.sheets.add(i - 1, t); sheetIdx = i - 1; changed() }
+                        })
+                        DropdownMenuItem(text = { Text("Move right") }, onClick = {
+                            tabMenu = false
+                            if (i < book.sheets.size - 1) { val t = book.sheets.removeAt(i); book.sheets.add(i + 1, t); sheetIdx = i + 1; changed() }
+                        })
                         DropdownMenuItem(text = { Text("Duplicate") }, onClick = {
                             tabMenu = false; val cp = book.sheets[i].copy(); cp.name = book.sheets[i].name + " (2)"; book.sheets.add(i + 1, cp); changed()
                         })
@@ -610,6 +820,120 @@ fun SheetEditor(vm: VaultViewModel, file: FileEntity, onClose: () -> Unit) {
             dismissButton = { TextButton(onClick = { renameSheet = null }) { Text("Cancel") } }
         )
     }
+
+    draftOffer?.let { draft ->
+        AlertDialog(
+            onDismissRequest = { draftOffer = null },
+            title = { Text("Recover autosaved draft?") },
+            text = { Text("LinkBin autosaved changes to $name that were never saved. Restore them?") },
+            confirmButton = {
+                TextButton(onClick = {
+                    draftOffer = null
+                    co.launch {
+                        val restored = withContext(Dispatchers.IO) { try { Xlsx.read(draft) } catch (e: Exception) { null } }
+                        if (restored != null) { wb = restored; sheetIdx = 0; dirty = true; ver++; loadEdit(); vm.say("Draft restored — save to keep it") }
+                    }
+                }) { Text("Restore") }
+            },
+            dismissButton = { TextButton(onClick = { draftOffer = null; OfficeDrafts.clear(ctx, "sheet", file, "xlsx") }) { Text("Discard") } }
+        )
+    }
+    if (recentsDialog) {
+        AlertDialog(
+            onDismissRequest = { recentsDialog = false },
+            title = { Text("Recent documents") },
+            text = {
+                Column {
+                    val recents = OfficeRecents.list(vm)
+                    if (recents.isEmpty()) Text("Nothing yet.")
+                    recents.forEach { (n, _, k) -> Text("• $n  ($k)", Modifier.padding(vertical = 4.dp)) }
+                }
+            },
+            confirmButton = { TextButton(onClick = { recentsDialog = false }) { Text("Close") } }
+        )
+    }
+    if (filterDialog) {
+        var query by remember { mutableStateOf("") }
+        AlertDialog(
+            onDismissRequest = { filterDialog = false },
+            title = { Text("Filter column ${CellRef.colName(sel.c)}") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Rows whose ${CellRef.colName(sel.c)} cell does not contain the text are hidden. The header row stays visible.")
+                    OutlinedTextField(query, { query = it }, label = { Text("Contains") }, singleLine = true)
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    snapshot()
+                    sheet.hiddenRows.clear()
+                    val used = sheet.usedRows()
+                    for (r in 1 until used) {
+                        val v = Fmt.show(ev.value(r, sel.c), "general")
+                        if (!v.contains(query, true)) sheet.hiddenRows.add(r)
+                    }
+                    changed()
+                    vm.say("${sheet.hiddenRows.size} row(s) hidden")
+                    filterDialog = false
+                }) { Text("Apply filter") }
+            },
+            dismissButton = {
+                TextButton(onClick = { sheet.hiddenRows.clear(); changed(); filterDialog = false }) { Text("Clear filter") }
+            }
+        )
+    }
+    if (condDialog) {
+        var threshold by remember { mutableStateOf("0") }
+        AlertDialog(
+            onDismissRequest = { condDialog = false },
+            title = { Text("Conditional formatting") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Applies to ${CellRef.name(sel.top, sel.left)}:${CellRef.name(sel.bottom, sel.right)}")
+                    OutlinedTextField(threshold, { threshold = it }, label = { Text("Highlight values greater than") }, singleLine = true)
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    snapshot()
+                    sheet.condRules.add(CondRule(sel.top, sel.left, sel.bottom, sel.right, "gt", threshold.toDoubleOrNull() ?: 0.0))
+                    changed(); condDialog = false
+                }) { Text("Greater-than rule") }
+            },
+            dismissButton = {
+                Row {
+                    TextButton(onClick = {
+                        snapshot()
+                        sheet.condRules.add(CondRule(sel.top, sel.left, sel.bottom, sel.right, "scale"))
+                        changed(); condDialog = false
+                    }) { Text("Colour scale") }
+                    TextButton(onClick = { condDialog = false }) { Text("Cancel") }
+                }
+            }
+        )
+    }
+    chartType?.let { type ->
+        // numbers from the selection; first column/row of text becomes labels
+        val data = ArrayList<Pair<String, Double>>()
+        for (r in sel.top..sel.bottom) {
+            var label: String? = null
+            for (c in sel.left..sel.right) {
+                val v = ev.value(r, c)
+                if (v is Double) data.add((label ?: CellRef.name(r, c)) to v)
+                else if (v != null && v.toString().isNotEmpty() && label == null) label = v.toString()
+            }
+        }
+        AlertDialog(
+            onDismissRequest = { chartType = null },
+            title = { Text(when (type) { "bar" -> "Bar chart"; "line" -> "Line chart"; else -> "Pie chart" }) },
+            text = {
+                if (data.isEmpty()) Text("Select a range with numbers first, then insert a chart.")
+                else ChartCanvas(type, data.take(60))
+            },
+            confirmButton = { TextButton(onClick = { chartType = null }) { Text("Done") } }
+        )
+    }
+
     if (renameFile) {
         var t by remember { mutableStateOf(name.substringBeforeLast('.')) }
         AlertDialog(
@@ -626,6 +950,79 @@ fun SheetEditor(vm: VaultViewModel, file: FileEntity, onClose: () -> Unit) {
     }
 }
 
+
+/** Bar / line / pie chart drawn from (label, value) pairs. */
+@Composable
+fun ChartCanvas(type: String, data: List<Pair<String, Double>>) {
+    val cs = MaterialTheme.colorScheme
+    val measurer = rememberTextMeasurer()
+    val palette = listOf(
+        Color(0xFF1E6BD6), Color(0xFFE5484D), Color(0xFF2E9E5B), Color(0xFFF2A60D),
+        Color(0xFF8259DC), Color(0xFF12857A), Color(0xFFD6336C), Color(0xFF5B6CFF)
+    )
+    Column {
+        Canvas(Modifier.fillMaxWidth().height(260.dp)) {
+            val maxV = (data.maxOfOrNull { it.second } ?: 1.0).coerceAtLeast(0.0001)
+            val minV = minOf(0.0, data.minOfOrNull { it.second } ?: 0.0)
+            val range = (maxV - minV).coerceAtLeast(0.0001)
+            val padB = 34f; val padT = 18f; val padL = 8f
+            val plotH = size.height - padB - padT
+            val plotW = size.width - padL * 2
+            fun yOf(v: Double) = padT + ((maxV - v) / range * plotH).toFloat()
+            // axis
+            drawLine(cs.outline, Offset(padL, yOf(0.0)), Offset(size.width - padL, yOf(0.0)), 1.5f)
+            val labelStyle = TextStyle(color = cs.onSurfaceVariant, fontSize = 10.sp)
+            when (type) {
+                "pie" -> {
+                    val total = data.sumOf { kotlin.math.abs(it.second) }.coerceAtLeast(0.0001)
+                    val d = minOf(plotW, plotH)
+                    var start = -90f
+                    data.forEachIndexed { i, (_, v) ->
+                        val sweep = (kotlin.math.abs(v) / total * 360.0).toFloat()
+                        drawArc(palette[i % palette.size], start, sweep, true,
+                            Offset((size.width - d) / 2f, padT), Size(d, d))
+                        start += sweep
+                    }
+                }
+                "line" -> {
+                    val stepX = if (data.size > 1) plotW / (data.size - 1) else plotW
+                    var prev: Offset? = null
+                    data.forEachIndexed { i, (label, v) ->
+                        val p = Offset(padL + stepX * i, yOf(v))
+                        prev?.let { drawLine(palette[0], it, p, 3f) }
+                        drawCircle(palette[0], 5f, p)
+                        val l = measurer.measure(label.take(8), labelStyle)
+                        drawText(l, topLeft = Offset((p.x - l.size.width / 2f).coerceIn(0f, size.width - l.size.width), size.height - padB + 6f))
+                        prev = p
+                    }
+                }
+                else -> {
+                    val slot = plotW / data.size
+                    data.forEachIndexed { i, (label, v) ->
+                        val x = padL + slot * i + slot * 0.15f
+                        val w = slot * 0.7f
+                        val top = yOf(maxOf(v, 0.0))
+                        val bottom = yOf(minOf(v, 0.0))
+                        drawRect(palette[i % palette.size], Offset(x, top), Size(w, (bottom - top).coerceAtLeast(2f)))
+                        val l = measurer.measure(label.take(8), labelStyle)
+                        drawText(l, topLeft = Offset((x + w / 2f - l.size.width / 2f).coerceIn(0f, size.width - l.size.width), size.height - padB + 6f))
+                        val vl = measurer.measure(Fmt.general(v), labelStyle)
+                        drawText(vl, topLeft = Offset((x + w / 2f - vl.size.width / 2f).coerceIn(0f, size.width - vl.size.width), (top - vl.size.height - 2f).coerceAtLeast(0f)))
+                    }
+                }
+            }
+        }
+        if (type == "pie") {
+            data.take(12).forEachIndexed { i, (label, v) ->
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(vertical = 2.dp)) {
+                    Box(Modifier.size(12.dp).background(palette[i % palette.size]))
+                    Text("  $label — ${Fmt.general(v)}", fontSize = 13.sp)
+                }
+            }
+        }
+    }
+}
+
 /** Moves relative references in a formula by dr rows and dc columns (used by Fill down). */
 fun shiftFormula(raw: String, dr: Int, dc: Int): String {
     if (!raw.startsWith("=")) return raw
@@ -639,7 +1036,7 @@ fun shiftFormula(raw: String, dr: Int, dc: Int): String {
 }
 
 private fun DrawScope.drawGrid(
-    sheet: Sheet, ev: Formula, tm: TextMeasurer, colStarts: FloatArray, rowH: Float, headW: Float, headH: Float,
+    sheet: Sheet, ev: Formula, tm: TextMeasurer, colStarts: FloatArray, rowStarts: FloatArray, headW: Float, headH: Float,
     sx: Float, sy: Float, s: List<Int>, textCol: Color, line: Color, headBg: Color, accent: Color, zoom: Float, dark: Boolean
 ) {
     val (top, left, bottom, right) = s
@@ -647,22 +1044,55 @@ private fun DrawScope.drawGrid(
     val fr = sheet.freezeRows
     val fc = minOf(sheet.freezeCols, sheet.cols)
     val fw = colStarts[fc]
-    val fh = fr * rowH
+    val fh = rowStarts[minOf(fr, sheet.rows)]
     val baseSize = 13f * zoom
     fun cx(c: Int) = if (c < fc) headW + colStarts[c] else headW + colStarts[c] - sx
-    fun cy(r: Int) = if (r < fr) headH + r * rowH else headH + r * rowH - sy
-    val firstRow = ((sy) / rowH).toInt().coerceAtLeast(fr)
-    val lastRow = ((sy + size.height) / rowH).toInt() + 1
+    fun cy(r: Int) = if (r < fr) headH + rowStarts[r] else headH + rowStarts[r] - sy
+    fun rh(r: Int) = rowStarts[r + 1] - rowStarts[r]
+    var firstRow = fr
+    while (firstRow < sheet.rows - 1 && rowStarts[firstRow + 1] < sy + fh) firstRow++
+    var lastRow = firstRow
+    while (lastRow < sheet.rows - 1 && rowStarts[lastRow] < sy + size.height) lastRow++
+    // conditional formatting ranges
+    val scaleRanges = sheet.condRules.filter { it.kind == "scale" }.map { rule ->
+        var mn = Double.MAX_VALUE; var mx = -Double.MAX_VALUE
+        for (r in rule.r0..rule.r1) for (c in rule.c0..rule.c1) {
+            (ev.value(r, c) as? Double)?.let { mn = minOf(mn, it); mx = maxOf(mx, it) }
+        }
+        rule to (mn to mx)
+    }
     var firstCol = fc
     while (firstCol < sheet.cols - 1 && colStarts[firstCol + 1] < sx + fw) firstCol++
     var lastCol = firstCol
     while (lastCol < sheet.cols - 1 && colStarts[lastCol] < sx + size.width) lastCol++
 
     fun cell(r: Int, c: Int) {
+        if (rh(r) <= 0f) return
+        val merge = sheet.mergeAt(r, c)
+        if (merge != null && (merge[0] != r || merge[1] != c)) return
         val x = cx(c); val y = cy(r)
-        val w = colStarts[c + 1] - colStarts[c]
+        val w = if (merge != null) colStarts[merge[3] + 1] - colStarts[c] else colStarts[c + 1] - colStarts[c]
+        val rowH = if (merge != null) rowStarts[merge[2] + 1] - rowStarts[r] else rh(r)
         val st = sheet.style(r, c)
         if (st.fill != null) drawRect(Color(st.fill), Offset(x, y), Size(w, rowH))
+        // conditional formatting
+        val v0 = ev.value(r, c)
+        if (v0 is Double) {
+            for (rule in sheet.condRules) {
+                if (!rule.contains(r, c)) continue
+                if (rule.kind == "gt" && v0 > rule.value) drawRect(Color(rule.color), Offset(x, y), Size(w, rowH))
+                if (rule.kind == "scale") {
+                    val (mn, mx) = scaleRanges.firstOrNull { it.first == rule }?.second ?: (0.0 to 1.0)
+                    val t = if (mx > mn) ((v0 - mn) / (mx - mn)).toFloat().coerceIn(0f, 1f) else 0.5f
+                    val col = Color(
+                        red = 0.97f - 0.58f * t,
+                        green = 0.41f + 0.34f * t,
+                        blue = 0.42f + 0.06f * t
+                    )
+                    drawRect(col.copy(alpha = 0.55f), Offset(x, y), Size(w, rowH))
+                }
+            }
+        }
         if (r in top..bottom && c in left..right) drawRect(accent.copy(alpha = 0.10f), Offset(x, y), Size(w, rowH))
         drawRect(line, Offset(x, y), Size(w, rowH), style = Stroke(1f))
         if (st.border) drawRect(textCol.copy(alpha = 0.8f), Offset(x, y), Size(w, rowH), style = Stroke(1.5f))
@@ -696,10 +1126,10 @@ private fun DrawScope.drawGrid(
     // selection outline
     val selX = cx(left); val selY = cy(top)
     val selW = colStarts[right + 1] - colStarts[left]
-    val selH = (bottom - top + 1) * rowH
+    val selH = rowStarts[bottom + 1] - rowStarts[top]
     clipRect(headW, headH, size.width, size.height) {
         drawRect(accent, Offset(selX, selY), Size(selW, selH), style = Stroke(2.2f * density))
-        drawRect(accent, Offset(cx(ac) + 1f, cy(ar) + 1f), Size(colStarts[ac + 1] - colStarts[ac] - 2f, rowH - 2f), style = Stroke(1.2f * density))
+        drawRect(accent, Offset(cx(ac) + 1f, cy(ar) + 1f), Size(colStarts[ac + 1] - colStarts[ac] - 2f, rh(ar) - 2f), style = Stroke(1.2f * density))
         drawRect(accent, Offset(selX + selW - 4f * density, selY + selH - 4f * density), Size(8f * density, 8f * density))
     }
     if (fr > 0) drawLine(accent.copy(alpha = 0.6f), Offset(headW, headH + fh), Offset(size.width, headH + fh), 2f)
@@ -722,11 +1152,12 @@ private fun DrawScope.drawGrid(
     clipRect(0f, headH, headW, size.height) {
         val rows = (0 until fr) + (firstRow..lastRow)
         for (r in rows) {
+            if (rh(r) <= 0f) continue
             val y = cy(r)
-            if (r in top..bottom) drawRect(accent.copy(alpha = 0.18f), Offset(0f, y), Size(headW, rowH))
-            drawRect(line, Offset(0f, y), Size(headW, rowH), style = Stroke(1f))
+            if (r in top..bottom) drawRect(accent.copy(alpha = 0.18f), Offset(0f, y), Size(headW, rh(r)))
+            drawRect(line, Offset(0f, y), Size(headW, rh(r)), style = Stroke(1f))
             val l = tm.measure((r + 1).toString(), hs)
-            drawText(l, topLeft = Offset((headW - l.size.width) / 2f, y + (rowH - l.size.height) / 2f))
+            drawText(l, topLeft = Offset((headW - l.size.width) / 2f, y + (rh(r) - l.size.height) / 2f))
         }
     }
     drawRect(headBg, Offset.Zero, Size(headW, headH))

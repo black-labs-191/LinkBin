@@ -22,4 +22,37 @@
             android:targetPackage="app.blacklabs.linkbin"
             android:targetClass="com.blacklabs.linkbin.MainActivity" />
     </shortcut>
+    <shortcut
+        android:shortcutId="appclone"
+        android:enabled="true"
+        android:icon="@drawable/ic_linkbin_mark"
+        android:shortcutShortLabel="@string/shortcut_clone_short"
+        android:shortcutLongLabel="@string/shortcut_clone_long">
+        <intent
+            android:action="com.blacklabs.linkbin.OPEN_CLONE"
+            android:targetPackage="app.blacklabs.linkbin"
+            android:targetClass="com.blacklabs.linkbin.MainActivity" />
+    </shortcut>
+    <shortcut
+        android:shortcutId="passwords"
+        android:enabled="true"
+        android:icon="@drawable/ic_ww_key"
+        android:shortcutShortLabel="@string/shortcut_passwords_short"
+        android:shortcutLongLabel="@string/shortcut_passwords_long">
+        <intent
+            android:action="com.blacklabs.linkbin.OPEN_PASSWORDS"
+            android:targetPackage="app.blacklabs.linkbin"
+            android:targetClass="com.blacklabs.linkbin.MainActivity" />
+    </shortcut>
+    <shortcut
+        android:shortcutId="speed_test"
+        android:enabled="true"
+        android:icon="@drawable/ic_tile"
+        android:shortcutShortLabel="@string/shortcut_speed_short"
+        android:shortcutLongLabel="@string/shortcut_speed_long">
+        <intent
+            android:action="com.blacklabs.linkbin.OPEN_SPEED"
+            android:targetPackage="app.blacklabs.linkbin"
+            android:targetClass="com.blacklabs.linkbin.MainActivity" />
+    </shortcut>
 </shortcuts>
