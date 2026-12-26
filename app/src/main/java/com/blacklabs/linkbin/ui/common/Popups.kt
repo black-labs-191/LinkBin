@@ -10,8 +10,11 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -24,6 +27,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -184,6 +188,14 @@ private fun PopupLook.copyWith(shape: Shape) =
  * Every screen imports this one instead of androidx.compose.material3.AlertDialog, so the
  * chosen style (including its entry animation) applies in the installer, AppClone, cleaner
  * and everywhere else a question is asked.
+ *
+ * The text slot is capped at 55% of the screen height and scrolls: Material's dialog does
+ * not scroll its text, so a long message (clone warnings, crash report, a list of options)
+ * used to be clipped mid-line above the buttons, worst at large font scale or in a short
+ * window. Title and buttons stay fixed; only the text area moves. Content that already
+ * scrolls or is a bounded lazy list keeps working inside this — an unbounded
+ * LazyColumn/LazyVerticalGrid in the text slot would not (infinite height), so those must
+ * carry their own heightIn(max = …).
  */
 @Composable
 fun AlertDialog(
@@ -198,6 +210,7 @@ fun AlertDialog(
     val style = LocalPopupStyle.current
     val art = Studio.parse(style)
     val p = popupLook(style)
+    val textMaxHeight = (LocalConfiguration.current.screenHeightDp * 0.55f).dp
     val cs = MaterialTheme.colorScheme
     val enter = remember(style) { Animatable(0f) }
     LaunchedEffect(style) {
@@ -243,7 +256,14 @@ fun AlertDialog(
             dismissButton = dismissButton,
             icon = icon,
             title = title,
-            text = text,
+            text = text?.let { content ->
+                {
+                    Column(
+                        Modifier.heightIn(max = textMaxHeight)
+                            .verticalScroll(rememberScrollState())
+                    ) { content() }
+                }
+            },
             shape = p.shape,
             containerColor = if (art == null) p.container else Color.Transparent,
             titleContentColor = p.title,

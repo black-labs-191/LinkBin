@@ -66,6 +66,7 @@ import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.drawscope.scale
@@ -90,7 +91,15 @@ import com.blacklabs.linkbin.ui.theme.LocalLook
 import kotlin.math.cos
 import kotlin.math.sin
 
-val LocalPack = compositionLocalOf { -1 }
+/**
+ * Default app-wide icon pack for fresh installs: "Cabin · Sparkle"
+ * (family 2 "Cabin" × pen 20 "Sparkle" = pack id 203). Only used when no
+ * "glyph.pack" preference has been saved; any saved selection (including
+ * -1 = Original) is preserved exactly.
+ */
+internal const val DEFAULT_PACK_ID = 203
+
+val LocalPack = compositionLocalOf { DEFAULT_PACK_ID }
 
 /** Drawing families. The first 18 are the originals; new families are appended only. */
 internal val packFamilies = listOf(
@@ -340,6 +349,259 @@ private fun hexPath(cx: Float, cy: Float, r: Float): Path = Path().apply {
     close()
 }
 
+// ---------------------------------------------------------------------------
+// Pack design system (round-5 redesign).
+//
+// Every family is a distinct combination of silhouette shape, fill treatment,
+// accent palette, badge motif, glyph scale and stroke weight; every pen is a
+// distinct combination of stroke weight/cap/dash, fill treatment, layering
+// effect and colour treatment. No two families (or pens) share the same
+// combination, so neighbouring packs in the picker no longer look alike.
+// Names, counts and saved pack ids are unchanged.
+// ---------------------------------------------------------------------------
+
+/** Shape ids for [shapePath]. */
+private object Shape {
+    const val OPEN = 0; const val ARCH = 1; const val SHARP = 2; const val SQUIRCLE = 3
+    const val CIRCLE = 4; const val HEX = 5; const val DIAMOND = 6; const val SHIELD = 7
+    const val BLOB = 8; const val OCTAGON = 9; const val LEAF = 10; const val HOUSE = 11
+    const val DOME = 12; const val TRAPEZOID = 13; const val TICKET = 14; const val SCALLOP = 15
+    const val FLAME = 16; const val PINE = 17; const val PILL = 18; const val STEPPED = 19
+    const val WAVE = 20; const val TRIANGLE = 21; const val FRAME = 22; const val TALL = 23
+}
+
+/** Fill modes: 0 none, 1 accent tint, 2 accent gradient, 3 split halves, 4 glass white, 5 ink tint, 6 dark tile. */
+private data class FamilySpec(
+    val shape: Int,
+    val accent: Color,
+    val accent2: Color,
+    val fillMode: Int = 1,
+    val fillAlpha: Float = 0.16f,
+    val rimMode: Int = 1,           // 0 none, 1 accent, 2 ink, 3 gradient, 4 dashed accent, 5 double accent, 6 white, 7 glow accent, 8 dashed white
+    val rimWidth: Float = 1.4f,
+    val badge: Int = 0,
+    val scale: Float = 0.72f,
+    val strokeMul: Float = 1f,
+    val rotate: Float = 0f,
+    val bevel: Boolean = false,
+    val darkColor: Color = Color(0xFF0F172A)
+)
+
+private fun c(hex: Long) = Color(hex)
+
+/** One spec per family, in [packFamilies] order. */
+private val familySpecs = listOf(
+    // 0 Cottage — warm arch, sun badge
+    FamilySpec(Shape.ARCH, c(0xFFD97706), c(0xFFF59E0B), badge = 4, scale = 0.70f),
+    // 1 Loft — sharp slate square, riveted corners, bevelled joins
+    FamilySpec(Shape.SHARP, c(0xFF475569), c(0xFF94A3B8), fillAlpha = 0.12f, rimMode = 2, badge = 37, bevel = true, strokeMul = 1.05f),
+    // 2 Cabin — open (keeps the chosen default look), pine chevron under the glyph
+    FamilySpec(Shape.OPEN, c(0xFF15803D), c(0xFF84CC16), fillMode = 0, rimMode = 0, badge = 32, scale = 0.92f, strokeMul = 1.05f),
+    // 3 City — tall tower slab, window dots
+    FamilySpec(Shape.TALL, c(0xFF0284C7), c(0xFF38BDF8), fillAlpha = 0.15f, badge = 5, scale = 0.68f, bevel = true),
+    // 4 Courtyard — double terracotta ring
+    FamilySpec(Shape.CIRCLE, c(0xFFC2410C), c(0xFFF97316), fillAlpha = 0.12f, rimMode = 5, badge = 1, scale = 0.70f),
+    // 5 Studio — violet→pink gradient squircle, play badge
+    FamilySpec(Shape.SQUIRCLE, c(0xFF7C3AED), c(0xFFEC4899), fillMode = 2, fillAlpha = 0.30f, rimMode = 0, badge = 36),
+    // 6 Dome — teal dome, crescent badge
+    FamilySpec(Shape.DOME, c(0xFF0F766E), c(0xFF2DD4BF), badge = 6, scale = 0.70f),
+    // 7 Terrace — sage trapezoid, step lines
+    FamilySpec(Shape.TRAPEZOID, c(0xFF65A30D), c(0xFFA3E635), fillAlpha = 0.15f, badge = 7, scale = 0.70f),
+    // 8 Duplex — split indigo/amber halves
+    FamilySpec(Shape.SQUIRCLE, c(0xFF4F46E5), c(0xFFF59E0B), fillMode = 3, fillAlpha = 0.30f, badge = 8),
+    // 9 Chalet — rust peaked triangle, snow cap
+    FamilySpec(Shape.TRIANGLE, c(0xFFB45309), c(0xFFDC2626), fillAlpha = 0.13f, badge = 9, scale = 0.66f),
+    // 10 Gallery — double gold frame, corner ticks
+    FamilySpec(Shape.FRAME, c(0xFFA16207), c(0xFFEAB308), fillAlpha = 0.08f, rimMode = 5, badge = 10, scale = 0.68f, bevel = true),
+    // 11 Harbor — navy wave-bottom tile, anchor badge
+    FamilySpec(Shape.WAVE, c(0xFF1E40AF), c(0xFF06B6D4), fillAlpha = 0.14f, badge = 11, scale = 0.70f),
+    // 12 Halo — glowing amber ring, sparkle
+    FamilySpec(Shape.CIRCLE, c(0xFFF59E0B), c(0xFFFDE68A), fillAlpha = 0.10f, rimMode = 7, rimWidth = 2.2f, badge = 2, scale = 0.68f),
+    // 13 Stamp — scalloped rose seal, postmark arc, slight tilt
+    FamilySpec(Shape.SCALLOP, c(0xFFE11D48), c(0xFFFB7185), fillAlpha = 0.12f, rimMode = 4, badge = 38, scale = 0.68f, rotate = -2f),
+    // 14 Prism — gradient hexagon with facet lines
+    FamilySpec(Shape.HEX, c(0xFF8B5CF6), c(0xFF06B6D4), fillMode = 2, fillAlpha = 0.38f, badge = 16, scale = 0.68f),
+    // 15 Focus — open corner brackets + dashed reticle
+    FamilySpec(Shape.OPEN, c(0xFF0891B2), c(0xFF22D3EE), fillMode = 0, rimMode = 0, badge = 17, scale = 0.66f),
+    // 16 Orbit — open, tilted orbit ring with planet
+    FamilySpec(Shape.OPEN, c(0xFF6366F1), c(0xFFA5B4FC), fillMode = 0, rimMode = 0, badge = 12, scale = 0.68f),
+    // 17 Underline — open, raised glyph over a brush underline
+    FamilySpec(Shape.OPEN, c(0xFF059669), c(0xFF34D399), fillMode = 0, rimMode = 0, badge = 13, scale = 0.80f),
+    // 18 Neon — near-black tile, magenta glow rim, bolt badge, white glyph
+    FamilySpec(Shape.SQUIRCLE, c(0xFFFF2E88), c(0xFF00E5FF), fillMode = 6, fillAlpha = 0.94f, rimMode = 7, rimWidth = 1.8f, badge = 14, scale = 0.70f, darkColor = c(0xFF111827)),
+    // 19 Glass — frosted white squircle, diagonal shine
+    FamilySpec(Shape.SQUIRCLE, c(0xFF38BDF8), c(0xFFE0F2FE), fillMode = 4, fillAlpha = 0.42f, rimMode = 1, badge = 15),
+    // 20 Gradient — full violet→pink disc, gradient glyph
+    FamilySpec(Shape.CIRCLE, c(0xFF7C3AED), c(0xFFEC4899), fillMode = 2, fillAlpha = 0.50f, rimMode = 0),
+    // 21 Duotone — blue/orange split disc
+    FamilySpec(Shape.CIRCLE, c(0xFF2563EB), c(0xFFF97316), fillMode = 3, fillAlpha = 0.38f, rimMode = 0),
+    // 22 Soft 3D — lifted squircle with drop shadow + top highlight
+    FamilySpec(Shape.SQUIRCLE, c(0xFF64748B), c(0xFFA5B4FC), fillAlpha = 0.18f, badge = 39),
+    // 23 Bold Outline — heavy ink frame, square stud
+    FamilySpec(Shape.FRAME, c(0xFF111827), c(0xFF6B7280), fillMode = 0, rimMode = 2, rimWidth = 3f, badge = 40, scale = 0.66f, strokeMul = 1.15f, bevel = true),
+    // 24 Pixel — stepped green tile, dashed rim, corner pixels
+    FamilySpec(Shape.STEPPED, c(0xFF16A34A), c(0xFF84CC16), fillAlpha = 0.12f, rimMode = 4, badge = 41, scale = 0.68f, bevel = true, strokeMul = 1.05f),
+    // 25 Hand-drawn — wobbly brown blob, double offset rim, squiggle
+    FamilySpec(Shape.BLOB, c(0xFF92400E), c(0xFFF59E0B), fillAlpha = 0.10f, badge = 42, scale = 0.70f, rotate = -2f, strokeMul = 0.95f),
+    // 26 Minimal — open, hairline-weight glyph, single dot
+    FamilySpec(Shape.OPEN, c(0xFF6B7280), c(0xFF9CA3AF), fillMode = 0, rimMode = 0, badge = 43, scale = 0.94f, strokeMul = 0.72f),
+    // 27 Royal — double gold ring, crown ticks
+    FamilySpec(Shape.CIRCLE, c(0xFFB8860B), c(0xFFFDE68A), fillAlpha = 0.14f, rimMode = 5, badge = 18, scale = 0.66f),
+    // 28 Nature — green leaf with vein
+    FamilySpec(Shape.LEAF, c(0xFF16A34A), c(0xFF4ADE80), fillAlpha = 0.20f, badge = 19, scale = 0.66f),
+    // 29 Space — deep-navy disc, stars + orbit, white glyph
+    FamilySpec(Shape.CIRCLE, c(0xFF818CF8), c(0xFFF472B6), fillMode = 6, fillAlpha = 0.94f, badge = 20, scale = 0.70f, darkColor = c(0xFF0B1026)),
+    // 30 Gaming — magenta octagon, corner plus marks
+    FamilySpec(Shape.OCTAGON, c(0xFFD946EF), c(0xFF22D3EE), fillAlpha = 0.14f, rimWidth = 2f, badge = 21, scale = 0.68f, bevel = true),
+    // 31 Anime Soft — pink blob, heart badge, soft highlight
+    FamilySpec(Shape.BLOB, c(0xFFEC4899), c(0xFFFBCFE8), fillAlpha = 0.28f, badge = 3, scale = 0.70f),
+    // 32 Material You — theme-accent squircle (accent overridden from the look)
+    FamilySpec(Shape.SQUIRCLE, c(0xFF6750A4), c(0xFFE8DEF8), fillAlpha = 0.34f, rimMode = 0, badge = 45),
+    // 33 Monochrome — ink-tinted sharp tile, checker stud, no colour at all
+    FamilySpec(Shape.SHARP, c(0xFF111827), c(0xFF6B7280), fillMode = 5, fillAlpha = 0.16f, rimMode = 2, badge = 33, strokeMul = 1.1f),
+    // 34 Sunset — orange→pink disc, horizon line + sun arc
+    FamilySpec(Shape.CIRCLE, c(0xFFF97316), c(0xFFEC4899), fillMode = 2, fillAlpha = 0.52f, rimMode = 0, badge = 23),
+    // 35 Ocean — blue gradient wave tile, white wave lines
+    FamilySpec(Shape.WAVE, c(0xFF0369A1), c(0xFF22D3EE), fillMode = 2, fillAlpha = 0.42f, rimMode = 0, badge = 24, scale = 0.70f),
+    // 36 Forest — pine-tree silhouette
+    FamilySpec(Shape.PINE, c(0xFF166534), c(0xFF4ADE80), fillMode = 1, fillAlpha = 0.30f, scale = 0.62f),
+    // 37 Cyber — dark hexagon, cyan glow, scanline, white glyph
+    FamilySpec(Shape.HEX, c(0xFF00E5FF), c(0xFFFF2E88), fillMode = 6, fillAlpha = 0.94f, rimMode = 7, rimWidth = 1.6f, badge = 34, scale = 0.68f, bevel = true, darkColor = c(0xFF0A0F1E)),
+    // 38 Pastel — lavender disc, thick soft rim, light stroke
+    FamilySpec(Shape.CIRCLE, c(0xFFA78BFA), c(0xFFF9A8D4), fillAlpha = 0.34f, rimWidth = 2.4f, badge = 44, strokeMul = 0.9f),
+    // 39 Candy — pink blob, sprinkles, playful tilt
+    FamilySpec(Shape.BLOB, c(0xFFDB2777), c(0xFF38BDF8), fillAlpha = 0.24f, badge = 25, scale = 0.70f, rotate = 2f),
+    // 40 Vintage — sepia double frame, corner ornaments
+    FamilySpec(Shape.FRAME, c(0xFF92400E), c(0xFFD6C7A8), fillAlpha = 0.18f, rimMode = 5, badge = 26, scale = 0.68f),
+    // 41 Blueprint — blue tile, white grid, dashed white rim, white glyph
+    FamilySpec(Shape.SHARP, c(0xFF93C5FD), c(0xFFFFFFFF), fillMode = 6, fillAlpha = 0.94f, rimMode = 8, badge = 22, scale = 0.70f, bevel = true, darkColor = c(0xFF1E40AF)),
+    // 42 Chalk — slate board, dashed chalk rim, dust, white glyph
+    FamilySpec(Shape.SHARP, c(0xFFFDE68A), c(0xFFFFFFFF), fillMode = 6, fillAlpha = 0.94f, rimMode = 8, badge = 35, scale = 0.70f, rotate = -1f, darkColor = c(0xFF263238)),
+    // 43 Ink — open, heavy glyph inside a brush arc with splatter
+    FamilySpec(Shape.OPEN, c(0xFF312E81), c(0xFF6366F1), fillMode = 0, rimMode = 0, badge = 27, scale = 0.78f, strokeMul = 1.2f, rotate = -1f),
+    // 44 Gold — gradient gold ring, gem badge
+    FamilySpec(Shape.CIRCLE, c(0xFFD4AF37), c(0xFFF59E0B), fillAlpha = 0.16f, rimMode = 3, rimWidth = 2.6f, badge = 28, scale = 0.68f),
+    // 45 Ice — pale hexagon, snow ticks
+    FamilySpec(Shape.HEX, c(0xFF38BDF8), c(0xFFE0F2FE), fillAlpha = 0.22f, badge = 29, scale = 0.68f),
+    // 46 Fire — flame silhouette, inner flame
+    FamilySpec(Shape.FLAME, c(0xFFEA580C), c(0xFFFACC15), fillAlpha = 0.32f, badge = 30, scale = 0.62f),
+    // 47 Bubble — clear ring, big highlight arc, baby bubble
+    FamilySpec(Shape.CIRCLE, c(0xFF0EA5E9), c(0xFFA5F3FC), fillAlpha = 0.10f, badge = 31, scale = 0.70f)
+)
+
+/** Pen stroke widths in [packPens] order; caps/dashes/effects are applied per pen in [Icon]. */
+private val penWidths = floatArrayOf(
+    1.85f, 2.9f, 2.0f, 1.9f, 2.7f, 1.9f, 1.25f, 2.15f, 2.4f,   // Monoline..Chisel
+    1.9f, 1.6f, 2.2f, 1.9f, 2.0f, 3.4f, 2.3f, 1.7f, 0.95f,      // Neon..Hairline
+    3.4f, 2.7f, 1.9f, 1.9f, 3.2f, 2.2f                            // Ribbon..Stamped
+)
+
+private fun rrPath(l: Float, t: Float, r: Float, b: Float, rad: Float): Path = Path().apply {
+    moveTo(l + rad, t); lineTo(r - rad, t)
+    arcTo(Rect(r - 2 * rad, t, r, t + 2 * rad), -90f, 90f, false)
+    lineTo(r, b - rad)
+    arcTo(Rect(r - 2 * rad, b - 2 * rad, r, b), 0f, 90f, false)
+    lineTo(l + rad, b)
+    arcTo(Rect(l, b - 2 * rad, l + 2 * rad, b), 90f, 90f, false)
+    lineTo(l, t + rad)
+    arcTo(Rect(l, t, l + 2 * rad, t + 2 * rad), 180f, 90f, false)
+    close()
+}
+
+private fun polyPath(points: List<Pair<Float, Float>>): Path = Path().apply {
+    points.forEachIndexed { i, (x, y) -> if (i == 0) moveTo(x, y) else lineTo(x, y) }
+    close()
+}
+
+/** Silhouette for a family shape id, drawn in the 24×24 icon box. Null for open families. */
+private fun shapePath(shape: Int): Path? = when (shape) {
+    Shape.OPEN -> null
+    Shape.ARCH -> Path().apply {
+        moveTo(3.5f, 22.5f); lineTo(3.5f, 12f)
+        arcTo(Rect(3.5f, 3.5f, 20.5f, 20.5f), 180f, 180f, false)
+        lineTo(20.5f, 22.5f); close()
+    }
+    Shape.SHARP -> rrPath(1.5f, 1.5f, 22.5f, 22.5f, 2.5f)
+    Shape.SQUIRCLE -> rrPath(1.2f, 1.2f, 22.8f, 22.8f, 7.5f)
+    Shape.CIRCLE -> Path().apply { addOval(Rect(1.2f, 1.2f, 22.8f, 22.8f)) }
+    Shape.HEX -> hexPath(12f, 12f, 11f)
+    Shape.DIAMOND -> polyPath(listOf(12f to 1f, 23f to 12f, 12f to 23f, 1f to 12f))
+    Shape.SHIELD -> Path().apply {
+        moveTo(12f, 1.5f); lineTo(21f, 4f); lineTo(21f, 12f)
+        quadraticBezierTo(21f, 19f, 12f, 22.5f); quadraticBezierTo(3f, 19f, 3f, 12f)
+        lineTo(3f, 4f); close()
+    }
+    Shape.BLOB -> Path().apply {
+        moveTo(12f, 1.6f)
+        cubicTo(18.5f, 1.2f, 22.8f, 6f, 22.4f, 12f)
+        cubicTo(22f, 18.5f, 17.5f, 22.6f, 11.5f, 22.3f)
+        cubicTo(5.5f, 22f, 1.4f, 18f, 1.8f, 11.5f)
+        cubicTo(2.2f, 5.5f, 6f, 2f, 12f, 1.6f); close()
+    }
+    Shape.OCTAGON -> polyPath(listOf(
+        7.5f to 1.5f, 16.5f to 1.5f, 22.5f to 7.5f, 22.5f to 16.5f,
+        16.5f to 22.5f, 7.5f to 22.5f, 1.5f to 16.5f, 1.5f to 7.5f))
+    Shape.LEAF -> Path().apply {
+        moveTo(20.5f, 3.5f)
+        quadraticBezierTo(21f, 15f, 12f, 20f); quadraticBezierTo(6f, 22.5f, 3.5f, 20.5f)
+        quadraticBezierTo(3f, 9f, 12f, 4f); quadraticBezierTo(17f, 2f, 20.5f, 3.5f); close()
+    }
+    Shape.HOUSE -> polyPath(listOf(12f to 1.5f, 22f to 10f, 20.5f to 22.5f, 3.5f to 22.5f, 2f to 10f))
+    Shape.DOME -> Path().apply {
+        moveTo(2.5f, 21.5f); lineTo(2.5f, 13f)
+        arcTo(Rect(2.5f, 3.5f, 21.5f, 22.5f), 180f, 180f, false)
+        lineTo(21.5f, 21.5f); close()
+    }
+    Shape.TRAPEZOID -> polyPath(listOf(5.5f to 3.5f, 18.5f to 3.5f, 22.5f to 20.5f, 1.5f to 20.5f))
+    Shape.TICKET -> Path().apply {
+        moveTo(3f, 3f); lineTo(21f, 3f); lineTo(21f, 9.5f)
+        arcTo(Rect(18.5f, 9.5f, 23.5f, 14.5f), -90f, -180f, false)
+        lineTo(21f, 21f); lineTo(3f, 21f); lineTo(3f, 14.5f)
+        arcTo(Rect(0.5f, 9.5f, 5.5f, 14.5f), 90f, -180f, false)
+        close()
+    }
+    Shape.SCALLOP -> Path().apply {
+        for (i in 0..60) {
+            val a = i * Math.PI / 30
+            val r = 10.4 + 0.75 * cos(12 * a)
+            val x = 12f + (r * cos(a)).toFloat(); val y = 12f + (r * sin(a)).toFloat()
+            if (i == 0) moveTo(x, y) else lineTo(x, y)
+        }
+        close()
+    }
+    Shape.FLAME -> Path().apply {
+        moveTo(12f, 1f); quadraticBezierTo(19f, 8f, 18f, 14f); quadraticBezierTo(17f, 21f, 12f, 22.5f)
+        quadraticBezierTo(7f, 21f, 6f, 14f); quadraticBezierTo(6f, 8f, 9f, 5f); quadraticBezierTo(10f, 9f, 12f, 10f)
+        quadraticBezierTo(12f, 5f, 12f, 1f); close()
+    }
+    Shape.PINE -> polyPath(listOf(
+        12f to 1.5f, 18.5f to 11f, 15.5f to 11f, 20.5f to 19f, 13.8f to 19f,
+        13.8f to 22.5f, 10.2f to 22.5f, 10.2f to 19f, 3.5f to 19f, 8.5f to 11f, 5.5f to 11f))
+    Shape.PILL -> rrPath(4f, 1.2f, 20f, 22.8f, 8f)
+    Shape.STEPPED -> polyPath(listOf(
+        6f to 1.5f, 18f to 1.5f, 18f to 4.5f, 21f to 4.5f, 21f to 7.5f, 22.5f to 7.5f,
+        22.5f to 16.5f, 21f to 16.5f, 21f to 19.5f, 18f to 19.5f, 18f to 22.5f, 6f to 22.5f,
+        6f to 19.5f, 3f to 19.5f, 3f to 16.5f, 1.5f to 16.5f, 1.5f to 7.5f, 3f to 7.5f,
+        3f to 4.5f, 6f to 4.5f))
+    Shape.WAVE -> Path().apply {
+        moveTo(4.5f, 2f); lineTo(19.5f, 2f)
+        quadraticBezierTo(22f, 2f, 22f, 5f); lineTo(22f, 18f)
+        cubicTo(18f, 21.5f, 15f, 17.5f, 12f, 20.5f)
+        cubicTo(9f, 23.5f, 6f, 19.5f, 2f, 21f)
+        lineTo(2f, 5f); quadraticBezierTo(2f, 2f, 4.5f, 2f); close()
+    }
+    Shape.TRIANGLE -> polyPath(listOf(12f to 2f, 22.5f to 21.5f, 1.5f to 21.5f))
+    Shape.FRAME -> rrPath(1.5f, 1.5f, 22.5f, 22.5f, 4f)
+    Shape.TALL -> rrPath(4.5f, 1.5f, 19.5f, 22.5f, 3f)
+    else -> null
+}
+
+private fun star4(cx: Float, cy: Float, r: Float): Path = Path().apply {
+    moveTo(cx, cy - r); quadraticBezierTo(cx, cy, cx + r, cy)
+    quadraticBezierTo(cx, cy, cx, cy + r); quadraticBezierTo(cx, cy, cx - r, cy)
+    quadraticBezierTo(cx, cy, cx, cy - r); close()
+}
+
 @Composable
 fun Icon(imageVector:ImageVector,contentDescription:String?,modifier:Modifier=Modifier,tint:Color=LocalContentColor.current) {
     val pack=LocalPack.current
@@ -350,6 +612,7 @@ fun Icon(imageVector:ImageVector,contentDescription:String?,modifier:Modifier=Mo
     val drawing=packFamilyOf(pack)
     val family=drawing % 12
     val pen=packPenOf(pack)
+    val spec=familySpecs[drawing]
     val look=LocalLook.current
     val paths=remember(imageVector,family) {
         val svg=customGlyph(imageVector.name.substringAfterLast('.'),family)
@@ -363,26 +626,23 @@ fun Icon(imageVector:ImageVector,contentDescription:String?,modifier:Modifier=Mo
     }
     if(paths.isEmpty()) { androidx.compose.material3.Icon(imageVector,contentDescription,modifier,tint);return }
     val ink=if(tint==Color.Unspecified) LocalContentColor.current else tint
-    // Second ink for the colour families/pens, derived from the tint so white-on-colour
-    // icons stay readable; Material You follows the theme accents instead.
-    val second=when(drawing){
-        18,37 -> hueShift(ink,150f)          // Neon / Cyber
-        20,34 -> hueShift(ink,-55f)          // Gradient / Sunset
-        21 -> hueShift(ink,120f)             // Duotone
-        27,44 -> Color(0xFFC9930A)           // Royal / Gold
-        28,36 -> hueShift(ink,70f)           // Nature / Forest
-        29 -> hueShift(ink,190f)             // Space
-        32 -> look.accent2                   // Material You
-        35 -> hueShift(ink,45f)              // Ocean
-        38,31 -> hueShift(ink,35f,0.12f)     // Pastel / Anime Soft
-        39 -> hueShift(ink,160f)             // Candy
-        40 -> hueShift(ink,-25f,-0.08f)      // Vintage
-        45 -> hueShift(ink,25f,0.25f)        // Ice
-        46 -> hueShift(ink,-35f)             // Fire
-        else -> when(pen){9->hueShift(ink,150f);11,12,22->hueShift(ink,120f);else->ink}
+    // Dark-tile families carry a white glyph so the tile itself can be the colour statement;
+    // every other family keeps the caller's tint as the glyph ink (selection/semantic colour).
+    val darkTile=spec.fillMode==6
+    val glyphInk=if(darkTile) Color.White else ink
+    val accent=when(drawing){
+        32 -> look.accent2                       // Material You follows the theme
+        33 -> ink                                // Monochrome: no colour, ever
+        else -> spec.accent
     }
-    val gradientBrush=Brush.linearGradient(listOf(ink,second),Offset(2f,2f),Offset(22f,22f))
-    val useGradient=drawing==20||drawing==34||drawing==44||pen==11
+    val accent2=when(drawing){
+        32 -> look.accent
+        33 -> ink
+        else -> spec.accent2
+    }
+    val familyGradient=Brush.linearGradient(listOf(accent,accent2),Offset(2f,2f),Offset(22f,22f))
+    val penGradient=Brush.linearGradient(listOf(glyphInk,accent,hueShift(accent,55f)),Offset(3f,3f),Offset(21f,21f))
+    val glyphGradient=pen==11 || drawing==20   // Gradient pen / Gradient family
     val rtl=imageVector.autoMirror && androidx.compose.ui.platform.LocalLayoutDirection.current==LayoutDirection.Rtl
     Canvas(modifier.size(24.dp).then(if(contentDescription==null) Modifier else Modifier.semantics { this.contentDescription=contentDescription;role=Role.Image })) {
         val unit=size.minDimension/24f
@@ -391,242 +651,283 @@ fun Icon(imageVector:ImageVector,contentDescription:String?,modifier:Modifier=Mo
             scale(if(rtl) -unit else unit,unit,Offset.Zero)
             translate(-12f,-12f)
         }) {
-            // The first 18 families retain their original glyphs, frames and pen weights.
-            if (drawing in 12..17) {
-                val rim = Stroke(width = 1.45f, cap = StrokeCap.Round, join = StrokeJoin.Round)
-                val center = Offset(12f,12f)
-                when (drawing) {
-                    12 -> drawCircle(ink,11f,center,style=rim)
-                    13 -> drawRoundRect(ink,Offset(1f,1f),Size(22f,22f),CornerRadius(5f),style=rim)
-                    14 -> drawPath(Path().apply {
-                        moveTo(12f,1f); lineTo(22f,6f); lineTo(22f,18f)
-                        lineTo(12f,23f); lineTo(2f,18f); lineTo(2f,6f); close()
-                    },ink,style=rim)
-                    15 -> repeat(4) { i -> rotate(i*90f,center) {
-                        drawPath(Path().apply { moveTo(1f,7f); lineTo(1f,1f); lineTo(7f,1f) },ink,style=rim)
-                    } }
-                    16 -> repeat(2) { drawArc(ink,15f+180f*it,135f,false,Offset(1f,1f),Size(22f,22f),style=rim) }
-                    17 -> drawLine(ink,Offset(4f,22f),Offset(20f,22f),2f,StrokeCap.Round)
-                }
-            }
-            if (drawing >= 18) drawFamilyBackdrop(drawing, ink, second, gradientBrush)
+            drawFamilyBackdrop(drawing,spec,ink,accent,accent2,familyGradient)
             paths.forEach { (path,stock) ->
-                val width=when(pen){1->2.8f;2->3f;4->2.6f;6->1.35f;7->1.95f;8->2.3f;9->2f;10->1.7f;11,12->2.1f;13->2f;14->3.1f;15->2.2f;16->1.8f;17->1.15f;18->3.3f;19->2.4f;20->1.9f;21->1.9f;22->2.5f;23->2.2f;else->1.85f}
+                val width=penWidths[pen]*spec.strokeMul
                 val cap=when(pen){1,8,15->StrokeCap.Butt;else->StrokeCap.Round}
+                val join=if(spec.bevel || pen==1 || pen==8 || pen==15) StrokeJoin.Bevel else StrokeJoin.Round
                 val dash=when(pen){
-                    3->PathEffect.dashPathEffect(floatArrayOf(3.8f,2.3f))
-                    7->PathEffect.dashPathEffect(floatArrayOf(.1f,2.65f))
-                    15->PathEffect.dashPathEffect(floatArrayOf(2.2f,1.15f))
+                    3->PathEffect.dashPathEffect(floatArrayOf(3.8f,2.3f))       // Stitch
+                    7->PathEffect.dashPathEffect(floatArrayOf(.1f,2.65f))       // Beads
+                    15->PathEffect.dashPathEffect(floatArrayOf(2.2f,1.15f))     // Pixel
                     else->null
                 }
-                fun line(w:Float,alpha:Float=1f,color:Color=ink,brush:Brush?=null,effect:PathEffect?=dash) {
-                    val style=Stroke(w,cap=cap,join=if(pen==1 || pen==8 || pen==15) StrokeJoin.Bevel else StrokeJoin.Round,pathEffect=effect)
+                fun line(w:Float,alpha:Float=1f,color:Color=glyphInk,brush:Brush?=null,effect:PathEffect?=dash) {
+                    val style=Stroke(w,cap=cap,join=join,pathEffect=effect)
                     if(brush!=null) drawPath(path,brush,alpha=alpha,style=style)
                     else drawPath(path,color,alpha=alpha,style=style)
                 }
-                fun fill(alpha:Float,color:Color=ink,brush:Brush?=null) {
+                fun fill(alpha:Float,color:Color=glyphInk,brush:Brush?=null) {
                     if(brush!=null) drawPath(path,brush,alpha=alpha) else drawPath(path,color,alpha=alpha)
                 }
+                fun hollow(w:Float,clearW:Float,color:Color) {
+                    drawContext.canvas.saveLayer(Rect(0f,0f,24f,24f),Paint())
+                    line(w,1f,color,effect=null)
+                    drawPath(path,Color.Black,style=Stroke(clearW,cap=StrokeCap.Round,join=StrokeJoin.Round),blendMode=BlendMode.Clear)
+                    drawContext.canvas.restore()
+                }
                 fun render() {
-                    // Soft shadow (Soft 3D family/pen) and neon glow sit under everything.
-                    if(drawing==22||pen==13) translate(1.15f,1.35f) {
-                        if(stock) fill(.20f,Color.Black) else line(width,.20f,Color.Black)
+                    // --- under-layers: shadow / glow / echo / twin / sketch ghosts ---
+                    if(pen==13) { // Soft 3D pen: drop shadow + top-left highlight
+                        translate(1.15f,1.35f) { if(stock) fill(.22f,Color.Black) else line(width,.22f,Color.Black) }
+                        translate(-.55f,-.55f) { line(width*.55f,.45f,Color.White,effect=null) }
                     }
-                    if(drawing==18||drawing==37||pen==9) {
-                        line(width+2.7f,.30f,second); line(width+1.25f,.45f,second)
+                    if(pen==9) { line(width+2.8f,.28f,accent,effect=null); line(width+1.3f,.45f,accent,effect=null) } // Neon glow
+                    if(pen==5) translate(1.6f,1.6f) { if(stock) fill(.40f,accent) else line(width*.85f,.45f,accent) }   // Echo
+                    if(pen==2) translate(1.05f,1.05f) { line(width*.8f,.55f,accent,effect=null) }                        // Twin parallel copy
+                    if(pen==16) { // Sketch: two jittered ghost strokes
+                        translate(.5f,-.4f) { line(width*.85f,.40f,effect=null) }
+                        translate(-.45f,.4f) { line(width*.85f,.30f,accent,effect=null) }
                     }
-                    if(pen==5) translate(1.55f,1.55f) {line(if(stock) 1f else 2f,.38f)}
-                    if(pen==16||drawing==25||drawing==42) translate(.55f,-.45f) {line(width*.8f,.35f)}
+                    if(pen==4) translate(-.55f,.55f) { line(width*1.12f,.32f,accent,effect=null) }  // Brush under-stroke
+                    if(pen==8) translate(.75f,-.75f) { line(width*.7f,.55f,accent,effect=null) }    // Chisel edge light
+                    if(pen==6) { // Draft: dashed construction circle behind the glyph
+                        drawCircle(accent,10.6f,Offset(12f,12f),alpha=.45f,
+                            style=Stroke(.8f,cap=StrokeCap.Round,pathEffect=PathEffect.dashPathEffect(floatArrayOf(2.4f,1.8f))))
+                    }
+                    // --- fill treatment ---
                     if(stock) {
                         when {
-                            useGradient -> fill(1f,brush=gradientBrush)
-                            pen==12||drawing==21 -> { fill(.45f,second); }
-                            pen==10||drawing==19 -> fill(.34f)
-                            pen==19 -> fill(.12f)
-                            pen==23 -> fill(1f)
-                            else -> fill(when(pen){2,3,7->.25f;6,17->.42f;else->1f})
+                            glyphGradient -> fill(1f,brush=penGradient)
+                            pen==12||drawing==21 -> fill(.55f,accent)               // Duotone
+                            pen==10 -> fill(.32f,Color.White)                       // Glass
+                            pen==18 -> { fill(.45f,accent); fill(.88f) }            // Ribbon tint under ink
+                            pen==19||pen==22 -> fill(.08f)                          // Hollow / Double Line
+                            pen==3||pen==7||pen==17 -> fill(.30f)                   // Stitch / Beads / Hairline
+                            pen==6||pen==16 -> fill(.38f)                           // Draft / Sketch
+                            pen==15 -> fill(.60f)                                   // Pixel
+                            else -> fill(.94f)
                         }
                     } else {
                         when {
-                            pen==23 -> fill(.92f)
-                            pen==12||drawing==21 -> fill(.30f,second)
-                            pen==10||drawing==19 -> fill(.16f,Color.White)
-                            drawing==31||drawing==38 -> fill(.14f,second)
+                            glyphGradient -> fill(.30f,brush=penGradient)
+                            pen==23 -> fill(.92f)                                   // Stamped solid
+                            pen==1 -> fill(.55f)                                    // Block
+                            pen==14 -> fill(.35f)                                   // Bold
+                            pen==8 -> fill(.45f)                                    // Chisel
+                            pen==12||drawing==21 -> fill(.38f,accent)               // Duotone
+                            pen==10 -> fill(.30f,Color.White)                       // Glass
+                            pen==18 -> fill(.20f,accent)                            // Ribbon wash
+                            pen==15 -> fill(.32f)                                   // Pixel
+                            pen==4||pen==13 -> fill(.20f)                           // Brush / Soft 3D
+                            pen==3||pen==7||pen==16||pen==20||pen==21 -> fill(.14f)
+                            pen==6 -> fill(.12f)
+                            drawing==31||drawing==38 -> fill(.16f,accent)
                         }
                     }
-                    if(pen==2 && !stock) {
-                        drawContext.canvas.saveLayer(Rect(0f,0f,24f,24f),Paint())
-                        line(width)
-                        drawPath(path,Color.Black,style=Stroke(1f,cap=StrokeCap.Round,join=StrokeJoin.Round),blendMode=BlendMode.Clear)
-                        drawContext.canvas.restore()
-                    } else if(pen==19||pen==22) {
-                        // Hollow / Double Line: two thin rails instead of one stroke.
-                        line(width,1f)
-                        drawContext.canvas.saveLayer(Rect(0f,0f,24f,24f),Paint())
-                        line(width*.45f,1f,Color.Black,effect=null)
-                        drawContext.canvas.restore()
-                    } else if(pen==18) {
-                        line(width,.50f); line(1.15f,1f)
-                    } else {
-                        line(
-                            if(stock) when(pen){1->1.1f;2->.82f;3,7->1.1f;6,17->.65f;14->1.3f;else->.28f} else width,
-                            brush=if(useGradient && !stock) gradientBrush else null
+                    // --- main stroke ---
+                    val stockW=when(pen){1->1.2f;14->1.5f;17->.6f;6->.7f;else->.95f}
+                    when(pen) {
+                        19 -> if(stock) line(1.5f) else hollow(width,width*.52f,glyphInk)          // Hollow rails
+                        22 -> if(stock) { line(1.6f,1f,accent,effect=null); line(.8f) }            // Double Line: accent outer, ink inner
+                              else { hollow(width,width*.68f,accent); line(1.05f) }
+                        18 -> { line(width,.48f,accent,effect=null); line(1.25f) }                  // Ribbon band + ink core
+                        else -> line(
+                            if(stock) stockW else width,
+                            brush=if(glyphGradient && !stock) penGradient else null
                         )
                     }
-                    if(pen==20||drawing==29||drawing==39) {
-                        listOf(Offset(19.5f,4.5f),Offset(4.5f,19.5f)).forEach { c ->
-                            drawLine(second,Offset(c.x,c.y-1.8f),Offset(c.x,c.y+1.8f),1.1f,StrokeCap.Round)
-                            drawLine(second,Offset(c.x-1.8f,c.y),Offset(c.x+1.8f,c.y),1.1f,StrokeCap.Round)
+                    // --- pen badges over the glyph ---
+                    when(pen) {
+                        20 -> { // Sparkle: four-point stars, big + small
+                            drawPath(star4(19.6f,4.4f,2.5f),accent)
+                            drawPath(star4(4.6f,19.4f,1.7f),accent,alpha=.85f)
+                            drawCircle(accent,.75f,Offset(20.6f,10.5f))
                         }
+                        21 -> { // Wave: accent wave sweeping under the glyph
+                            drawPath(Path().apply {
+                                moveTo(3f,21f); cubicTo(6.5f,18.6f,9.5f,23.4f,13f,21f)
+                                cubicTo(16.5f,18.6f,19f,22.6f,21.5f,20.6f)
+                            },accent,style=Stroke(1.5f,cap=StrokeCap.Round))
+                        }
+                        15 -> listOf(Offset(1.6f,1.6f),Offset(19.6f,1.6f),Offset(1.6f,19.6f),Offset(19.6f,19.6f))
+                            .forEach { drawRect(accent,it,Size(2.8f,2.8f)) }                        // Pixel corners
+                        10 -> drawLine(Color.White,Offset(5f,8f),Offset(9f,4f),1.3f,StrokeCap.Round,alpha=.75f) // Glass shine
+                        23 -> drawCircle(accent,1.15f,Offset(20f,20f),alpha=.9f)                    // Stamped ink blot
                     }
                 }
-                val sx=if(stock) listOf(1f,.83f,1.02f,.93f)[family%4] else 1f
-                val sy=if(stock) listOf(1f,.86f,.94f)[family/4] else 1f
+                val sx=if(stock) listOf(1f,.9f,1.02f,.95f)[family%4] else 1f
+                val sy=if(stock) listOf(1f,.92f,.96f)[family/4] else 1f
                 withTransform({
-                    when {
-                        drawing in 12..17 -> {
-                            if(drawing == 17) translate(0f,-1.6f)
-                            val factor=if(drawing==17) .86f else .67f
-                            scale(factor,factor,Offset(12f,12f))
-                        }
-                        drawing==26||drawing==33 -> scale(.94f,.94f,Offset(12f,12f))
-                        drawing>=18 -> scale(.72f,.72f,Offset(12f,12f))
-                    }
-                    scale(sx,sy,Offset(12f,12f))
-                    if(pen==4 || pen==8 || pen==21 || (stock && family>=8 && drawing<18)) {
-                        val skew=when(pen){8->.18f;21->-.12f;else->-.17f}
-                        transform(Matrix().apply {this[1,0]=skew;this[3,0]=-12*skew})
-                    }
-                    if(drawing==25||pen==16) rotate(-2.5f,Offset(12f,12f))
+                    if(drawing==17) translate(0f,-1.7f)
+                    scale(spec.scale*sx,spec.scale*sy,Offset(12f,12f))
+                    val rot=spec.rotate+when(pen){16->-2.5f;23->1.5f;else->0f}
+                    if(rot!=0f) rotate(rot,Offset(12f,12f))
+                    val skew=when(pen){4->-.17f;8->.18f;21->-.06f;else->0f}
+                    if(skew!=0f) transform(Matrix().apply {this[1,0]=skew;this[3,0]=-12*skew})
                 }) {render()}
             }
+            drawFamilyBadge(drawing,spec,ink,accent,accent2)
         }
     }
 }
 
-/** Procedural backdrop for the appended drawing families (index 18 and up). */
-private fun DrawScope.drawFamilyBackdrop(drawing: Int, ink: Color, second: Color, gradient: Brush) {
-    val center = Offset(12f, 12f)
-    val rim = Stroke(1.45f, cap = StrokeCap.Round, join = StrokeJoin.Round)
-    fun ring(color: Color, r: Float = 11f, w: Float = 1.45f, alpha: Float = 1f) =
-        drawCircle(color, r, center, alpha = alpha, style = Stroke(w, cap = StrokeCap.Round))
-    fun box(color: Color, alpha: Float = 1f, w: Float = 1.45f, corner: Float = 6f) =
-        drawRoundRect(color, Offset(1f, 1f), Size(22f, 22f), CornerRadius(corner), alpha = alpha, style = Stroke(w, cap = StrokeCap.Round, join = StrokeJoin.Round))
-    fun boxFill(color: Color, alpha: Float, corner: Float = 6f) =
-        drawRoundRect(color, Offset(1f, 1f), Size(22f, 22f), CornerRadius(corner), alpha = alpha)
-    when (drawing) {
-        18 -> { box(second, .35f, 3.2f); box(second, 1f, 1.4f) }                       // Neon
-        19 -> { boxFill(Color.White, .20f); box(Color.White, .65f, 1.2f) }              // Glass
-        20 -> drawCircle(gradient, 11f, center, alpha = .28f)                           // Gradient
-        21 -> {                                                                          // Duotone
-            drawCircle(second, 8.5f, Offset(9f, 9f), alpha = .35f)
-            drawCircle(ink, 8.5f, Offset(15f, 15f), alpha = .22f)
-        }
-        22 -> {                                                                          // Soft 3D
-            drawRoundRect(Color.Black, Offset(2.4f, 3f), Size(20f, 20f), CornerRadius(7f), alpha = .16f)
-            boxFill(ink, .10f, 7f); box(ink, .35f, 1.1f, 7f)
-        }
-        23 -> box(ink, 1f, 2.4f, 3f)                                                     // Bold Outline
-        24 -> {                                                                          // Pixel
-            drawRect(ink, Offset(1.5f, 1.5f), Size(21f, 21f), style = Stroke(1.8f, cap = StrokeCap.Butt, pathEffect = PathEffect.dashPathEffect(floatArrayOf(3f, 2f))))
-            listOf(Offset(1.5f, 1.5f), Offset(19.5f, 1.5f), Offset(1.5f, 19.5f), Offset(19.5f, 19.5f))
-                .forEach { drawRect(second, it, Size(3f, 3f)) }
-        }
-        25, 42 -> {                                                                      // Hand-drawn / Chalk
-            ring(ink, 11f, 1.5f, .85f)
-            drawArc(ink, 20f, 300f, false, Offset(2.2f, 1.6f), Size(20f, 20.6f), alpha = .4f, style = rim)
-        }
-        26, 33 -> Unit                                                                   // Minimal / Monochrome
-        27 -> {                                                                          // Royal
-            ring(second, 11f, 1.6f); ring(second, 9.4f, .9f, .8f)
-            repeat(3) { i ->
-                val x = 8.5f + i * 3.5f
-                drawLine(second, Offset(x, 2.6f), Offset(x, .6f), 1.5f, StrokeCap.Round)
+/** Silhouette, fill, rim and under-glyph motifs for a family. */
+private fun DrawScope.drawFamilyBackdrop(drawing: Int, spec: FamilySpec, ink: Color, accent: Color, accent2: Color, gradient: Brush) {
+    val center=Offset(12f,12f)
+    val shape=shapePath(spec.shape)
+    if(shape!=null) {
+        if(drawing==22) translate(1.1f,1.5f) { drawPath(shape,Color.Black,alpha=.18f) } // Soft 3D lift
+        when(spec.fillMode) {
+            1 -> drawPath(shape,accent,alpha=spec.fillAlpha)
+            2 -> drawPath(shape,gradient,alpha=spec.fillAlpha)
+            3 -> { // split halves, clipped to the silhouette
+                clipPath(shape) {
+                    drawRect(accent,Offset(0f,0f),Size(12f,24f),alpha=spec.fillAlpha)
+                    drawRect(accent2,Offset(12f,0f),Size(12f,24f),alpha=spec.fillAlpha)
+                }
             }
+            4 -> drawPath(shape,Color.White,alpha=spec.fillAlpha)
+            5 -> drawPath(shape,ink,alpha=spec.fillAlpha)
+            6 -> drawPath(shape,spec.darkColor,alpha=spec.fillAlpha)
         }
-        28 -> {                                                                          // Nature
-            ring(second, 11f, 1.3f, .8f)
-            drawPath(Path().apply {
-                moveTo(17f, 2f); quadraticBezierTo(22f, 3f, 21f, 8f); quadraticBezierTo(16f, 8f, 17f, 2f); close()
-            }, second, alpha = .75f)
+        if(drawing==22) drawArc(Color.White,180f,120f,false,Offset(3f,3f),Size(18f,18f),alpha=.55f,style=Stroke(1.4f,cap=StrokeCap.Round))
+        if(drawing==25) translate(.65f,-.55f) { // Hand-drawn second wobbly rim
+            drawPath(shape,accent,alpha=.40f,style=Stroke(1.1f,cap=StrokeCap.Round,join=StrokeJoin.Round))
         }
-        29 -> {                                                                          // Space
-            rotate(-22f, center) {
-                drawOval(second, Offset(1f, 6.5f), Size(22f, 11f), alpha = .8f, style = Stroke(1.2f))
-            }
-            drawCircle(second, 1.5f, Offset(20f, 5f))
+        val rimStyle=Stroke(spec.rimWidth,cap=StrokeCap.Round,
+            join=if(spec.bevel) StrokeJoin.Bevel else StrokeJoin.Round,
+            pathEffect=when(spec.rimMode){4,8->PathEffect.dashPathEffect(floatArrayOf(3f,2f));else->null})
+        when(spec.rimMode) {
+            1 -> drawPath(shape,accent,style=rimStyle)
+            2 -> drawPath(shape,ink,style=rimStyle)
+            3 -> drawPath(shape,gradient,style=rimStyle)
+            4 -> drawPath(shape,accent,style=rimStyle)
+            5 -> { drawPath(shape,accent,style=rimStyle)
+                   withTransform({ scale(.84f,.84f,center) }) {
+                       drawPath(shape,accent,alpha=.65f,style=Stroke(.9f,cap=StrokeCap.Round,join=StrokeJoin.Round))
+                   } }
+            6 -> drawPath(shape,Color.White,alpha=.85f,style=rimStyle)
+            7 -> { drawPath(shape,accent,alpha=.30f,style=Stroke(spec.rimWidth+2.6f,cap=StrokeCap.Round,join=StrokeJoin.Round))
+                   drawPath(shape,accent,style=rimStyle) }
+            8 -> drawPath(shape,Color.White,alpha=.80f,style=rimStyle)
         }
-        30 -> repeat(4) { i -> rotate(i * 90f, center) {                                 // Gaming
-            drawPath(Path().apply { moveTo(1f, 7f); lineTo(1f, 1f); lineTo(7f, 1f) }, second, style = Stroke(2f, cap = StrokeCap.Butt))
-        } }
-        31 -> {                                                                          // Anime Soft
-            drawCircle(second, 11f, center, alpha = .22f); ring(second, 11f, 1.2f, .7f)
-            drawCircle(Color.White, 1.7f, Offset(7.5f, 6.5f), alpha = .85f)
-        }
-        32 -> { boxFill(second, .22f, 8f); box(second, .45f, 1.1f, 8f) }                // Material You
-        34 -> drawCircle(gradient, 11f, center, alpha = .34f)                           // Sunset
-        35 -> {                                                                          // Ocean
-            ring(second, 11f, 1.2f, .65f)
-            repeat(2) { row ->
-                val y = 18.5f + row * 2.6f
-                drawPath(Path().apply {
-                    moveTo(3f, y); cubicTo(7f, y - 2.4f, 10f, y + 2.4f, 13f, y)
-                    cubicTo(16f, y - 2.4f, 18f, y + 2f, 21f, y)
-                }, second, alpha = .8f, style = Stroke(1.3f, cap = StrokeCap.Round))
-            }
-        }
-        36 -> {                                                                          // Forest
-            drawPath(Path().apply {
-                moveTo(12f, 1.5f); lineTo(19f, 12f); lineTo(15.5f, 12f); lineTo(20.5f, 20f)
-                lineTo(3.5f, 20f); lineTo(8.5f, 12f); lineTo(5f, 12f); close()
-            }, second, alpha = .28f)
-        }
-        37 -> {                                                                          // Cyber
-            drawPath(hexPath(12f, 12f, 11f), second, alpha = .35f, style = Stroke(3f, join = StrokeJoin.Round))
-            drawPath(hexPath(12f, 12f, 11f), second, style = Stroke(1.3f, join = StrokeJoin.Round))
-            drawLine(second, Offset(3f, 12f), Offset(21f, 12f), .8f, alpha = .45f)
-        }
-        38 -> drawCircle(second, 11f, center, alpha = .30f)                             // Pastel
-        39 -> {                                                                          // Candy
-            drawCircle(second, 10.5f, center, alpha = .26f); ring(second, 10.5f, 1.4f, .9f)
-            repeat(6) { i ->
-                val a = i * Math.PI / 3
-                drawCircle(ink, 1f, Offset(12f + (11.6f * cos(a)).toFloat(), 12f + (11.6f * sin(a)).toFloat()), alpha = .8f)
-            }
-        }
-        40 -> { box(second, .8f, 1.2f, 2f); drawRoundRect(second, Offset(3f, 3f), Size(18f, 18f), CornerRadius(2f), alpha = .5f, style = Stroke(.9f)) } // Vintage
-        41 -> {                                                                          // Blueprint
-            box(second, .9f, 1.2f, 2f)
-            repeat(3) { i ->
-                val p = 6.5f + i * 5.5f
-                drawLine(second, Offset(p, 1f), Offset(p, 23f), .7f, alpha = .30f)
-                drawLine(second, Offset(1f, p), Offset(23f, p), .7f, alpha = .30f)
-            }
-        }
-        43 -> {                                                                          // Ink
-            drawArc(ink, -30f, 250f, false, Offset(1f, 1f), Size(22f, 22f), style = Stroke(2.6f, cap = StrokeCap.Round))
-            drawArc(ink, 150f, 120f, false, Offset(2.6f, 2.6f), Size(18.8f, 18.8f), alpha = .45f, style = Stroke(1.2f, cap = StrokeCap.Round))
-        }
-        44 -> {                                                                          // Gold
-            drawCircle(gradient, 10.8f, center, style = Stroke(2.1f))
-            ring(second, 8.9f, .8f, .75f)
-        }
-        45 -> {                                                                          // Ice
-            drawPath(hexPath(12f, 12f, 11f), second, style = Stroke(1.4f, join = StrokeJoin.Round))
-            repeat(3) { i -> rotate(i * 60f, center) {
-                drawLine(second, Offset(12f, 1.5f), Offset(12f, 4.5f), 1.2f, StrokeCap.Round)
-            } }
-        }
-        46 -> drawPath(Path().apply {                                                    // Fire
-            moveTo(12f, 1f); quadraticBezierTo(19f, 8f, 18f, 14f); quadraticBezierTo(17f, 21f, 12f, 22f)
-            quadraticBezierTo(7f, 21f, 6f, 14f); quadraticBezierTo(6f, 8f, 9f, 5f); quadraticBezierTo(10f, 9f, 12f, 10f)
-            quadraticBezierTo(12f, 5f, 12f, 1f); close()
-        }, second, alpha = .30f)
-        47 -> {                                                                          // Bubble
-            ring(ink, 11f, 1.3f, .75f)
-            drawArc(Color.White, 130f, 80f, false, Offset(3.5f, 3.5f), Size(17f, 17f), alpha = .9f, style = Stroke(1.8f, cap = StrokeCap.Round))
-        }
-        else -> ring(ink, 11f, 1.3f, .6f)
+    }
+    // Under-glyph motifs (clipped to the silhouette where one exists).
+    fun motif(block: DrawScope.() -> Unit) { if(shape!=null) clipPath(shape) { block() } else this.block() }
+    when(spec.badge) {
+        7 -> motif { repeat(3) { i -> // Terrace steps
+            val y=17.5f+i*2.2f; drawLine(accent,Offset(3f+i*2.5f,y),Offset(21f-i*2.5f,y),1.2f,StrokeCap.Round,alpha=.75f) } }
+        8 -> motif { drawLine(Color.White,Offset(12f,1f),Offset(12f,23f),1.1f,alpha=.55f) } // Duplex divider
+        9 -> motif { drawPath(Path().apply { // Chalet snow cap
+            moveTo(8.5f,8.6f); lineTo(12f,2.4f); lineTo(15.5f,8.6f)
+            quadraticBezierTo(13.8f,7.2f,12f,8.6f); quadraticBezierTo(10.2f,7.2f,8.5f,8.6f); close()
+        },Color.White,alpha=.85f) }
+        15 -> motif { drawPath(polyPath(listOf(2f to 14f,14f to 2f,19f to 2f,2f to 19f)),Color.White,alpha=.38f) } // Glass shine
+        16 -> motif { // Prism facets
+            drawLine(Color.White,Offset(12f,1f),Offset(12f,23f),1f,alpha=.55f)
+            drawLine(Color.White,Offset(2f,7f),Offset(22f,17f),1f,alpha=.40f)
+            drawLine(Color.White,Offset(22f,7f),Offset(2f,17f),1f,alpha=.40f) }
+        19 -> motif { drawPath(Path().apply { moveTo(5f,19f); quadraticBezierTo(11f,11f,19f,5f) },
+            accent,alpha=.80f,style=Stroke(1.3f,cap=StrokeCap.Round)) } // Nature vein
+        22 -> motif { repeat(3) { i -> val p=6.5f+i*5.5f // Blueprint grid
+            drawLine(Color.White,Offset(p,1f),Offset(p,23f),.7f,alpha=.32f)
+            drawLine(Color.White,Offset(1f,p),Offset(23f,p),.7f,alpha=.32f) } }
+        23 -> motif { // Sunset horizon + sun
+            drawArc(Color.White,180f,180f,false,Offset(6.5f,10.5f),Size(11f,11f),alpha=.80f,style=Stroke(1.5f,cap=StrokeCap.Round))
+            drawLine(Color.White,Offset(2f,16f),Offset(22f,16f),1.3f,StrokeCap.Round,alpha=.70f) }
+        24 -> motif { repeat(2) { row -> val y=17.5f+row*3f // Ocean waves
+            drawPath(Path().apply { moveTo(2f,y); cubicTo(6f,y-2.6f,9f,y+2.6f,13f,y); cubicTo(17f,y-2.6f,19f,y+2.2f,22f,y) },
+                Color.White,alpha=.85f,style=Stroke(1.4f,cap=StrokeCap.Round)) } }
+        30 -> motif { drawPath(Path().apply { // Fire inner flame
+            moveTo(12f,10f); quadraticBezierTo(16f,14f,15f,18f); quadraticBezierTo(14f,21.5f,12f,22f)
+            quadraticBezierTo(10f,21.5f,9f,18f); quadraticBezierTo(9f,14f,12f,10f); close()
+        },accent2,alpha=.55f) }
+        33 -> motif { repeat(2) { r -> repeat(2) { col -> // Monochrome checker stud
+            if((r+col)%2==0) drawRect(ink,Offset(17.5f+col*2.4f,17.5f+r*2.4f),Size(2.4f,2.4f),alpha=.75f) } } }
+        34 -> motif { drawLine(accent,Offset(2f,12f),Offset(22f,12f),.9f,alpha=.50f) } // Cyber scanline
+    }
+}
+
+/** Over-glyph badge motif for a family. */
+private fun DrawScope.drawFamilyBadge(drawing: Int, spec: FamilySpec, ink: Color, accent: Color, accent2: Color) {
+    val center=Offset(12f,12f)
+    when(spec.badge) {
+        1 -> drawCircle(accent,1.6f,Offset(19.8f,4.2f))
+        2 -> drawPath(star4(19.8f,4.2f,2.4f),accent)
+        3 -> { drawPath(Path().apply { // Anime heart
+                moveTo(19.6f,7.6f); cubicTo(16.8f,5.2f,17.2f,2.2f,19.6f,3.8f)
+                cubicTo(22f,2.2f,22.4f,5.2f,19.6f,7.6f); close() },accent)
+               drawCircle(Color.White,1.5f,Offset(6.8f,5.8f),alpha=.80f) }
+        4 -> { drawCircle(accent,1.9f,Offset(19.5f,4.5f)) // Cottage sun + rays
+               repeat(4) { i -> val a=i*Math.PI/2+Math.PI/4
+                   drawLine(accent,Offset(19.5f+(2.7f*cos(a)).toFloat(),4.5f+(2.7f*sin(a)).toFloat()),
+                       Offset(19.5f+(3.7f*cos(a)).toFloat(),4.5f+(3.7f*sin(a)).toFloat()),1.1f,StrokeCap.Round) } }
+        5 -> repeat(3) { i -> drawCircle(accent,1.05f,Offset(17.2f,5.5f+i*3.4f),alpha=.90f) } // City windows
+        6 -> drawPath(Path().apply { // Dome crescent
+                moveTo(20.6f,2.6f); quadraticBezierTo(16.8f,3.4f,17.4f,7f)
+                quadraticBezierTo(19.4f,5.6f,20.6f,2.6f); close() },accent)
+        10 -> repeat(4) { i -> rotate(i*90f,center) { // Gallery corner ticks
+                drawPath(Path().apply { moveTo(2.2f,6.5f); lineTo(2.2f,2.2f); lineTo(6.5f,2.2f) },
+                    accent,style=Stroke(1.7f,cap=StrokeCap.Butt)) } }
+        11 -> { drawCircle(accent,1.5f,Offset(19.6f,4.4f),style=Stroke(1.3f)) // Harbor anchor ring + stem
+                drawLine(accent,Offset(19.6f,5.9f),Offset(19.6f,9.2f),1.3f,StrokeCap.Round)
+                drawPath(Path().apply { moveTo(17.4f,7.6f); quadraticBezierTo(19.6f,10.4f,21.8f,7.6f) },
+                    accent,style=Stroke(1.3f,cap=StrokeCap.Round)) }
+        12 -> { rotate(-22f,center) { drawOval(accent,Offset(1f,6.5f),Size(22f,11f),alpha=.85f,style=Stroke(1.25f)) } // Orbit
+                drawCircle(accent2,1.9f,Offset(20.2f,4.6f)) }
+        13 -> { drawPath(Path().apply { moveTo(4f,21.6f); quadraticBezierTo(12f,23.2f,20f,21.2f) },
+                    accent,style=Stroke(2.4f,cap=StrokeCap.Round)) // Underline brush stroke
+                drawCircle(accent2,1.2f,Offset(20.8f,20.4f)) }
+        14 -> drawPath(polyPath(listOf(20.5f to 1.8f,17.6f to 6.4f,19.8f to 6.4f,17.9f to 10.6f,22.2f to 5.4f,19.9f to 5.4f)),accent2) // Neon bolt
+        17 -> { repeat(4) { i -> rotate(i*90f,center) { // Focus brackets
+                    drawPath(Path().apply { moveTo(1.4f,7.5f); lineTo(1.4f,1.4f); lineTo(7.5f,1.4f) },
+                        accent,style=Stroke(2f,cap=StrokeCap.Butt)) } }
+                drawCircle(accent,10.9f,center,alpha=.45f,style=Stroke(.9f,pathEffect=PathEffect.dashPathEffect(floatArrayOf(2.2f,2.2f)))) }
+        18 -> repeat(3) { i -> val x=8.2f+i*3.8f // Royal crown ticks
+                drawLine(accent,Offset(x,3.4f),Offset(x,.8f),1.8f,StrokeCap.Round)
+                drawCircle(accent,1.05f,Offset(x,.9f)) }
+        20 -> { drawPath(star4(5.2f,4.8f,1.7f),Color.White) // Space stars
+                drawPath(star4(19.4f,7.5f,1.3f),accent2)
+                drawCircle(Color.White,.8f,Offset(18.6f,17.8f))
+                rotate(-22f,center) { drawOval(accent,Offset(2.5f,7.5f),Size(19f,9f),alpha=.70f,style=Stroke(1.1f)) } }
+        21 -> repeat(4) { i -> val x=if(i%2==0) 3.6f else 20.4f; val y=if(i<2) 3.6f else 20.4f // Gaming plus marks
+                drawLine(accent2,Offset(x-1.6f,y),Offset(x+1.6f,y),1.4f,StrokeCap.Butt)
+                drawLine(accent2,Offset(x,y-1.6f),Offset(x,y+1.6f),1.4f,StrokeCap.Butt) }
+        25 -> listOf(Offset(4.5f,5f),Offset(19.5f,4.5f),Offset(21f,13f),Offset(4f,16f),Offset(9f,21f),Offset(17f,20f))
+            .forEachIndexed { i,p -> drawLine(if(i%2==0) accent else accent2, // Candy sprinkles
+                Offset(p.x-1.3f,p.y-1.3f),Offset(p.x+1.3f,p.y+1.3f),1.5f,StrokeCap.Round) }
+        26 -> repeat(4) { i -> rotate(i*90f,center) { // Vintage corner ornament
+                drawCircle(accent,1.25f,Offset(3.6f,3.6f))
+                drawArc(accent,0f,90f,false,Offset(2.4f,2.4f),Size(4.6f,4.6f),alpha=.75f,style=Stroke(1f,cap=StrokeCap.Round)) } }
+        27 -> { drawArc(accent,-35f,245f,false,Offset(1f,1f),Size(22f,22f),style=Stroke(2.7f,cap=StrokeCap.Round)) // Ink brush arc
+                drawArc(accent2,150f,115f,false,Offset(2.8f,2.8f),Size(18.4f,18.4f),alpha=.55f,style=Stroke(1.2f,cap=StrokeCap.Round))
+                listOf(Offset(21f,17f),Offset(19.4f,20.6f),Offset(22.2f,13.8f))
+                    .forEach { drawCircle(accent,1f,it,alpha=.85f) } }
+        28 -> drawPath(polyPath(listOf(19.8f to 1.6f,22.2f to 4.6f,19.8f to 8f,17.4f to 4.6f)),accent) // Gold gem
+        29 -> repeat(3) { i -> rotate(i*60f,center) { // Ice snow ticks
+                drawLine(accent,Offset(12f,1.2f),Offset(12f,4.6f),1.3f,StrokeCap.Round)
+                drawLine(accent,Offset(10.8f,2.2f),Offset(12f,3.4f),1.1f,StrokeCap.Round)
+                drawLine(accent,Offset(13.2f,2.2f),Offset(12f,3.4f),1.1f,StrokeCap.Round) } }
+        31 -> { drawArc(Color.White,125f,85f,false,Offset(3.6f,3.6f),Size(16.8f,16.8f),alpha=.95f,style=Stroke(1.9f,cap=StrokeCap.Round)) // Bubble highlight
+                drawCircle(accent,2.5f,Offset(20.2f,3.8f),alpha=.55f,style=Stroke(1.2f)) }
+        32 -> { drawPath(polyPath(listOf(3.9f to 1.6f,6.1f to 5.4f,4.9f to 5.4f,6.5f to 8.2f,1.3f to 8.2f,2.9f to 5.4f,1.7f to 5.4f)),accent,alpha=.90f) // Cabin pine
+                drawPath(star4(20.6f,3.4f,1.4f),accent2) }
+        35 -> listOf(Offset(4.6f,5.2f),Offset(19.8f,4.6f),Offset(5.4f,19.6f),Offset(19.2f,19.8f),Offset(12f,3.4f))
+            .forEach { drawCircle(Color.White,.75f,it,alpha=.75f) } // Chalk dust
+        36 -> drawPath(polyPath(listOf(18.2f to 2.6f,22.2f to 5.2f,18.2f to 7.8f)),Color.White,alpha=.95f) // Studio play
+        37 -> listOf(Offset(3.8f,3.8f),Offset(20.2f,3.8f),Offset(3.8f,20.2f),Offset(20.2f,20.2f))
+            .forEach { drawCircle(accent,1.05f,it) } // Loft rivets
+        38 -> drawArc(accent,-20f,190f,false,Offset(13.5f,1f),Size(9.5f,9.5f),alpha=.85f,style=Stroke(1.2f,cap=StrokeCap.Round)) // Stamp postmark
+        40 -> drawRect(ink,Offset(18.6f,2.2f),Size(3f,3f)) // Bold Outline stud
+        41 -> listOf(Offset(2.2f,2.2f),Offset(19f,2.2f),Offset(2.2f,19f),Offset(19f,19f))
+            .forEach { drawRect(accent,it,Size(2.8f,2.8f)) } // Pixel corners
+        42 -> drawPath(Path().apply { moveTo(15f,21.6f); quadraticBezierTo(17f,19.8f,19f,21.6f)
+                quadraticBezierTo(20.6f,23f,22f,21.4f) },accent,style=Stroke(1.4f,cap=StrokeCap.Round)) // Hand-drawn squiggle
+        43 -> drawCircle(accent,1.35f,Offset(12f,21.8f)) // Minimal dot
+        44 -> repeat(3) { i -> drawCircle(accent2,1.15f,Offset(17.6f+i*2.6f,3.4f+i*1.1f),alpha=.95f) } // Pastel soft dots
+        45 -> { drawCircle(accent2,3.1f,Offset(19.6f,19.6f)) // Material You corner disc
+                drawCircle(accent,1.25f,Offset(19.6f,19.6f)) }
     }
 }
 
@@ -676,6 +977,8 @@ fun PackPicker(prefs:Prefs,close:()->Unit) {
                         }
                     }
                 }
+                Spacer(Modifier.height(8.dp))
+                com.blacklabs.linkbin.ui.settings.AutoChangeBar(prefs,"icons")
                 Spacer(Modifier.height(8.dp))
                 CatalogTools(query,{query=it},filter,{filter=it},
                     onShuffle={ apply(packNames.indices.random()) }, placeholder="Search family or pen")

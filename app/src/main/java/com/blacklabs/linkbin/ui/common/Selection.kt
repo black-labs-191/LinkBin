@@ -234,5 +234,5 @@ fun SelectTick(selected: Boolean, modifier: Modifier = Modifier) {
 @Composable
 fun Modifier.selectedFrame(selected: Boolean, corner: Int = 18): Modifier {
     val cs = MaterialTheme.colorScheme
-    return if (!selected) this else this.border(2.dp, cs.primary, RoundedCornerShape(corner.dp)).clip(RoundedCornerShape(corner.dp)).background(cs.primary.copy(alpha = 0.10f))
+    return if (!selected) this else this.clip(RoundedCornerShape(corner.dp)).background(cs.primary.copy(alpha = 0.10f), RoundedCornerShape(corner.dp)).border(2.dp, cs.primary, RoundedCornerShape(corner.dp))
 }

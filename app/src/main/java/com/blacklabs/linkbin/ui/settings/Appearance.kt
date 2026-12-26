@@ -16,7 +16,6 @@ import com.blacklabs.linkbin.ui.theme.ThemeFamilies
 import androidx.compose.material.icons.rounded.Autorenew
 import androidx.compose.material3.Tab
 import androidx.compose.material3.ScrollableTabRow
-import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -130,7 +129,7 @@ fun HomeMock(prefs: Prefs) {
     Box(Modifier.requiredSize(380.dp, 800.dp)) {
         ThemeBackground(look)
         Column(Modifier.fillMaxSize().padding(start = 16.dp, end = 16.dp, top = 34.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            HomeTopBar(null, badge = true, onSearch = {}, onBell = {}, onProfile = {})
+            HomeTopBar(null, badge = true, onBell = {}, onProfile = {})
             HomeSearchBox("", {}, {}, {}, {})
             HomeChips(listOf(ChipData("All (248)", null) {}, ChipData("Web Links (124)", look.cat(Cat.LINKS)) {}, ChipData("PDFs & Docs (42)", look.cat(Cat.DOCS)) {}, ChipData("Excel (18)", look.cat(Cat.SHEETS)) {}), 0)
             QuickCreateCard("", {}, {}, {}, listOf(
@@ -210,14 +209,16 @@ fun ThemeGalleryScreen(vm: VaultViewModel) {
         val spec = ThemeCatalog2.resolve(ThemeCatalog2.shuffleId(tone == "dark", prefs.themeId))
         apply(spec)
     }
+    val shellBack = com.blacklabs.linkbin.ui.nav.LocalShellBack.current
     fun goBack() {
         when {
             preview != null -> preview = null
             family != null -> family = null
-            else -> vm.page = null
+            query.isNotBlank() || filter != "all" -> { query = ""; filter = "all" }
+            else -> shellBack?.invoke()
         }
     }
-    BackHandler { goBack() }
+    com.blacklabs.linkbin.InnerBackHandler { goBack() }
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
             PageHeader(family?.let { ThemeCatalog2.familyLabel(it) } ?: "Themes",
@@ -229,6 +230,7 @@ fun ThemeGalleryScreen(vm: VaultViewModel) {
                 Column(Modifier.padding(horizontal = 12.dp)) {
                     CatalogTools(query, { query = it }, filter, { filter = it },
                         onShuffle = { shuffle() }, placeholder = "Find style, e.g. neon, royal, AMOLED")
+                    AutoChangeBar(prefs, "theme", Modifier.padding(top = 8.dp))
                     Row(Modifier.fillMaxWidth().padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         listOf("light" to "Light", "dark" to "Dark").forEach { (id, label) ->
@@ -299,6 +301,7 @@ fun ThemeGalleryScreen(vm: VaultViewModel) {
         var every by remember { mutableStateOf(prefs.custom("theme.auto.every", "0")) }
         var scope by remember { mutableStateOf(prefs.custom("theme.auto.scope", "family")) }
         var order by remember { mutableStateOf(prefs.custom("theme.auto.order", "random")) }
+        var source by remember { mutableStateOf(prefs.custom("theme.auto.source", "all")) }
         AlertDialog(
             onDismissRequest = { autoAsk = false },
             title = { Text("Change theme by itself") },
@@ -308,13 +311,16 @@ fun ThemeGalleryScreen(vm: VaultViewModel) {
                     ThemeAuto.intervals.forEach { (k, l) -> RadioRow(l, every == k) { every = k } }
                     Text("Pick from", fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 8.dp))
                     ThemeAuto.scopes.forEach { (k, l) -> RadioRow(l, scope == k) { scope = k } }
+                    Text("Source", fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 8.dp))
+                    RadioRow("All styles (scope above)", source != "fav") { source = "all" }
+                    RadioRow("Favourites only (${ThemeAuto.favouriteFamilies(prefs).size} starred)", source == "fav") { source = "fav" }
                     Text("Order", fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 8.dp))
                     ThemeAuto.orders.forEach { (k, l) -> RadioRow(l, order == k) { order = k } }
                 }
             },
             confirmButton = {
                 TextButton(onClick = {
-                    prefs.saveCustom("theme.auto.every", every); prefs.saveCustom("theme.auto.scope", scope); prefs.saveCustom("theme.auto.order", order)
+                    prefs.saveCustom("theme.auto.every", every); prefs.saveCustom("theme.auto.scope", scope); prefs.saveCustom("theme.auto.order", order); prefs.saveCustom("theme.auto.source", source)
                     prefs.saveCustom("theme.auto.last", System.currentTimeMillis().toString())
                     autoAsk = false
                     vm.say(if (every == "0") "Theme stays as it is" else "Theme will change: " + ThemeAuto.label(prefs))
@@ -382,7 +388,7 @@ internal fun RadioRow(label: String, selected: Boolean, onClick: () -> Unit) {
 
 @Composable
 internal fun SettingsPage(title: String, subtitle: String?, onBack: () -> Unit, preview: (@Composable () -> Unit)? = null, content: @Composable ColumnScope.() -> Unit) {
-    BackHandler { onBack() }
+    com.blacklabs.linkbin.InnerBackHandler { onBack() }
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         Column(Modifier.fillMaxSize().statusBarsPadding()) {
             PageHeader(title, subtitle, onBack)
@@ -430,8 +436,9 @@ internal fun Toggle(label: String, sub: String?, value: Boolean, onChange: (Bool
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 fun LooksScreen(vm: VaultViewModel) {
+    val shellBack = com.blacklabs.linkbin.ui.nav.LocalShellBack.current
     val prefs = vm.prefs
-    SettingsPage("Links & folders look", null, onBack = { vm.page = com.blacklabs.linkbin.Page.CUSTOMS }, preview = { CompositionSample(itemLookFrom(prefs)) }) {
+    SettingsPage("Links & folders look", null, onBack = { shellBack?.invoke() }, preview = { CompositionSample(itemLookFrom(prefs)) }) {
         Group("Link cards") {
             Text("Layout", fontWeight = FontWeight.Medium)
             Choices(com.blacklabs.linkbin.ui.common.LinkViews, prefs.linkView) { prefs.saveLinkView(it) }
@@ -494,15 +501,16 @@ private fun CompositionSample(look: ItemLook) {
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 fun CustomizeScreen(vm: VaultViewModel) {
+    val shellBack = com.blacklabs.linkbin.ui.nav.LocalShellBack.current
     val prefs = vm.prefs
     var previewOpening by remember { mutableStateOf(false) }
     if (previewOpening) {
-        BackHandler { previewOpening = false }
+        com.blacklabs.linkbin.InnerBackHandler { previewOpening = false }
         com.blacklabs.linkbin.ui.splash.SplashScreen(prefs.splashSeconds.takeIf { it > 0 }?.toFloat() ?: 4f,
             prefs.splashTapSkip) { previewOpening = false }
         return
     }
-    SettingsPage("Text, motion & opening", null, onBack = { vm.page = com.blacklabs.linkbin.Page.CUSTOMS }, preview = { Text("LinkBin · ${prefs.splashSeconds}s opening", style = MaterialTheme.typography.headlineSmall) }) {
+    SettingsPage("Text, motion & opening", null, onBack = { shellBack?.invoke() }, preview = { Text("LinkBin · ${prefs.splashSeconds}s opening", style = MaterialTheme.typography.headlineSmall) }) {
         Group("Opening animation") {
             Text("Length: ${if (prefs.splashSeconds == 0) "off" else "${prefs.splashSeconds} seconds"}", fontWeight = FontWeight.Medium)
             Choices(listOf("0" to "Off") + (2..10).map { it.toString() to "$it s" }, prefs.splashSeconds.toString()) { prefs.saveSplashSeconds(it.toInt()) }
@@ -531,9 +539,10 @@ fun CustomizeScreen(vm: VaultViewModel) {
 /** How to bring Chrome bookmarks in, with a picker for the exported file. */
 @Composable
 fun ChromeImportScreen(vm: VaultViewModel) {
+    val shellBack = com.blacklabs.linkbin.ui.nav.LocalShellBack.current
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> if (uri != null) { vm.importBookmarks(uri); vm.page = null } }
     val ctx = androidx.compose.ui.platform.LocalContext.current
-    SettingsPage("Import Chrome bookmarks", null, onBack = { vm.page = null }) {
+    SettingsPage("Import Chrome bookmarks", null, onBack = { shellBack?.invoke() }) {
         var source by rememberSaveable { mutableStateOf("Phone") }
         com.blacklabs.linkbin.ui.common.FeatureBanner(Icons.Rounded.Bookmarks, "Bring your bookmarks", "Folders stay together · Duplicates are skipped")
         Choices(listOf("Phone" to "Phone", "Computer" to "Computer", "Share" to "One page"), source) { source = it }

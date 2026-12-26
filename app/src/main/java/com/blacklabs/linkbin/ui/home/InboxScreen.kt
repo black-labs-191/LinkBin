@@ -1,7 +1,6 @@
 package com.blacklabs.linkbin.ui.home
 
 import com.blacklabs.linkbin.ui.common.ToolPill
-import androidx.activity.compose.BackHandler
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -101,13 +100,13 @@ fun InboxScreen(vm: VaultViewModel) {
     val items = remember(v) { Inbox.all(ctx) }
     var filter by remember { mutableStateOf("all") }
     LaunchedEffect(Unit) { Inbox.seedTips(ctx) }
-    BackHandler { vm.page = null }
+    val shellBack = com.blacklabs.linkbin.ui.nav.LocalShellBack.current
     val types = listOf("all" to "All") + items.map { it.type }.distinct().map { it to kindOf(it).label }
     var unreadOnly by remember { mutableStateOf(false) }
     val shown = items.filter { (!unreadOnly || !it.read) && (filter == "all" || it.type == filter) }
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
-            PageHeader("Notifications", "${items.count { !it.read }} new · ${items.size} in total", onBack = { vm.page = null }) {
+            PageHeader("Notifications", "${items.count { !it.read }} new · ${items.size} in total", onBack = { shellBack?.invoke() }) {
                 IconButton(onClick = { Inbox.markAllRead(ctx) }) { Icon(Icons.Rounded.DoneAll, "Mark all as read") }
             }
             vm.clipUrl?.let { clip ->

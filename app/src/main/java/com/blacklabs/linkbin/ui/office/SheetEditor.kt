@@ -1,6 +1,5 @@
 package com.blacklabs.linkbin.ui.office
 
-import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Canvas
@@ -212,7 +211,7 @@ fun SheetEditor(vm: VaultViewModel, file: FileEntity, onClose: () -> Unit) {
     val sheet = book.sheets[sheetIdx]
     val ev = remember(ver, sheetIdx, book) { Formula(book, sheet) }
     var statistics by remember { mutableStateOf("") }
-    if (statistics.isNotEmpty()) androidx.compose.material3.AlertDialog(
+    if (statistics.isNotEmpty()) com.blacklabs.linkbin.ui.common.AlertDialog(
         onDismissRequest = { statistics = "" },
         title = { Text("Selection summary") }, text = { Text(statistics) },
         confirmButton = { TextButton({ statistics = "" }) { Text("Done") } }
@@ -426,7 +425,7 @@ fun SheetEditor(vm: VaultViewModel, file: FileEntity, onClose: () -> Unit) {
         return ((ctx.resources.configuration.screenWidthDp / (46.0 + width)).toFloat()).coerceIn(.4f, 2f)
     }
 
-    BackHandler { if (dirty) confirmExit = true else onClose() }
+    com.blacklabs.linkbin.InnerBackHandler { if (ribbonTab != "Home") ribbonTab = "Home" else if (dirty) confirmExit = true else onClose() }
     LaunchedEffect(Unit) { loadEdit() }
 
     val accent = OfficePalette.Excel

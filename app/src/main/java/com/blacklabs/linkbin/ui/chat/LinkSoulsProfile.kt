@@ -8,7 +8,6 @@ import android.media.RingtoneManager
 import android.net.Uri
 import android.os.Build
 import android.provider.OpenableColumns
-import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
@@ -111,7 +110,7 @@ fun LinkSoulsProfile(vm: VaultViewModel, me: ChatUser, chats: List<Chat>, onBack
             if (fresh.name.isNotBlank() && prefs.custom("profile.name", "").isBlank()) name = fresh.name
         }
     }
-    BackHandler { if (section.isNotBlank()) section = "" else onBack() }
+    com.blacklabs.linkbin.InnerBackHandler { if (section.isNotBlank()) section = "" else onBack() }
 
     val photoPick = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri != null) scope.launch {

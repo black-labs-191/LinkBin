@@ -13,8 +13,10 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
@@ -38,6 +40,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -52,8 +55,14 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -128,17 +137,20 @@ fun BreadcrumbBar(path: String, roots: List<Pair<String, String>>, modifier: Mod
         parts.indices.map { i -> parts[i] to ("/" + parts.take(i + 1).joinToString("/")) }
     }
     val ink = theme?.onHeader ?: MaterialTheme.colorScheme.onSurface
+    // Always land scrolled to the current folder (the last crumb), however deep
+    // the trail; long crumb names ellipsize instead of pushing it off-screen.
+    val scroll = rememberScrollState()
+    LaunchedEffect(path) { scroll.scrollTo(scroll.maxValue) }
     Row(
-        modifier.horizontalScroll(rememberScrollState()),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(1.dp)
+        modifier.horizontalScroll(scroll),
+        verticalAlignment = Alignment.CenterVertically
     ) {
         crumbs.forEachIndexed { i, (label, target) ->
             val last = i == crumbs.lastIndex
-            if (i > 0) Icon(Icons.Rounded.ChevronRight, null, Modifier.size(14.dp), tint = ink.copy(alpha = 0.45f))
+            if (i > 0) Icon(Icons.Rounded.ChevronRight, null, Modifier.size(13.dp), tint = ink.copy(alpha = 0.45f))
             Text(
                 label,
-                Modifier.clip(RoundedCornerShape(9.dp))
+                Modifier.widthIn(max = 150.dp).clip(RoundedCornerShape(8.dp))
                     .background(
                         when {
                             theme != null && last -> theme.accent
@@ -147,8 +159,9 @@ fun BreadcrumbBar(path: String, roots: List<Pair<String, String>>, modifier: Mod
                         }
                     )
                     .clickable { onJump(target) }
-                    .padding(horizontal = 8.dp, vertical = 5.dp),
-                fontSize = 13.sp,
+                    .padding(horizontal = 7.dp, vertical = 4.dp),
+                fontSize = 12.5.sp,
+                overflow = TextOverflow.Ellipsis,
                 color = when {
                     theme != null && last -> theme.onAccent
                     last -> MaterialTheme.colorScheme.onPrimaryContainer
@@ -318,16 +331,20 @@ fun fxDate(ms: Long): String = fxDateFmt.format(Date(ms))
 fun fxIconFor(f: File): Pair<ImageVector, Color> {
     if (f.isDirectory) return Icons.Rounded.Folder to Color(0xFFF2B705)
     return when (f.extension.lowercase()) {
-        "jpg", "jpeg", "png", "gif", "webp", "bmp", "heic" -> Icons.Rounded.Image to Color(0xFFF2A60D)
-        "mp4", "mkv", "avi", "mov", "webm", "3gp" -> Icons.Rounded.VideoFile to Color(0xFFD6336C)
-        "mp3", "wav", "m4a", "aac", "ogg", "flac", "opus" -> Icons.Rounded.AudioFile to Color(0xFF8259DC)
+        "jpg", "jpeg", "png", "gif", "webp", "bmp", "heic", "svg" -> Icons.Rounded.Image to Color(0xFFF2A60D)
+        "mp4", "mkv", "avi", "mov", "webm", "3gp", "ts" -> Icons.Rounded.VideoFile to Color(0xFFD6336C)
+        "mp3", "wav", "m4a", "aac", "ogg", "flac", "opus", "amr" -> Icons.Rounded.AudioFile to Color(0xFF8259DC)
         "pdf" -> Icons.Rounded.PictureAsPdf to Color(0xFFE5484D)
-        "doc", "docx", "txt", "md", "rtf", "odt" -> Icons.Rounded.Description to Color(0xFF2F6BD6)
+        "doc", "docx", "odt", "rtf" -> Icons.Rounded.Description to Color(0xFF2F6BD6)
+        "txt", "md", "log", "ini", "cfg", "rule", "rules" -> Icons.Rounded.Article to Color(0xFF5B7C99)
         "xls", "xlsx", "csv", "ods" -> Icons.Rounded.TableChart to Color(0xFF2E9E5B)
-        "ppt", "pptx" -> Icons.Rounded.Slideshow to Color(0xFFE8561A)
-        "apk", "apks", "xapk", "apkm" -> Icons.Rounded.Android to Color(0xFF3DAA5C)
-        "zip", "rar", "7z", "tar", "gz", "bz2", "xz" -> Icons.Rounded.FolderZip to Color(0xFFE8561A)
-        "kt", "java", "xml", "json", "js", "html", "css", "py", "sh", "c", "cpp" -> Icons.Rounded.Code to Color(0xFF475569)
+        "ppt", "pptx", "odp" -> Icons.Rounded.Slideshow to Color(0xFFE8561A)
+        "apk", "apks", "xapk", "apkm", "aab" -> Icons.Rounded.Android to Color(0xFF3DAA5C)
+        "zip", "rar", "7z", "tar", "gz", "bz2", "xz", "zst" -> Icons.Rounded.FolderZip to Color(0xFFD97706)
+        "json" -> Icons.Rounded.DataObject to Color(0xFF0F766E)
+        "xml", "html", "htm", "css" -> Icons.Rounded.Code to Color(0xFFC2410C)
+        "kt", "kts", "java", "js", "py", "sh", "c", "h", "cpp", "gradle", "properties", "yaml", "yml", "toml" ->
+            Icons.Rounded.Code to Color(0xFF475569)
         else -> Icons.Rounded.InsertDriveFile to Color(0xFF64748B)
     }
 }
@@ -397,27 +414,50 @@ fun FxFolderShape(theme: FxTheme, size: Dp, glyph: ImageVector? = null, modifier
     }
 }
 
+/**
+ * The one fixed icon container every explorer art type lives in: exactly
+ * [size] square, clipped to a rounded rect, artwork padded inside it.
+ * Folders, document pages, photo thumbnails and real APK launcher icons
+ * all share it, so nothing renders bigger than its row/grid cell, spills
+ * outside its borders, or looks a different visual size from its neighbours.
+ */
+@Composable
+private fun FxIconContainer(size: Dp, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+    Box(
+        modifier.size(size).clip(RoundedCornerShape(size * 0.20f)),
+        contentAlignment = Alignment.Center
+    ) { content() }
+}
+
 /** A real folder's art: the user's chosen pack icon wins, else the themed folder + glyph.
  *  An installed app's own data/media/obb folder shows that app's launcher icon instead. */
 @Composable
 fun FxFolderArt(theme: FxTheme, prefs: Prefs, file: File, size: Dp, modifier: Modifier = Modifier) {
-    if (FolderIconStore.get(prefs, file.path) != null) {
-        FxFolderIcon(prefs, file.path, size, modifier)
-        return
-    }
-    val pkg = remember(file.path) { ApkIcons.packageOfFolder(file) }
-    if (pkg != null) {
-        val ctx = LocalContext.current
-        val icon by produceState(ApkIcons.cachedPackage(pkg), pkg) {
-            if (value == null) value = withContext(Dispatchers.IO) { ApkIcons.loadPackage(ctx, pkg) }
+    FxIconContainer(size, modifier) {
+        if (FolderIconStore.get(prefs, file.path) != null) {
+            // Pack icons can be scaled up by the item-look setting; the
+            // container clip keeps them inside the fixed box regardless.
+            FxFolderIcon(prefs, file.path, size * 0.94f)
+            return@FxIconContainer
         }
-        val loaded = icon
-        if (loaded != null) {
-            Image(loaded, file.name, modifier.size(size), contentScale = ContentScale.Fit)
-            return
+        val pkg = remember(file.path) { ApkIcons.packageOfFolder(file) }
+        if (pkg != null) {
+            val ctx = LocalContext.current
+            val icon by produceState(ApkIcons.cachedPackage(pkg), pkg) {
+                if (value == null) value = withContext(Dispatchers.IO) { ApkIcons.loadPackage(ctx, pkg) }
+            }
+            val loaded = icon
+            if (loaded != null) {
+                Image(
+                    loaded, file.name,
+                    Modifier.size(size * 0.92f).clip(RoundedCornerShape(size * 0.18f)),
+                    contentScale = ContentScale.Fit
+                )
+                return@FxIconContainer
+            }
         }
+        FxFolderShape(theme, size * 0.94f, fxFolderGlyph(file.name))
     }
-    FxFolderShape(theme, size, fxFolderGlyph(file.name), modifier)
 }
 
 /**
@@ -437,50 +477,67 @@ fun FxFileArt(theme: FxTheme, file: File, size: Dp, modifier: Modifier = Modifie
         }
         val loaded = appIcon
         if (loaded != null) {
-            Image(loaded, file.name, modifier.size(size), contentScale = ContentScale.Fit)
+            // Same container and padding as folders/documents; ApkIcons
+            // already cropped the adaptive icon to its launcher mask, so
+            // the artwork is full-size here, not shrunk inside its canvas.
+            FxIconContainer(size, modifier) {
+                Image(
+                    loaded, file.name,
+                    Modifier.size(size * 0.92f).clip(RoundedCornerShape(size * 0.18f)),
+                    contentScale = ContentScale.Fit
+                )
+            }
             return
         }
     }
     if (isPhoto) {
-        Box(modifier.size(size).clip(RoundedCornerShape(size * 0.16f))) {
-            AsyncImage(file, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+        FxIconContainer(size, modifier) {
+            Box(Modifier.size(size * 0.92f).clip(RoundedCornerShape(size * 0.16f))) {
+                AsyncImage(file, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+            }
         }
         return
     }
     // Document-style icon like a classic file manager: white page, folded
     // corner, the type glyph, and a coloured label band naming the type
     // (PDF red, ZIP archive, DOC blue, XLS green, PPT orange, JSON teal...).
+    // The page is scaled inside the fixed container with padding on every
+    // side, and the label size is derived in dp (converted to sp through
+    // the density) so a large system font scale can never clip the band.
     val label = when (ext) {
         "" -> "FILE"
         "jpeg" -> "JPG"
         else -> ext.uppercase().take(4)
     }
-    Box(modifier.size(size), contentAlignment = Alignment.Center) {
+    val density = LocalDensity.current
+    val labelSize = with(density) { (size * if (label.length >= 4) 0.150f else 0.170f).toSp() }
+    FxIconContainer(size, modifier) {
         Box(
-            Modifier.width(size * 0.78f).height(size * 0.96f)
-                .clip(RoundedCornerShape(size * 0.10f))
+            Modifier.width(size * 0.70f).height(size * 0.90f)
+                .clip(RoundedCornerShape(size * 0.09f))
                 .background(Color.White)
-                .border(1.dp, Color(0xFFD8DEE6), RoundedCornerShape(size * 0.10f))
+                .border(1.dp, Color(0xFFD8DEE6), RoundedCornerShape(size * 0.09f))
         ) {
-            // folded top-right corner
+            // folded top-right corner, inside the page clip
             Box(
-                Modifier.align(Alignment.TopEnd).size(size * 0.26f)
+                Modifier.align(Alignment.TopEnd).size(size * 0.20f)
                     .background(mix(color, Color.White, 0.55f))
             )
             Icon(
                 icon, null,
-                Modifier.align(Alignment.Center).offset(y = (-size * 0.14f)).size(size * 0.42f),
+                Modifier.align(Alignment.Center).offset(y = (-size * 0.13f)).size(size * 0.36f),
                 tint = color
             )
             Box(
                 Modifier.align(Alignment.BottomCenter).fillMaxWidth()
-                    .height(size * 0.30f)
+                    .height(size * 0.27f)
                     .background(Brush.horizontalGradient(listOf(color, mix(color, Color.Black, 0.22f)))),
                 contentAlignment = Alignment.Center
             ) {
                 Text(
                     label, color = Color.White, fontWeight = FontWeight.ExtraBold,
-                    fontSize = (size.value * 0.20f).sp, maxLines = 1, softWrap = false
+                    fontSize = labelSize, lineHeight = labelSize,
+                    maxLines = 1, softWrap = false
                 )
             }
         }
@@ -499,8 +556,10 @@ fun fxChromeBrush(theme: FxTheme): Brush =
     Brush.horizontalGradient(listOf(theme.header, mix(theme.header, theme.accent, 0.28f)))
 
 /**
- * Compact top bar: back, where you are, explorer themes, Basic/Advanced.
- * Merged with the path bar below it into a single header block by the screen.
+ * Slim top bar for the surfaces without a path (Basic home, library kinds, the
+ * access gate): back, title + subtitle on ONE ellipsized line, explorer themes,
+ * Basic/Advanced. Inside a folder the screen merges title/breadcrumb/places/
+ * search/overflow into a single chrome bar instead (see ExplorerScreen).
  */
 @Composable
 fun FxTopBar(
@@ -508,39 +567,83 @@ fun FxTopBar(
     onBack: () -> Unit, onMode: (String) -> Unit, onThemes: () -> Unit
 ) {
     Row(
-        Modifier.fillMaxWidth().padding(start = 2.dp, end = 10.dp, top = 4.dp, bottom = 2.dp),
+        Modifier.fillMaxWidth().padding(start = 2.dp, end = 8.dp, top = 3.dp, bottom = 3.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        IconButton(onClick = onBack, modifier = Modifier.size(38.dp)) {
-            Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back", Modifier.size(21.dp), tint = theme.onHeader)
+        IconButton(onClick = onBack, modifier = Modifier.size(34.dp)) {
+            Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back", Modifier.size(20.dp), tint = theme.onHeader)
         }
-        Column(Modifier.weight(1f).padding(end = 4.dp)) {
-            Text(title, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold, color = theme.onHeader,
-                maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(subtitle, fontSize = 11.sp, color = theme.onHeader.copy(alpha = 0.72f),
-                maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(
+            buildAnnotatedString {
+                append(title)
+                if (subtitle.isNotBlank()) withStyle(
+                    SpanStyle(fontSize = 11.sp, fontWeight = FontWeight.Normal,
+                        color = theme.onHeader.copy(alpha = 0.72f))
+                ) { append("  ·  $subtitle") }
+            },
+            fontSize = 17.sp, fontWeight = FontWeight.ExtraBold, color = theme.onHeader,
+            maxLines = 1, overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f).padding(end = 4.dp)
+        )
+        IconButton(onClick = onThemes, modifier = Modifier.size(34.dp)) {
+            Icon(Icons.Rounded.Palette, "Explorer themes", Modifier.size(19.dp), tint = theme.onHeader)
         }
-        IconButton(onClick = onThemes, modifier = Modifier.size(38.dp)) {
-            Icon(Icons.Rounded.Palette, "Explorer themes", Modifier.size(20.dp), tint = theme.onHeader)
+        FxModeToggle(theme, mode, onChrome = true, onMode = onMode)
+    }
+}
+
+/**
+ * Basic/Advanced segmented toggle. [onChrome] for the dark header surface;
+ * otherwise it sits on the list background in the slim toolbar row (folder view,
+ * where the header bar is given over to the breadcrumb).
+ */
+@Composable
+fun FxModeToggle(theme: FxTheme, mode: String, onChrome: Boolean, onMode: (String) -> Unit) {
+    Row(
+        Modifier.clip(RoundedCornerShape(50))
+            .background(if (onChrome) theme.onHeader.copy(alpha = 0.14f) else theme.surface)
+            .then(
+                if (onChrome) Modifier
+                else Modifier.border(1.dp, theme.subText.copy(alpha = 0.28f), RoundedCornerShape(50))
+            )
+            .padding(2.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        listOf("basic" to "Basic", "advanced" to "Advanced").forEach { (key, label) ->
+            Text(
+                label,
+                Modifier.clip(RoundedCornerShape(50))
+                    .background(if (mode == key) theme.accent else Color.Transparent)
+                    .clickable { onMode(key) }
+                    .padding(horizontal = 8.dp, vertical = 4.dp),
+                color = when {
+                    mode == key -> theme.onAccent
+                    onChrome -> theme.onHeader.copy(alpha = 0.85f)
+                    else -> theme.text
+                },
+                fontSize = 11.5.sp,
+                fontWeight = if (mode == key) FontWeight.ExtraBold else FontWeight.SemiBold,
+                maxLines = 1
+            )
         }
-        Row(
-            Modifier.clip(RoundedCornerShape(50)).background(theme.onHeader.copy(alpha = 0.14f)).padding(3.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            listOf("basic" to "Basic", "advanced" to "Advanced").forEach { (key, label) ->
-                Text(
-                    label,
-                    Modifier.clip(RoundedCornerShape(50))
-                        .background(if (mode == key) theme.accent else Color.Transparent)
-                        .clickable { onMode(key) }
-                        .padding(horizontal = 9.dp, vertical = 5.dp),
-                    color = if (mode == key) theme.onAccent else theme.onHeader.copy(alpha = 0.85f),
-                    fontSize = 12.sp,
-                    fontWeight = if (mode == key) FontWeight.ExtraBold else FontWeight.SemiBold,
-                    maxLines = 1
-                )
-            }
-        }
+    }
+}
+
+/** One 34dp icon button on the chrome header surface (up / places / search). */
+@Composable
+fun FxChromeButton(
+    theme: FxTheme, icon: ImageVector, description: String,
+    active: Boolean = false, onClick: () -> Unit
+) {
+    Box(
+        Modifier.size(34.dp).clip(RoundedCornerShape(11.dp))
+            .background(if (active) theme.accent else theme.onHeader.copy(alpha = 0.12f))
+            .clickable(onClick = onClick)
+            .semantics { contentDescription = description },
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(icon, null, Modifier.size(18.dp),
+            tint = if (active) theme.onAccent else theme.onHeader)
     }
 }
 
@@ -551,7 +654,9 @@ fun FxChip(
     icon: ImageVector? = null, onClick: () -> Unit
 ) {
     Row(
-        Modifier.height(34.dp).clip(RoundedCornerShape(50))
+        // heightIn, not height: at large font scales the chip grows with its
+        // label instead of clipping it.
+        Modifier.heightIn(min = 30.dp).clip(RoundedCornerShape(50))
             .background(if (selected) theme.accent else theme.surface)
             .border(
                 1.dp,
@@ -559,13 +664,13 @@ fun FxChip(
                 RoundedCornerShape(50)
             )
             .clickable(onClick = onClick)
-            .padding(horizontal = 11.dp),
+            .padding(horizontal = 9.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(5.dp)
+        horizontalArrangement = Arrangement.spacedBy(4.dp)
     ) {
-        if (icon != null) Icon(icon, null, Modifier.size(15.dp),
+        if (icon != null) Icon(icon, null, Modifier.size(14.dp),
             tint = if (selected) theme.onAccent else theme.accent)
-        Text(label, fontSize = 12.5.sp, maxLines = 1,
+        Text(label, fontSize = 12.sp, maxLines = 1,
             fontWeight = if (selected) FontWeight.ExtraBold else FontWeight.SemiBold,
             color = if (selected) theme.onAccent else theme.text)
     }
@@ -574,12 +679,16 @@ fun FxChip(
 /** Hairline between chip groups in the toolbar row. */
 @Composable
 fun FxChipDivider(theme: FxTheme) {
-    Box(Modifier.width(1.dp).height(20.dp).background(theme.subText.copy(alpha = 0.30f)))
+    Box(Modifier.width(1.dp).height(16.dp).background(theme.subText.copy(alpha = 0.30f)))
 }
 
 /**
- * One dual pane's slim header: folder name, full path and counts on the shared chrome
- * surface. The active pane is full strength with an accent underline; tapping focuses it.
+ * One dual pane's single-line header on the shared chrome surface: folder name
+ * + full path on one ellipsized line (the name survives, the path tail gives
+ * way), folder/file counts as icon+number, and a dot marking the active pane
+ * (full-strength ink + accent underline; the inactive pane is dimmed). Tapping
+ * focuses the pane. Disk usage rides in the accessibility description and the
+ * Basic-home storage card, not this line.
  */
 @Composable
 fun FxPaneHeader(
@@ -587,44 +696,55 @@ fun FxPaneHeader(
     active: Boolean, dual: Boolean, onFocus: () -> Unit
 ) {
     val ink = theme.onHeader.copy(alpha = if (active || !dual) 1f else 0.55f)
-    Column(
+    val name = when {
+        path == "/storage/emulated/0" -> "Internal"
+        path == "/" -> "Root"
+        else -> File(path).name.ifBlank { "Internal" }
+    }
+    Row(
         Modifier.fillMaxWidth().background(fxChromeBrush(theme))
             .clickable { onFocus() }
-            .padding(horizontal = 10.dp, vertical = 7.dp)
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Rounded.FolderOpen, null, Modifier.size(17.dp), tint = ink)
-            Text(
-                " " + (File(path).name.ifBlank { "Internal" }),
-                color = ink, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold,
-                maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f)
-            )
-            if (dual) Row(
-                Modifier.clip(RoundedCornerShape(50))
-                    .background(if (active) theme.accent else theme.onHeader.copy(alpha = 0.14f))
-                    .padding(horizontal = 7.dp, vertical = 3.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Box(Modifier.size(6.dp).clip(RoundedCornerShape(50))
-                    .background(if (active) theme.onAccent else ink))
-                Text(if (active) "  Active" else "  Tap", fontSize = 10.sp,
-                    fontWeight = FontWeight.ExtraBold,
-                    color = if (active) theme.onAccent else ink)
+            .semantics {
+                contentDescription = buildString {
+                    append("$name, $path, ${folders ?: 0} folders, ${files ?: 0} files")
+                    if (diskText != null) append(", disk $diskText")
+                    if (dual) append(if (active) ", active pane" else ", tap to focus this pane")
+                }
             }
-        }
+            .padding(horizontal = 8.dp, vertical = 5.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(5.dp)
+    ) {
+        Icon(Icons.Rounded.FolderOpen, null, Modifier.size(15.dp), tint = ink)
         Text(
-            buildString {
-                append(if (path.endsWith("/")) path else "$path/")
-                append("  ·  ${folders ?: "…"} folders · ${files ?: "…"} files")
-                if (diskText != null) append(" · $diskText")
+            buildAnnotatedString {
+                append(name)
+                withStyle(
+                    SpanStyle(fontSize = 10.sp, fontWeight = FontWeight.Normal,
+                        color = ink.copy(alpha = 0.68f))
+                ) { append("  $path") }
             },
-            color = ink.copy(alpha = 0.72f), fontSize = 10.5.sp,
+            color = ink, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold,
             maxLines = 1, overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(top = 2.dp)
+            modifier = Modifier.weight(1f)
         )
+        Icon(Icons.Rounded.Folder, null, Modifier.size(12.dp), tint = ink.copy(alpha = 0.80f))
+        Text("${folders ?: "…"}", color = ink.copy(alpha = 0.85f), fontSize = 10.5.sp, maxLines = 1)
+        Icon(Icons.Rounded.InsertDriveFile, null, Modifier.size(12.dp), tint = ink.copy(alpha = 0.80f))
+        Text("${files ?: "…"}", color = ink.copy(alpha = 0.85f), fontSize = 10.5.sp, maxLines = 1)
+        if (dual) Box(
+            Modifier.size(width = 20.dp, height = 16.dp).clip(RoundedCornerShape(50))
+                .background(if (active) theme.accent else theme.onHeader.copy(alpha = 0.14f)),
+            contentAlignment = Alignment.Center
+        ) {
+            Box(
+                Modifier.size(6.dp).clip(RoundedCornerShape(50))
+                    .background(if (active) theme.onAccent else ink)
+            )
+        }
     }
     if (dual) Box(
-        Modifier.fillMaxWidth().height(3.dp)
+        Modifier.fillMaxWidth().height(2.5.dp)
             .background(if (active) theme.accent else theme.header.copy(alpha = 0.35f))
     )
 }

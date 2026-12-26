@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyRow
@@ -131,14 +132,16 @@ fun IconPickerDialog(
                     }
                 }
                 if (results.isEmpty()) {
-                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text("No icons match \"$query\"") }
+                    Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) { Text("No icons match \"$query\"") }
                 } else {
                     LazyVerticalGrid(
                         columns = GridCells.Adaptive(78.dp),
                         contentPadding = PaddingValues(12.dp),
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp),
-                        modifier = Modifier.fillMaxSize()
+                        // weight, not fillMaxSize: fillMaxSize takes the whole column
+                        // height and pushes the grid's last rows off the bottom.
+                        modifier = Modifier.weight(1f)
                     ) {
                         items(results, key = { it.key }) { e ->
                             Column(
@@ -201,7 +204,7 @@ fun FolderPickerDialog(
         onDismissRequest = onDismiss,
         title = { Text(title) },
         text = {
-            androidx.compose.foundation.lazy.LazyColumn(Modifier.fillMaxWidth()) {
+            androidx.compose.foundation.lazy.LazyColumn(Modifier.fillMaxWidth().heightIn(max = 400.dp)) {
                 item {
                     Row(
                         Modifier.fillMaxWidth().clickable { onPick(null); onDismiss() }.padding(vertical = 10.dp),

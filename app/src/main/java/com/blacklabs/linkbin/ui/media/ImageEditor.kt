@@ -3,7 +3,6 @@ package com.blacklabs.linkbin.ui.media
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.RectF
-import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Canvas
@@ -124,7 +123,10 @@ private val PhotoColors = listOf(
     0xFF2E9E5B.toInt(), 0xFF12857A.toInt(), 0xFF1E6BD6.toInt(), 0xFF8259DC.toInt(), 0xFFD6336C.toInt()
 )
 
-private class PhotoSnapshot(val edit: ImageEdit, val elements: List<PhotoElement>, val aspect: Float)
+private class PhotoSnapshot(
+    val edit: ImageEdit, val elements: List<PhotoElement>, val aspect: Float,
+    val collagePaths: List<String>, val collageCols: Int, val collageGap: Float, val collageBg: Int
+)
 
 /**
  * Photo editor: crop/rotate/straighten/resize, full adjustments, filters with strength and saved
@@ -144,11 +146,14 @@ private fun ImageEditorContent(vm: VaultViewModel, file: FileEntity, onClose: ()
     var base by remember { mutableStateOf<Bitmap?>(null) }
     var edit by remember { mutableStateOf(ImageEdit()) }
     var original by remember { mutableStateOf(false) }
-    var tab by remember { mutableStateOf("crop") }
+    var tab by remember { mutableStateOf("") }   // "" = tool root, else the open panel
     var param by remember { mutableStateOf("brightness") }
     var aspect by remember { mutableFloatStateOf(0f) }
     var saving by remember { mutableStateOf(false) }
+    var exportResult by remember { mutableStateOf<String?>(null) }
+    var exportFailed by remember { mutableStateOf(false) }
     var saveDialog by remember { mutableStateOf(false) }
+    var confirmExit by remember { mutableStateOf(false) }
     var exportPng by remember { mutableStateOf(file.name.endsWith(".png", true)) }
     var exportQuality by remember { mutableFloatStateOf(92f) }
     var toGallery by remember { mutableStateOf(false) }
@@ -175,7 +180,10 @@ private fun ImageEditorContent(vm: VaultViewModel, file: FileEntity, onClose: ()
     val redoStack = remember { mutableStateListOf<PhotoSnapshot>() }
     var pendingSnapshot by remember { mutableStateOf<PhotoSnapshot?>(null) }
 
-    fun snapshot() = PhotoSnapshot(edit.copy(crop = RectF(edit.crop)), elements.map { it.copy() }, aspect)
+    fun snapshot() = PhotoSnapshot(
+        edit.copy(crop = RectF(edit.crop)), elements.map { it.copy() }, aspect,
+        collagePaths.toList(), collageCols, collageGap, collageBg
+    )
     fun pushHistory() {
         undoStack.add(snapshot())
         if (undoStack.size > 40) undoStack.removeAt(0)
@@ -185,6 +193,8 @@ private fun ImageEditorContent(vm: VaultViewModel, file: FileEntity, onClose: ()
         edit = s.edit.copy(crop = RectF(s.edit.crop))
         elements.clear(); elements.addAll(s.elements.map { it.copy() })
         aspect = s.aspect; selElement = -1; elementsVersion++
+        collagePaths.clear(); collagePaths.addAll(s.collagePaths)
+        collageCols = s.collageCols; collageGap = s.collageGap; collageBg = s.collageBg
     }
     fun undo() {
         val s = undoStack.removeLastOrNull() ?: return
@@ -214,7 +224,39 @@ private fun ImageEditorContent(vm: VaultViewModel, file: FileEntity, onClose: ()
         base = withContext(Dispatchers.IO) { OfficePdf.loadUpright(File(file.path), 1440) }
         withContext(Dispatchers.IO) { IconCatalog.load(ctx) }
     }
-    BackHandler { onClose() }
+    // Everything that changes the exported picture, as one comparable key.
+    // Dirty = differs from the picture as opened (undoing back to it is clean
+    // again, and crop drags / collage count even though they push no pill).
+    fun photoKey(): String = buildString {
+        append(edit.toString()).append('|').append(edit.crop.left).append(',').append(edit.crop.top)
+            .append(',').append(edit.crop.right).append(',').append(edit.crop.bottom)
+            .append('|').append(aspect).append('|').append(collagePaths.joinToString(","))
+            .append('|').append(collageCols).append(',').append(collageGap).append(',').append(collageBg)
+        for (e in elements) {
+            append('|').append(e.kind).append(',').append(e.text).append(',').append(e.emoji).append(',')
+                .append(e.iconKey).append(',').append(e.imagePath).append(',').append(e.shape).append(',')
+                .append(e.x).append(',').append(e.y).append(',').append(e.scale).append(',').append(e.rotation)
+                .append(',').append(e.opacity).append(',').append(e.color).append(',').append(e.fontKey)
+                .append(',').append(e.textSize).append(',').append(e.strokeColor).append(',').append(e.strokeWidth)
+                .append(',').append(e.bgColor).append(',').append(e.shadow).append(',').append(e.filled)
+                .append(',').append(e.brushWidth).append(',').append(e.eraser).append(',').append(e.points.size)
+            for (pt in e.points) append(';').append(pt.x).append(':').append(pt.y)
+        }
+    }
+    var baselineKey by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(Unit) { if (baselineKey == null) baselineKey = photoKey() }
+    val dirty = baselineKey != null && photoKey() != baselineKey
+    fun closeEditor() { if (dirty) confirmExit = true else onClose() }
+    fun editorBack() {
+        when {
+            saving -> Unit   // an export is rendering; let it finish
+            selElement >= 0 -> selElement = -1
+            tab.isNotEmpty() -> tab = ""
+            dirty -> confirmExit = true
+            else -> onClose()
+        }
+    }
+    com.blacklabs.linkbin.InnerBackHandler { editorBack() }
 
     val collageBmp by produceState<Bitmap?>(null, collagePaths.toList(), collageCols, collageGap, collageBg) {
         value = if (collagePaths.isEmpty()) null else withContext(Dispatchers.Default) {
@@ -269,57 +311,86 @@ private fun ImageEditorContent(vm: VaultViewModel, file: FileEntity, onClose: ()
     }
     val collagePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
         co.launch {
+            if (uris.isNotEmpty()) pushHistory()
+            var skipped = 0
             uris.forEach { u ->
                 val f = vm.repo.importFile(ctx, u, null) ?: return@forEach
-                if (collagePaths.size < 9) collagePaths.add(f.path)
+                if (collagePaths.size < 9) collagePaths.add(f.path) else skipped++
             }
-            if (collagePaths.isNotEmpty()) vm.say("Collage with ${collagePaths.size} pictures — adjust it in the Collage tab")
+            if (collagePaths.isNotEmpty()) vm.say(
+                "Collage with ${collagePaths.size} pictures" +
+                    if (skipped > 0) " ($skipped skipped — 9 max)" else " — adjust it in the Collage panel"
+            )
         }
     }
 
     fun save(replace: Boolean) {
+        if (saving) return
         saving = true; saveDialog = false
+        // Replacing keeps the original file's format, so its name stays honest.
+        val png = if (replace) file.name.endsWith(".png", true) else exportPng
         val elementCopies = elements.map { it.copy() }
+        val editCopy = edit.copy(crop = RectF(edit.crop))
+        val collageCopy = collagePaths.toList()
+        val saveKey = photoKey()
         co.launch {
             try {
                 val out = withContext(Dispatchers.Default) {
-                    val src: Bitmap = if (collagePaths.isNotEmpty()) {
-                        val bmps = collagePaths.mapNotNull { OfficePdf.loadUpright(File(it), 1600) }
+                    val src: Bitmap = if (collageCopy.isNotEmpty()) {
+                        val bmps = collageCopy.mapNotNull { OfficePdf.loadUpright(File(it), 1600) }
+                        if (bmps.isEmpty()) throw IllegalStateException("collage pictures could not be read")
                         PhotoRender.collage(bmps, collageCols, collageGap, collageBg, 3072)
-                    } else OfficePdf.loadUpright(File(file.path), 4096) ?: throw IllegalStateException()
-                    val applied = ImageOps.apply(src, edit)
+                    } else OfficePdf.loadUpright(File(file.path), 4096)
+                        ?: throw IllegalStateException("the original picture could not be read")
+                    val applied = ImageOps.apply(src, editCopy)
                     val mutable = if (applied.isMutable) applied else applied.copy(Bitmap.Config.ARGB_8888, true)
-                    if (elements.isNotEmpty()) {
+                    if (elementCopies.isNotEmpty()) {
                         val srcCopy = mutable.copy(Bitmap.Config.ARGB_8888, false)
                         PhotoRender.render(ctx, mutable, srcCopy, elementCopies)
                         srcCopy.recycle()
                     }
-                    val ext = if (exportPng) ".png" else ".jpg"
+                    val ext = if (png) ".png" else ".jpg"
                     val f = File(ctx.cacheDir, file.name.substringBeforeLast('.') + " (edited)" + ext)
-                    f.outputStream().use {
+                    val wrote = f.outputStream().use {
                         mutable.compress(
-                            if (exportPng) Bitmap.CompressFormat.PNG else Bitmap.CompressFormat.JPEG,
+                            if (png) Bitmap.CompressFormat.PNG else Bitmap.CompressFormat.JPEG,
                             exportQuality.toInt().coerceIn(10, 100), it
                         )
                     }
+                    if (!wrote || f.length() == 0L) throw IllegalStateException("the picture could not be written")
                     f
                 }
-                val mime = if (exportPng) "image/png" else "image/jpeg"
-                if (toGallery) withContext(Dispatchers.IO) { VideoFx.saveToGallery(ctx, out, mime) }
+                val mime = if (png) "image/png" else "image/jpeg"
+                var galleryNote = ""
+                if (toGallery) {
+                    val ok = withContext(Dispatchers.IO) { VideoFx.saveToGallery(ctx, out, mime) }
+                    galleryNote = if (ok) " Also saved to your gallery." else " The gallery copy could not be saved."
+                }
+                var shareNote = ""
                 if (shareAfter) {
                     try {
                         val uri = FileProvider.getUriForFile(ctx, ctx.packageName + ".fileprovider", out)
                         val send = Intent(Intent.ACTION_SEND).setType(mime)
                             .putExtra(Intent.EXTRA_STREAM, uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                         ctx.startActivity(Intent.createChooser(send, "Share photo"))
-                    } catch (_: Exception) { }
+                    } catch (_: Exception) { shareNote = " Sharing could not be opened." }
                 }
                 if (replace) {
                     withContext(Dispatchers.IO) { out.copyTo(File(file.path), true) }
-                    vm.fileChanged(file); vm.say("Photo saved")
-                } else vm.addToLibrary(out, out.name, mime, file.folderId, move = false, message = "Saved a copy in LinkBin")
-                onClose()
-            } catch (e: Throwable) { vm.say("Could not save the photo") }
+                    vm.fileChanged(file)
+                    exportResult = "“${file.name}” was replaced with your edited photo.$galleryNote$shareNote"
+                } else {
+                    vm.addToLibrary(out, out.name, mime, file.folderId, move = false, message = "Saved a copy in LinkBin")
+                    exportResult = "Saved as “${out.name}” in LinkBin.$galleryNote$shareNote"
+                }
+                exportFailed = false
+                baselineKey = saveKey   // the exported state is saved; later edits stay dirty
+            } catch (e: Throwable) {
+                exportFailed = true
+                exportResult = "The photo could not be saved" +
+                    (e.message?.let { " — $it" } ?: "") + ". Your edits are still here."
+                vm.say("Could not save the photo")
+            }
             saving = false
         }
     }
@@ -327,30 +398,35 @@ private fun ImageEditorContent(vm: VaultViewModel, file: FileEntity, onClose: ()
     val element = elements.getOrNull(selElement)
     val overlayTabs = tab in listOf("text", "sticker")
 
-    Column(Modifier.fillMaxSize().background(EditorLight.Bg).statusBarsPadding().navigationBarsPadding()) {
+    BoxWithConstraints(Modifier.fillMaxSize().background(EditorLight.Bg).statusBarsPadding().navigationBarsPadding()) {
+        // Panel takes a share of the screen (content scrolls inside it), so the
+        // canvas stays centred and nothing clips at large font scales.
+        val panelHeight = (maxHeight * 0.36f).coerceIn(190.dp, 350.dp)
+        Column(Modifier.fillMaxSize()) {
         Row(
             Modifier.fillMaxWidth().background(EditorLight.Panel)
-                .padding(horizontal = 8.dp, vertical = 6.dp),
-            verticalAlignment = Alignment.CenterVertically
+                .padding(horizontal = 10.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            TextButton(onClick = onClose) { Text("Cancel", color = EditorLight.Ink) }
-            TextButton(onClick = { undo() }, enabled = undoStack.isNotEmpty()) {
-                Text("↶", color = if (undoStack.isNotEmpty()) EditorLight.Ink else EditorLight.Hairline, fontSize = 18.sp)
+            EditorIconButton("✕", enabled = !saving) { closeEditor() }
+            EditorIconButton("↶", enabled = undoStack.isNotEmpty() && !saving) { undo() }
+            EditorIconButton("↷", enabled = redoStack.isNotEmpty() && !saving) { redo() }
+            Column(Modifier.weight(1f)) {
+                Text("Photo editor", color = EditorLight.Ink, fontSize = 15.sp, fontWeight = FontWeight.Bold,
+                    maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                Text(
+                    file.name + if (dirty) " · unsaved edits" else "",
+                    color = EditorLight.Muted, fontSize = 11.sp, maxLines = 1,
+                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                )
             }
-            TextButton(onClick = { redo() }, enabled = redoStack.isNotEmpty()) {
-                Text("↷", color = if (redoStack.isNotEmpty()) EditorLight.Ink else EditorLight.Hairline, fontSize = 18.sp)
-            }
-            Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
-                Pill(if (original) "After" else "Before", original) { original = !original }
-            }
-            TextButton(onClick = { pushHistory(); edit = ImageEdit(); elements.clear(); selElement = -1; aspect = 0f; elementsVersion++ }) {
-                Text("Reset", color = EditorLight.Ink)
-            }
+            Pill("Original", original) { original = !original }
             Button(
                 onClick = { saveDialog = true }, enabled = !saving && effectiveBase != null,
                 shape = RoundedCornerShape(14.dp)
             ) {
-                Text(if (saving) "Saving…" else "Save")
+                Text(if (saving) "Saving…" else "Export", softWrap = false)
             }
         }
         Box(Modifier.fillMaxWidth().height(1.dp).background(EditorLight.Hairline))
@@ -364,7 +440,7 @@ private fun ImageEditorContent(vm: VaultViewModel, file: FileEntity, onClose: ()
             when {
                 b == null -> CircularProgressIndicator()
                 original -> Image(b.asImageBitmap(), "Original", Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
-                tab == "crop" -> geo?.let { g -> CropBox(g, edit.crop, aspect) { edit = edit.copy(crop = it) } }
+                tab == "crop" -> geo?.let { g -> CropBox(g, edit.crop, aspect, onDragStart = { pushHistory() }) { edit = edit.copy(crop = it) } }
                 tab == "draw" || tab == "retouch" -> rendered?.let { img ->
                     BrushSurface(img, livePoints, brushWidth,
                         if (tab == "draw") Color(brushColor).copy(alpha = brushOpacity) else Color.White.copy(alpha = 0.45f),
@@ -404,25 +480,51 @@ private fun ImageEditorContent(vm: VaultViewModel, file: FileEntity, onClose: ()
                 }
             }
         }
-        if (tab !in listOf("draw", "retouch", "crop")) {
+        if (tab !in listOf("draw", "retouch", "crop", "text", "sticker")) {
             Text(
                 "Hold the picture to compare with the original", color = EditorLight.Muted, fontSize = 11.sp,
                 modifier = Modifier.fillMaxWidth().background(EditorLight.Stage).padding(horizontal = 16.dp, vertical = 2.dp)
             )
         }
 
-        // ---- tool panel ----
+        // ---- tool panel (root strip, or the open tool) ----
         Column(
             Modifier.fillMaxWidth().clip(RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp))
-                .background(EditorLight.Panel).height(266.dp).padding(vertical = 8.dp)
+                .background(EditorLight.Panel)
+                .then(if (tab.isEmpty()) Modifier else Modifier.height(panelHeight))
         ) {
-            Box(
-                Modifier.align(Alignment.CenterHorizontally).size(40.dp, 4.dp)
-                    .clip(RoundedCornerShape(2.dp)).background(EditorLight.Hairline)
-            )
-            Spacer(Modifier.height(8.dp))
-            Box(Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState())) {
-                Column {
+            if (tab.isEmpty()) {
+                Row(
+                    Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            if (dirty) "Unsaved edits" else "Pick a tool to start editing",
+                            color = EditorLight.Ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold
+                        )
+                        Text(
+                            "Hold the picture to compare with the original",
+                            color = EditorLight.Muted, fontSize = 11.sp
+                        )
+                    }
+                    Pill("Reset all", false, enabled = dirty) {
+                        pushHistory(); edit = ImageEdit(); elements.clear(); selElement = -1
+                        aspect = 0f; collagePaths.clear(); elementsVersion++
+                    }
+                }
+            } else {
+                EditorPanelHeader(
+                    when (tab) {
+                        "crop" -> "Crop & rotate"; "adjust" -> "Adjust"; "filters" -> "Filters"
+                        "text" -> "Text"; "sticker" -> "Stickers & shapes"; "draw" -> "Draw"
+                        "retouch" -> "Retouch"; "frame" -> "Frame & background"; else -> "Collage"
+                    }
+                ) { selElement = -1; tab = "" }
+                Box(Modifier.fillMaxWidth().height(1.dp).background(EditorLight.Hairline))
+                Box(Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState())) {
+                Column(Modifier.padding(vertical = 8.dp)) {
                     when (tab) {
                         "crop" -> {
                             LazyRow(contentPadding = PaddingValues(horizontal = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -433,7 +535,7 @@ private fun ImageEditorContent(vm: VaultViewModel, file: FileEntity, onClose: ()
                                 items(listOf(0f to "Free", 1f to "1:1", 4f / 5f to "4:5", 5f / 4f to "5:4", 4f / 3f to "4:3", 3f / 4f to "3:4", 16f / 9f to "16:9", 9f / 16f to "9:16", 3f / 2f to "3:2", 2f / 3f to "2:3")) { (r, l) ->
                                     Pill(l, aspect == r) {
                                         pushHistory(); aspect = r
-                                        val g = geo
+                                        val g = effectiveBase
                                         if (r > 0f && g != null) {
                                             val imgR = g.width.toFloat() / g.height
                                             val w: Float; val h: Float
@@ -458,7 +560,7 @@ private fun ImageEditorContent(vm: VaultViewModel, file: FileEntity, onClose: ()
                             LazyRow(contentPadding = PaddingValues(horizontal = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 items(Params) { (k, l) -> Pill(l + if (edit.get(k) != 0f) " •" else "", param == k) { param = k } }
                             }
-                            PSlider(param, edit.get(param), paramRange(param),
+                            PSlider(Params.firstOrNull { it.first == param }?.second ?: param, edit.get(param), paramRange(param),
                                 onStart = { pendingSnapshot = snapshot() },
                                 onChange = { edit = edit.set(param, if (abs(it) < 0.02f) 0f else it) },
                                 onFinish = { pendingSnapshot?.let { undoStack.add(it); redoStack.clear() }; pendingSnapshot = null })
@@ -551,11 +653,12 @@ private fun ImageEditorContent(vm: VaultViewModel, file: FileEntity, onClose: ()
                                         val copy = e.copy().apply { y += 0.08f }
                                         elements.add(copy); selElement = elements.size - 1; elementsVersion++
                                     },
-                                    onChanged = { elementsVersion++ },
+                                    onChanged = { pendingSnapshot?.let { undoStack.add(it); redoStack.clear() }; pendingSnapshot = null; elementsVersion++ },
                                     onBringToFront = {
                                         pushHistory(); val moved = elements.removeAt(selElement)
                                         elements.add(moved); selElement = elements.size - 1; elementsVersion++
-                                    })
+                                    },
+                                    onEditStart = { pendingSnapshot = snapshot() })
                                 LazyRow(contentPadding = PaddingValues(horizontal = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     item { Pill("Outline: none", e.strokeWidth == 0f) { pushHistory(); e.strokeWidth = 0f; elementsVersion++ } }
                                     item { Pill("Outline: black", e.strokeColor == 0xFF000000.toInt() && e.strokeWidth > 0f) { pushHistory(); e.strokeColor = 0xFF000000.toInt(); e.strokeWidth = 0.006f; elementsVersion++ } }
@@ -585,6 +688,11 @@ private fun ImageEditorContent(vm: VaultViewModel, file: FileEntity, onClose: ()
                             val icons = remember(iconQuery) {
                                 if (iconQuery.isBlank()) emptyList() else IconCatalog.search(iconQuery).take(24)
                             }
+                            if (iconQuery.isNotBlank() && icons.isEmpty()) Text(
+                                "No icon stickers match “$iconQuery”",
+                                color = EditorLight.Muted, fontSize = 12.sp,
+                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
+                            )
                             if (icons.isNotEmpty()) LazyRow(contentPadding = PaddingValues(horizontal = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 items(icons) { entry ->
                                     val bmp by produceState<Bitmap?>(null, entry.key) {
@@ -620,6 +728,10 @@ private fun ImageEditorContent(vm: VaultViewModel, file: FileEntity, onClose: ()
                                         item { Pill("Filled", e.filled) { pushHistory(); e.filled = !e.filled; elementsVersion++ } }
                                         item { Pill("Outline", !e.filled) { pushHistory(); e.filled = false; elementsVersion++ } }
                                     }
+                                    if (!e.filled) PSlider("Outline width", e.brushWidth, 0.003f..0.06f,
+                                        onStart = { pendingSnapshot = snapshot() },
+                                        onChange = { e.brushWidth = it },
+                                        onFinish = { pendingSnapshot?.let { undoStack.add(it); redoStack.clear() }; pendingSnapshot = null; elementsVersion++ })
                                 }
                                 ElementControls(e,
                                     onDelete = { pushHistory(); elements.removeAt(selElement); selElement = -1; elementsVersion++ },
@@ -628,18 +740,19 @@ private fun ImageEditorContent(vm: VaultViewModel, file: FileEntity, onClose: ()
                                         val copy = e.copy().apply { y += 0.08f }
                                         elements.add(copy); selElement = elements.size - 1; elementsVersion++
                                     },
-                                    onChanged = { elementsVersion++ },
+                                    onChanged = { pendingSnapshot?.let { undoStack.add(it); redoStack.clear() }; pendingSnapshot = null; elementsVersion++ },
                                     onBringToFront = {
                                         pushHistory(); val moved = elements.removeAt(selElement)
                                         elements.add(moved); selElement = elements.size - 1; elementsVersion++
-                                    })
+                                    },
+                                    onEditStart = { pendingSnapshot = snapshot() })
                             }
                         }
                         "draw" -> {
                             LazyRow(contentPadding = PaddingValues(horizontal = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 item { Pill("✎ Brush", !eraser) { eraser = false } }
                                 item { Pill("⌫ Eraser", eraser) { eraser = true } }
-                                item { Pill("Clear drawing") {
+                                item { Pill("Clear drawing", false, enabled = elements.any { it.kind == "stroke" }) {
                                     pushHistory()
                                     elements.removeAll { it.kind == "stroke" }; elementsVersion++
                                 } }
@@ -655,7 +768,7 @@ private fun ImageEditorContent(vm: VaultViewModel, file: FileEntity, onClose: ()
                                 item { Pill("▦ Mosaic", retouchTool == "mosaic") { retouchTool = "mosaic" } }
                                 item { Pill("◌ Blur brush", retouchTool == "blurbrush") { retouchTool = "blurbrush" } }
                                 item { Pill("✦ Spot heal", retouchTool == "heal") { retouchTool = "heal" } }
-                                item { Pill("Clear retouch") {
+                                item { Pill("Clear retouch", false, enabled = elements.any { it.kind in listOf("mosaic", "blurbrush", "heal") }) {
                                     pushHistory()
                                     elements.removeAll { it.kind in listOf("mosaic", "blurbrush", "heal") }; elementsVersion++
                                 } }
@@ -693,45 +806,36 @@ private fun ImageEditorContent(vm: VaultViewModel, file: FileEntity, onClose: ()
                         "collage" -> {
                             LazyRow(contentPadding = PaddingValues(horizontal = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 item { Pill("+ Add pictures") { collagePicker.launch(arrayOf("image/*")) } }
-                                if (collagePaths.isNotEmpty()) item { Pill("Clear collage") { collagePaths.clear() } }
-                                items(listOf(2, 3, 4)) { n -> Pill("$n across", collageCols == n) { collageCols = n } }
+                                if (collagePaths.isNotEmpty()) item { Pill("Clear collage") { pushHistory(); collagePaths.clear() } }
+                                items(listOf(2, 3, 4)) { n -> Pill("$n across", collageCols == n) { if (collageCols != n) { pushHistory(); collageCols = n } } }
                             }
                             if (collagePaths.isNotEmpty()) {
                                 Text("${collagePaths.size} pictures in the grid. Crop, filters and text still apply on top.",
                                     color = EditorLight.Ink, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
-                                PSlider("Gap", collageGap, 0f..0.08f, onChange = { collageGap = it })
-                                PColorRow(PhotoColors, collageBg) { collageBg = it }
+                                PSlider("Gap", collageGap, 0f..0.08f,
+                                    onStart = { pendingSnapshot = snapshot() },
+                                    onChange = { collageGap = it },
+                                    onFinish = { pendingSnapshot?.let { undoStack.add(it); redoStack.clear() }; pendingSnapshot = null })
+                                PColorRow(PhotoColors, collageBg) { if (collageBg != it) { pushHistory(); collageBg = it } }
                             } else Text("Pick up to 9 pictures to build a grid collage.",
                                 color = EditorLight.Muted, fontSize = 12.sp, modifier = Modifier.padding(16.dp))
                         }
                     }
                 }
-            }
-            Box(Modifier.fillMaxWidth().height(1.dp).background(EditorLight.Hairline))
-            LazyRow(
-                Modifier.fillMaxWidth().padding(top = 6.dp),
-                contentPadding = PaddingValues(horizontal = 10.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)
-            ) {
-                items(listOf(
-                    Triple("crop", "⧉", "Crop"), Triple("adjust", "◐", "Adjust"), Triple("filters", "✦", "Filters"),
-                    Triple("text", "T", "Text"), Triple("sticker", "★", "Sticker"), Triple("draw", "✎", "Draw"),
-                    Triple("retouch", "✧", "Retouch"), Triple("frame", "▭", "Frame"), Triple("collage", "▦", "Collage")
-                )) { (k, icon, l) ->
-                    val selected = tab == k
-                    Column(
-                        Modifier.width(66.dp).clip(RoundedCornerShape(16.dp))
-                            .background(if (selected) EditorLight.AccentSoft else Color.Transparent)
-                            .clickable { tab = k }.padding(vertical = 7.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally
-                    ) {
-                        Text(icon, color = if (selected) EditorLight.Accent else EditorLight.Muted, fontSize = 18.sp)
-                        Text(
-                            l, color = if (selected) EditorLight.Accent else EditorLight.Muted,
-                            fontSize = 11.sp, fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
-                        )
-                    }
                 }
             }
+        }
+        Box(Modifier.fillMaxWidth().height(1.dp).background(EditorLight.Hairline))
+        EditorToolRail(
+            listOf(
+                EditorTool("crop", "⧉", "Crop"), EditorTool("adjust", "◐", "Adjust"),
+                EditorTool("filters", "✦", "Filters"), EditorTool("text", "T", "Text"),
+                EditorTool("sticker", "★", "Sticker"), EditorTool("draw", "✎", "Draw"),
+                EditorTool("retouch", "✧", "Retouch"), EditorTool("frame", "▭", "Frame"),
+                EditorTool("collage", "▦", "Collage")
+            ),
+            selected = tab
+        ) { k -> tab = if (tab == k) "" else k }
         }
     }
 
@@ -743,7 +847,7 @@ private fun ImageEditorContent(vm: VaultViewModel, file: FileEntity, onClose: ()
             title = { Text(if (existing == null) "Add text" else "Edit text") },
             text = { OutlinedTextField(t, { t = it }, label = { Text("Text") }) },
             confirmButton = {
-                TextButton(onClick = {
+                TextButton(enabled = t.isNotBlank(), onClick = {
                     if (t.isNotBlank()) {
                         pushHistory()
                         if (existing != null) existing.text = t
@@ -757,6 +861,15 @@ private fun ImageEditorContent(vm: VaultViewModel, file: FileEntity, onClose: ()
                 }) { Text("Done") }
             },
             dismissButton = { TextButton(onClick = { textDialogFor = -2 }) { Text("Cancel") } }
+        )
+    }
+    if (confirmExit) {
+        AlertDialog(
+            onDismissRequest = { confirmExit = false },
+            title = { Text("Leave without saving?") },
+            text = { Text("Your photo edits have not been saved yet.") },
+            confirmButton = { TextButton(onClick = { confirmExit = false; onClose() }) { Text("Leave") } },
+            dismissButton = { TextButton(onClick = { confirmExit = false }) { Text("Keep editing") } }
         )
     }
     if (saveDialog) {
@@ -780,28 +893,64 @@ private fun ImageEditorContent(vm: VaultViewModel, file: FileEntity, onClose: ()
                     }
                 }
             },
-            confirmButton = { Button(onClick = { save(false) }) { Text("Save as copy") } },
-            dismissButton = {
-                Row {
+            confirmButton = {
+                Column(horizontalAlignment = Alignment.End) {
+                    Button(onClick = { save(false) }) { Text("Save as copy") }
                     TextButton(onClick = { save(true) }) { Text("Replace original") }
                     TextButton(onClick = { saveDialog = false }) { Text("Cancel") }
                 }
             }
         )
     }
+    if (saving) {
+        AlertDialog(
+            onDismissRequest = { },
+            title = { Text("Rendering photo…") },
+            text = {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                    CircularProgressIndicator()
+                    Text("Applying your edits at full size and saving the picture.")
+                }
+            },
+            confirmButton = { }
+        )
+    }
+    exportResult?.let { result ->
+        AlertDialog(
+            onDismissRequest = { exportResult = null },
+            title = { Text(if (exportFailed) "Export failed" else "Photo saved ✓") },
+            text = { Text(result) },
+            confirmButton = {
+                if (exportFailed) Button(onClick = { exportResult = null; saveDialog = true }) { Text("Try again") }
+                else Button(onClick = { exportResult = null; if (dirty) confirmExit = true else onClose() }) { Text("Done") }
+            },
+            dismissButton = { TextButton(onClick = { exportResult = null }) { Text("Keep editing") } }
+        )
+    }
 }
 
 @Composable
-fun Pill(label: String, selected: Boolean = false, onClick: () -> Unit) {
+fun Pill(label: String, selected: Boolean = false, enabled: Boolean = true, onClick: () -> Unit) {
     Text(
         label,
         Modifier.clip(RoundedCornerShape(14.dp))
-            .background(if (selected) EditorLight.Accent else EditorLight.Chip)
-            .border(1.dp, if (selected) EditorLight.Accent else EditorLight.Hairline, RoundedCornerShape(14.dp))
-            .clickable(onClick = onClick)
-            .padding(horizontal = 14.dp, vertical = 8.dp),
-        color = if (selected) EditorLight.OnAccent else EditorLight.Ink,
-        fontSize = 13.sp, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium
+            .background(
+                when {
+                    !enabled -> EditorLight.Chip.copy(alpha = 0.5f)
+                    selected -> EditorLight.Accent
+                    else -> EditorLight.Chip
+                }
+            )
+            .border(1.dp, if (selected && enabled) EditorLight.Accent else EditorLight.Hairline, RoundedCornerShape(14.dp))
+            .clickable(enabled = enabled, onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 9.dp),
+        color = when {
+            !enabled -> EditorLight.Muted.copy(alpha = 0.55f)
+            selected -> EditorLight.OnAccent
+            else -> EditorLight.Ink
+        },
+        fontSize = 13.sp, softWrap = false,
+        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium
     )
 }
 
@@ -810,18 +959,8 @@ private fun PSlider(
     label: String, value: Float, range: ClosedFloatingPointRange<Float>,
     onStart: () -> Unit = {}, onChange: (Float) -> Unit, onFinish: () -> Unit = {}
 ) {
-    var started by remember { mutableStateOf(false) }
-    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(label.replaceFirstChar { it.uppercase() }, color = EditorLight.Ink,
-            fontSize = 12.sp, modifier = Modifier.width(110.dp))
-        Slider(
-            value.coerceIn(range.start, range.endInclusive),
-            { if (!started) { started = true; onStart() }; onChange(it) },
-            valueRange = range, modifier = Modifier.weight(1f),
-            onValueChangeFinished = { started = false; onFinish() }
-        )
-        Text(String.format(java.util.Locale.US, "%.2f", value), color = EditorLight.Muted, fontSize = 11.sp, modifier = Modifier.width(44.dp))
-    }
+    EditorSlider(label.replaceFirstChar { it.uppercase() }, value, range,
+        onStart = onStart, onChange = onChange, onFinish = onFinish)
 }
 
 @Composable
@@ -838,10 +977,13 @@ private fun PColorRow(colors: List<Int>, selected: Int, onPick: (Int) -> Unit) {
 }
 
 @Composable
-private fun ElementControls(e: PhotoElement, onDelete: () -> Unit, onDuplicate: () -> Unit, onChanged: () -> Unit, onBringToFront: () -> Unit = {}) {
-    PSlider("Opacity", e.opacity, 0f..1f, onChange = { e.opacity = it }, onFinish = onChanged)
-    PSlider("Scale", e.scale, 0.2f..3f, onChange = { e.scale = it }, onFinish = onChanged)
-    PSlider("Rotate", e.rotation, -180f..180f, onChange = { e.rotation = it }, onFinish = onChanged)
+private fun ElementControls(
+    e: PhotoElement, onDelete: () -> Unit, onDuplicate: () -> Unit, onChanged: () -> Unit,
+    onBringToFront: () -> Unit = {}, onEditStart: () -> Unit = {}
+) {
+    PSlider("Opacity", e.opacity, 0f..1f, onStart = onEditStart, onChange = { e.opacity = it }, onFinish = onChanged)
+    PSlider("Scale", e.scale, 0.2f..3f, onStart = onEditStart, onChange = { e.scale = it }, onFinish = onChanged)
+    PSlider("Rotate", e.rotation, -180f..180f, onStart = onEditStart, onChange = { e.rotation = it }, onFinish = onChanged)
     LazyRow(contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         item { Pill("Duplicate") { onDuplicate() } }
         item { Pill("Bring to front") { onBringToFront() } }
@@ -1020,7 +1162,7 @@ private fun BrushSurface(
 
 /** Picture with a crop frame you can drag by its corners or move. */
 @Composable
-private fun CropBox(img: ImageBitmap, rect: RectF, aspect: Float, onChange: (RectF) -> Unit) {
+private fun CropBox(img: ImageBitmap, rect: RectF, aspect: Float, onDragStart: () -> Unit = {}, onChange: (RectF) -> Unit) {
     BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         val ratio = img.width.toFloat() / img.height
         Box(Modifier.aspectRatio(ratio, matchHeightConstraintsFirst = maxWidth / maxHeight > ratio)) {
@@ -1042,6 +1184,7 @@ private fun CropBox(img: ImageBitmap, rect: RectF, aspect: Float, onChange: (Rec
                                 x in r.left..r.right && y in r.top..r.bottom -> "move"
                                 else -> ""
                             }
+                            if (drag.isNotEmpty()) onDragStart()
                         },
                         onDrag = { ch, d ->
                             ch.consume()

@@ -5,11 +5,11 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -115,6 +115,7 @@ import com.blacklabs.linkbin.ui.theme.ThemeEngine
 
 @Composable
 fun CustomizationsScreen(vm: VaultViewModel) {
+    val shellBack = com.blacklabs.linkbin.ui.nav.LocalShellBack.current
     val prefs = vm.prefs
     var resetAsk by remember { mutableStateOf(false) }
     var rotate by remember { mutableStateOf(false) }
@@ -155,14 +156,14 @@ fun CustomizationsScreen(vm: VaultViewModel) {
             onDismiss = { showShortcuts = false }
         )
     }
-    SettingsPage("Customizations", "Make every part of LinkBin your own", onBack = { vm.page = null }, preview = {         Box(Modifier.fillMaxWidth().height(118.dp).clip(RoundedCornerShape(22.dp))) {
+    SettingsPage("Customizations", "Make every part of LinkBin your own", onBack = { shellBack?.invoke() }, preview = {         Box(Modifier.fillMaxWidth().height(118.dp).clip(RoundedCornerShape(22.dp))) {
             ThemeBackground(LocalLook.current)
             BarPreview(prefs.barConfig(), barTabsFrom(prefs.navTabs), Modifier.fillMaxSize().padding(bottom = 8.dp))
         }
  }) {
         fun pin(target: String, label: String) { vm.pinAsk = com.blacklabs.linkbin.PinAsk(target, label, 0xFF12857A) }
         Group("Colours & style") {
-            HubRow(Icons.Rounded.Autorenew, "Auto styles", "Schedule bars, icons, tiles, popups, LinkSouls bubbles and each tab separately") { rotate = true }
+            HubRow(Icons.Rounded.Autorenew, "Auto styles", "Schedule themes, bars, icons, tiles, bubbles, popups, explorer, LinkKeys, app icon and each tab") { rotate = true }
             HubRow(Icons.Rounded.Apps, "Icon packs", "${com.blacklabs.linkbin.ui.common.packNames.size} app-wide styles · preview or restore the original icons") { iconPacks = true }
             HubRow(Icons.Rounded.Widgets, "Tile & bubble styles", "${com.blacklabs.linkbin.ui.common.TileStyles.list.size} tile designs · ${com.blacklabs.linkbin.ui.common.BubbleStyles.list.size} LinkSouls bubble designs") { showStyles = true }
             HubRow(Icons.Rounded.Palette, "Themes", "${com.blacklabs.linkbin.ui.common.ThemeCatalog2.allFamilies.size} styles · ${com.blacklabs.linkbin.ui.common.ThemeCatalog2.palettes.size} colours per style", { pin("page:THEME", "Themes") }) { vm.page = Page.THEME }
@@ -253,8 +254,9 @@ fun BarStudioScreen(vm: VaultViewModel) {
     var saved by remember { mutableStateOf(prefs.savedBars()) }
     val tabs = barTabsFrom(prefs.navTabs)
     fun use(c: BarConfig) { cfg = c; prefs.saveBar(c) }
-    val back = { vm.page = Page.CUSTOMS }
-    BackHandler { back() }
+    val shellBack = com.blacklabs.linkbin.ui.nav.LocalShellBack.current
+    val back: () -> Unit = { if (section != 0) section = 0 else shellBack?.invoke() }
+    com.blacklabs.linkbin.InnerBackHandler { back() }
 
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         Column(Modifier.fillMaxSize().statusBarsPadding()) {
@@ -271,6 +273,7 @@ fun BarStudioScreen(vm: VaultViewModel) {
                     modifier = Modifier.align(Alignment.TopStart).padding(10.dp).clip(RoundedCornerShape(10.dp)).background(Color.Black.copy(alpha = 0.35f)).padding(horizontal = 8.dp, vertical = 3.dp)
                 )
             }
+            AutoChangeBar(prefs, "bar", Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf("Ready bars", "Build your own", "Tabs").forEachIndexed { i, l ->
                     ToolPill(selected = section == i, onClick = { section = i }, label = { Text(l) })
@@ -443,10 +446,11 @@ private fun TabsPicker(vm: VaultViewModel) {
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 fun TabsCustomScreen(vm: VaultViewModel) {
+    val shellBack = com.blacklabs.linkbin.ui.nav.LocalShellBack.current
     val prefs = vm.prefs
     val tab = vm.customTab
     val tabName = TabLooks.tabs.firstOrNull { it.first == tab }?.second ?: "Home"
-    SettingsPage("Customize each tab", "Pick a tab, then change how it looks", onBack = { vm.page = Page.CUSTOMS }, preview = { TabPreview(prefs, tab, tabName) }) {
+    SettingsPage("Customize each tab", "Pick a tab, then change how it looks", onBack = { shellBack?.invoke() }, preview = { TabPreview(prefs, tab, tabName) }) {
         androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             TabLooks.tabs.forEach { (k, l) ->
                 val changed = isCustomised(prefs, k)
@@ -561,10 +565,11 @@ fun HomePageScreen(vm: VaultViewModel) {
     var pinAdd by remember { mutableStateOf(false) }
     var big by remember { mutableStateOf(false) }
     val dummy = remember { com.blacklabs.linkbin.ui.home.HomeActions({}, {}, {}, {}, {}, {}) }
-    BackHandler { vm.page = Page.CUSTOMS }
+    val shellBack = com.blacklabs.linkbin.ui.nav.LocalShellBack.current
+    com.blacklabs.linkbin.InnerBackHandler { shellBack?.invoke() }
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         Column(Modifier.fillMaxSize().statusBarsPadding()) {
-            PageHeader("Home page", "Changes show live in the preview", onBack = { vm.page = Page.CUSTOMS }) {
+            PageHeader("Home page", "Changes show live in the preview", onBack = { shellBack?.invoke() }) {
                 TextButton(onClick = { big = !big }) { Text(if (big) "Smaller" else "Bigger") }
             }
             // live preview: the real Home, shrunk
@@ -712,7 +717,7 @@ private fun PinPickerDialog(vm: VaultViewModel, onClose: () -> Unit) {
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     listOf("Features", "Services", "Bins", "Links").forEachIndexed { i, l -> ToolPill(selected = tab == i, onClick = { tab = i }, label = { Text(l) }) }
                 }
-                LazyColumn(Modifier.height(360.dp)) {
+                LazyColumn(Modifier.heightIn(max = 360.dp)) {
                     val rows: List<com.blacklabs.linkbin.ui.home.HomePin> = when (tab) {
                         0 -> com.blacklabs.linkbin.ui.home.PinCatalog
                         1 -> com.blacklabs.linkbin.services.ServiceStore.list(prefs).map { com.blacklabs.linkbin.ui.home.HomePin("service:" + it.id, it.name, "apps", it.color) }
@@ -742,6 +747,7 @@ private fun PinPickerDialog(vm: VaultViewModel, onClose: () -> Unit) {
 
 @Composable
 fun FontsScreen(vm: VaultViewModel) {
+    val shellBack = com.blacklabs.linkbin.ui.nav.LocalShellBack.current
     val prefs = vm.prefs
     val ctx = androidx.compose.ui.platform.LocalContext.current
     val current = prefs.custom("font.family", "serif")
@@ -760,7 +766,7 @@ fun FontsScreen(vm: VaultViewModel) {
             } else vm.say("That file is not a font LinkBin can read")
         }
     }
-    SettingsPage("Fonts", "One font for the whole app", onBack = { vm.page = Page.CUSTOMS }, preview = { Text("LinkBin · Aa Bb 123", style = MaterialTheme.typography.headlineMedium) }) {
+    SettingsPage("Fonts", "One font for the whole app", onBack = { shellBack?.invoke() }, preview = { Text("LinkBin · Aa Bb 123", style = MaterialTheme.typography.headlineMedium) }) {
         Group("Text size") {
             OptionChipsRaw(listOf("0.85" to "Small", "0.92" to "Compact", "1.0" to "Normal", "1.1" to "Large", "1.2" to "Larger", "1.3" to "Huge"),
                 listOf("0.85", "0.92", "1.0", "1.1", "1.2", "1.3").minByOrNull { kotlin.math.abs(it.toFloat() - prefs.fontScale) } ?: "1.0") { prefs.saveFontScale(it.toFloat()) }
@@ -823,10 +829,14 @@ fun PopupsScreen(vm: VaultViewModel) {
         prefs.saveCustom("popup.style", id)
         com.blacklabs.linkbin.ui.common.CatalogPrefs.pushRecent(prefs, "popup", id)
     }
-    BackHandler { vm.page = Page.CUSTOMS }
+    val shellBack = com.blacklabs.linkbin.ui.nav.LocalShellBack.current
+    fun popupsBack() {
+        if (query.isNotBlank() || filter != "all") { query = ""; filter = "all" } else shellBack?.invoke()
+    }
+    com.blacklabs.linkbin.InnerBackHandler { popupsBack() }
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(horizontal = 16.dp)) {
-            PageHeader("Popups", "How questions and message boxes look", onBack = { vm.page = Page.CUSTOMS })
+            PageHeader("Popups", "How questions and message boxes look", onBack = { popupsBack() })
             // Live preview of the style now in use, everywhere a popup appears.
             Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
                 com.blacklabs.linkbin.ui.common.PopupPreview(current, Modifier.fillMaxWidth(.78f))
@@ -838,6 +848,7 @@ fun PopupsScreen(vm: VaultViewModel) {
                 )
                 TextButton(onClick = { tryIt = true }) { Text("Try current popup") }
             }
+            AutoChangeBar(prefs, "popups", Modifier.padding(bottom = 8.dp))
             com.blacklabs.linkbin.ui.common.CatalogTools(query, { query = it }, filter, { filter = it },
                 onShuffle = { styles.randomOrNull()?.let { apply(it.first) } },
                 placeholder = "Search popup styles, e.g. glass, sheet, neon")

@@ -41,11 +41,11 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
+import androidx.compose.material3.lightColorScheme
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
@@ -61,6 +61,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -91,6 +92,26 @@ private fun cacheOf(ctx: Context, pkg: String): Long = try {
         ssm.queryStatsForPackage(android.os.storage.StorageManager.UUID_DEFAULT, pkg, android.os.Process.myUserHandle()).cacheBytes
     } else -1L
 } catch (e: Exception) { -1L }
+
+/**
+ * Phone care is always a light cream surface (matching the cleaning screen),
+ * even when the rest of LinkBin uses a dark look.
+ */
+private val CleanerLightScheme = lightColorScheme(
+    primary = Color(0xFF0B7A75), onPrimary = Color.White,
+    primaryContainer = Color(0xFFDFF3E7), onPrimaryContainer = Color(0xFF0A3F39),
+    secondary = Color(0xFF2E9E5B), onSecondary = Color.White,
+    secondaryContainer = Color(0xFFDFF3E7), onSecondaryContainer = Color(0xFF14532D),
+    tertiary = Color(0xFFD9561A), onTertiary = Color.White,
+    tertiaryContainer = Color(0xFFFFE4D3), onTertiaryContainer = Color(0xFF6B2A0B),
+    background = Color(0xFFFBF7ED), onBackground = Color(0xFF1B2436),
+    surface = Color(0xFFFBF7ED), onSurface = Color(0xFF1B2436),
+    surfaceVariant = Color(0xFFF1EBDC), onSurfaceVariant = Color(0xFF55607A),
+    surfaceContainerLowest = Color.White, surfaceContainerLow = Color(0xFFFFFDF8),
+    surfaceContainer = Color.White, surfaceContainerHigh = Color(0xFFFAF5E9),
+    surfaceContainerHighest = Color(0xFFF3EDE0),
+    outline = Color(0xFFB9AE97), outlineVariant = Color(0xFFE7DFCE)
+)
 
 /** Cleaner & hibernator: force-stop apps and clear app caches, one by one, behind a loading screen. */
 @Composable
@@ -124,12 +145,21 @@ fun CleanerScreen(vm: VaultViewModel) {
     } }
     BackHandler { vm.page = null }
 
-    Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+    val parentTypography = MaterialTheme.typography
+    val parentShapes = MaterialTheme.shapes
+    MaterialTheme(colorScheme = CleanerLightScheme, typography = parentTypography, shapes = parentShapes) {
+    Box(
+        Modifier.fillMaxSize().background(
+            Brush.verticalGradient(listOf(Color(0xFFFFFBF1), Color(0xFFFAF6EC), Color(0xFFEFF6F0)))
+        )
+    ) {
         Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
             PageHeader("Phone care", "Manage background activity and storage", onBack = { vm.page = null })
             Row(
-                Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp).clip(RoundedCornerShape(50))
-                    .background(MaterialTheme.colorScheme.surfaceContainer).padding(5.dp),
+                Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp)
+                    .shadow(3.dp, RoundedCornerShape(50)).clip(RoundedCornerShape(50))
+                    .background(Color.White)
+                    .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(50)).padding(5.dp),
                 horizontalArrangement = Arrangement.spacedBy(5.dp)
             ) {
                 listOf(0 to ("Hibernate" to Icons.Rounded.Bedtime), 1 to ("Clean cache" to Icons.Rounded.CleaningServices)).forEach { (i, pair) ->
@@ -151,7 +181,7 @@ fun CleanerScreen(vm: VaultViewModel) {
             if (confirmRun) {
                 val chosen = (apps ?: emptyList()).filter { it.first.pkg in picked }
                 val totalCache = chosen.sumOf { it.second.coerceAtLeast(0) }
-                androidx.compose.material3.AlertDialog(
+                com.blacklabs.linkbin.ui.common.AlertDialog(
                     onDismissRequest = { confirmRun = false },
                     title = { Text(if (tab == 0) "Hibernate ${chosen.size} apps?" else "Clean cache of ${chosen.size} apps?") },
                     text = {
@@ -188,38 +218,39 @@ fun CleanerScreen(vm: VaultViewModel) {
                     val pickedCache = allApps.filter { it.first.pkg in picked }.sumOf { it.second.coerceAtLeast(0) }
                     val bigCache = allApps.count { it.second >= 10L * 1024 * 1024 }
                     Column(
-                        Modifier.fillMaxWidth().clip(RoundedCornerShape(30.dp))
-                            .background(Brush.linearGradient(listOf(ToolNavy, Color(0xFF0B4A42), Color(0xFF2E9E5B))))
+                        Modifier.fillMaxWidth().shadow(6.dp, RoundedCornerShape(30.dp)).clip(RoundedCornerShape(30.dp))
+                            .background(Brush.linearGradient(listOf(Color.White, Color(0xFFF2FAF3), Color(0xFFFFF6E8))))
+                            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(30.dp))
                             .padding(18.dp)
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             ToolRing(
                                 fraction = if (totalCache > 0) pickedCache.toFloat() / totalCache else 0f,
-                                color = Color(0xFF5EEAD4),
+                                color = Color(0xFF0B7A75),
                                 value = if (usage) sizeText(pickedCache) else "${picked.size}",
                                 label = if (usage) "selected cache" else "apps selected",
-                                size = 124.dp, dark = true
+                                size = 124.dp, dark = false
                             )
                             Column(Modifier.weight(1f).padding(start = 16.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                                Text(if (tab == 0) "Hibernate apps" else "Clean app cache", color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.ExtraBold)
+                                Text(if (tab == 0) "Hibernate apps" else "Clean app cache", color = Color(0xFF1B2436), fontSize = 19.sp, fontWeight = FontWeight.ExtraBold)
                                 Text(
                                     when {
                                         apps == null -> "Scanning your apps…"
                                         usage -> sizeText(totalCache) + " of cache across ${allApps.size} apps"
                                         else -> "${allApps.size} apps can be " + if (tab == 0) "put to sleep" else "cleaned"
                                     },
-                                    color = Color(0xFFD6E6F5), fontSize = 12.5.sp, lineHeight = 16.sp
+                                    color = Color(0xFF55607A), fontSize = 12.5.sp, lineHeight = 16.sp
                                 )
                                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    Box(Modifier.clip(RoundedCornerShape(50)).background(Color.White.copy(alpha = 0.14f)).padding(horizontal = 9.dp, vertical = 4.dp)) {
-                                        Text("${picked.size} selected", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                    Box(Modifier.clip(RoundedCornerShape(50)).background(Color(0xFFDFF3E7)).padding(horizontal = 9.dp, vertical = 4.dp)) {
+                                        Text("${picked.size} selected", color = Color(0xFF0A5C46), fontSize = 11.sp, fontWeight = FontWeight.Bold)
                                     }
-                                    Box(Modifier.clip(RoundedCornerShape(50)).background(Color.White.copy(alpha = 0.14f)).padding(horizontal = 9.dp, vertical = 4.dp)) {
-                                        Text(if (enabled) "Helper on" else "Helper off", color = if (enabled) Color(0xFF5EEAD4) else Color(0xFFFFC46B), fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                    Box(Modifier.clip(RoundedCornerShape(50)).background(if (enabled) Color(0xFFDFF3E7) else Color(0xFFFFEFD2)).padding(horizontal = 9.dp, vertical = 4.dp)) {
+                                        Text(if (enabled) "Helper on" else "Helper off", color = if (enabled) Color(0xFF0A5C46) else Color(0xFF92580A), fontSize = 11.sp, fontWeight = FontWeight.Bold)
                                     }
                                 }
                                 Text("Apps are never uninstalled and no app data is erased.",
-                                    color = Color(0xFFBFE3D8), fontSize = 11.sp, lineHeight = 14.sp)
+                                    color = Color(0xFF0B7A75), fontSize = 11.sp, lineHeight = 14.sp, fontWeight = FontWeight.Bold)
                             }
                         }
                     }
@@ -318,8 +349,8 @@ fun CleanerScreen(vm: VaultViewModel) {
                         else -> Color(0xFF2E9E5B)
                     }
                     Row(
-                        Modifier.fillMaxWidth().padding(vertical = 4.dp).clip(RoundedCornerShape(20.dp))
-                            .background(if (on) Color(0xFF2E9E5B).copy(alpha = 0.12f) else MaterialTheme.colorScheme.surfaceContainer)
+                        Modifier.fillMaxWidth().padding(vertical = 4.dp).shadow(2.dp, RoundedCornerShape(20.dp)).clip(RoundedCornerShape(20.dp))
+                            .background(if (on) Color(0xFFE7F6EC) else Color.White)
                             .border(1.dp, if (on) Color(0xFF2E9E5B).copy(alpha = 0.55f) else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f), RoundedCornerShape(20.dp))
                             .clickable { picked = if (on) picked - app.pkg else picked + app.pkg }
                             .padding(horizontal = 10.dp, vertical = 9.dp),
@@ -349,7 +380,9 @@ fun CleanerScreen(vm: VaultViewModel) {
                 }
             }
             Row(
-                Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.65f)).padding(horizontal = 14.dp, vertical = 12.dp),
+                Modifier.fillMaxWidth().background(Color.White)
+                    .border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f))
+                    .padding(horizontal = 14.dp, vertical = 12.dp),
                 horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically
             ) {
                 OutlinedButton(
@@ -366,5 +399,6 @@ fun CleanerScreen(vm: VaultViewModel) {
                 }
             }
         }
+    }
     }
 }

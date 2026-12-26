@@ -118,7 +118,7 @@ fun CollectionsScreen(vm: VaultViewModel, padding: PaddingValues) {
     }
     val selFolders = folders.filter { it.id in sel }
     androidx.compose.runtime.LaunchedEffect(view, vm.browseFolder) { sel = emptySet() }
-    if (selecting) androidx.activity.compose.BackHandler { sel = emptySet() }
+    if (selecting) com.blacklabs.linkbin.InnerBackHandler { sel = emptySet() }
     val latestKeys = androidx.compose.runtime.rememberUpdatedState(keysNow)
     val selector = remember { com.blacklabs.linkbin.ui.common.DragSelector({ latestKeys.value }, { sel }, { s -> sel = s.filterIsInstance<Long>().toSet() }) }
     val listState = androidx.compose.foundation.lazy.rememberLazyListState()

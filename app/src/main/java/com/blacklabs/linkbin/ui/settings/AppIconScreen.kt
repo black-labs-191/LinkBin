@@ -122,21 +122,27 @@ fun IconSample(shape: String, color: String, size: Dp, selected: Boolean = false
             .then(if (selected) Modifier.border(2.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(18.dp)) else Modifier),
         contentAlignment = Alignment.Center
     ) {
-        when (shape) {
+        // Preview geometry matches the real icon: [size] is the masked 72dp
+        // launcher view of the 108dp canvas, and the logo bitmap box is
+        // 52dp there (artwork ~48dp = 66% of the mask) or 48dp over a shape
+        // tile. The old 0.88-0.92 previews promised a far bigger logo than
+        // the drawer ever showed.
+        when {
             // Opaque backdrop, exactly like the launcher icon: cream, or night for the glow variant.
-            "none", "nonelight" -> Box(
+            shape == "none" || shape == "nonelight" -> Box(
                 Modifier.size(size).softShadow(RoundedCornerShape(30), 5.dp).clip(RoundedCornerShape(30))
                     .background(if (shape == "nonelight") AppIcons.brushOf("night") else AppIcons.brushOf("cream")),
                 contentAlignment = Alignment.Center
             ) {
-                Image(painterResource(R.drawable.linkbin_logo), null, Modifier.size(size * 0.92f).then(glow))
+                Image(painterResource(R.drawable.linkbin_logo), null, Modifier.size(size * 0.72f).then(glow))
             }
-            "system" -> Box(
+            // "Extra round + Cream" is the default icon itself (no inner tile).
+            shape == "system" || (shape == "soft" && color == "cream") -> Box(
                 Modifier.size(size).softShadow(RoundedCornerShape(30), 5.dp).clip(RoundedCornerShape(30)).background(AppIcons.brushOf(color))
                     .then(if (color == "white" || color == "cream") Modifier.border(0.5.dp, Color.Black.copy(alpha = 0.12f), RoundedCornerShape(30)) else Modifier),
                 contentAlignment = Alignment.Center
             ) {
-                Image(painterResource(R.drawable.linkbin_logo), null, Modifier.size(size * 0.88f).then(glow))
+                Image(painterResource(R.drawable.linkbin_logo), null, Modifier.size(size * 0.72f).then(glow))
             }
             else -> {
                 // Cream tile behind the shape (night/black/graphite keep their dark tile),
@@ -147,11 +153,13 @@ fun IconSample(shape: String, color: String, size: Dp, selected: Boolean = false
                         .background(AppIcons.brushOf(backdrop)),
                     contentAlignment = Alignment.Center
                 ) {
-                    // the vector is 108 wide with the border inside 22..86, so draw it 108/64 times bigger
+                    // The vector is the full 108dp canvas and [size] is the masked
+                    // 72dp view, so draw it 108/72 times bigger; the logo bitmap
+                    // box is 48 of those 108dp over the tile.
                     val id = remember(shape, color) { AppIcons.shapeDrawable(ctx, shape, color) }
-                    Box(Modifier.requiredSize(size * 1.69f), contentAlignment = Alignment.Center) {
+                    Box(Modifier.requiredSize(size * 1.5f), contentAlignment = Alignment.Center) {
                         if (id != 0) Image(painterResource(id), null, Modifier.fillMaxSize())
-                        Image(painterResource(R.drawable.linkbin_logo), null, Modifier.fillMaxSize(0.49f).then(glow))
+                        Image(painterResource(R.drawable.linkbin_logo), null, Modifier.fillMaxSize(0.444f).then(glow))
                     }
                 }
             }
@@ -202,6 +210,11 @@ fun AppIconScreen(vm: VaultViewModel) {
                 shape = AppIcons.shapes.random().first
                 color = AppIcons.colors.random().first
             }, placeholder = "Search icon shapes")
+        AutoChangeBar(prefs, "appicon", onApplied = {
+            shape = prefs.custom("app.icon.shape", "soft")
+            color = prefs.custom("app.icon.color", "cream")
+            vm.say("Icon changed. Your launcher may take a few seconds to show it.")
+        })
         Group("Border shape (${shownShapes.size} of ${AppIcons.shapes.size})") {
             if (shownShapes.isEmpty()) Text(
                 "No shapes match. Clear the search or shuffle for a surprise.",

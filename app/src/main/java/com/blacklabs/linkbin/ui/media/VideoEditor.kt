@@ -7,7 +7,6 @@ import android.graphics.Bitmap
 import android.media.MediaRecorder
 import android.net.Uri
 import android.view.ViewGroup
-import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.OptIn
@@ -26,9 +25,11 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
@@ -60,6 +61,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -113,6 +115,7 @@ import com.blacklabs.linkbin.media.VideoFilterNames
 import com.blacklabs.linkbin.media.VideoFx
 import com.blacklabs.linkbin.ui.common.AlertDialog
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -123,6 +126,12 @@ import kotlin.math.roundToInt
 private val OverlayColors = listOf(
     0xFFFFFFFF.toInt(), 0xFF000000.toInt(), 0xFFFFD600.toInt(), 0xFFE5484D.toInt(), 0xFF2E9E5B.toInt(),
     0xFF1E6BD6.toInt(), 0xFFF76B15.toInt(), 0xFF8259DC.toInt(), 0xFFD6336C.toInt(), 0xFF67F7DF.toInt()
+)
+
+/** Deep copy of the whole project, for undo/redo. */
+private class VideoSnapshot(
+    val clips: List<VClip>, val overlays: List<VOverlay>, val audios: List<VAudio>,
+    val aspect: String, val fitMode: String, val bgColor: Int, val sel: Int, val selOverlay: Int
 )
 
 private fun fontFamilyFor(key: String): FontFamily = when (key) {
@@ -154,7 +163,7 @@ private fun VideoEditorContent(vm: VaultViewModel, files: List<FileEntity>, onCl
     val audios = remember { mutableStateListOf<VAudio>() }
     var sel by remember { mutableIntStateOf(0) }
     var selOverlay by remember { mutableIntStateOf(-1) }
-    var tab by remember { mutableStateOf("edit") }
+    var tab by remember { mutableStateOf("") }   // "" = tool root, else the open panel
     var aspect by remember { mutableStateOf("original") }
     var fitMode by remember { mutableStateOf("crop") }        // crop = fill frame, fit = letterbox
     var bgColor by remember { mutableIntStateOf(0xFF000000.toInt()) }
@@ -163,6 +172,9 @@ private fun VideoEditorContent(vm: VaultViewModel, files: List<FileEntity>, onCl
     var playheadMs by remember { mutableLongStateOf(0L) }
     var zoom by remember { mutableFloatStateOf(42f) }         // dp per second on the timeline
     var exporting by remember { mutableStateOf(false) }
+    var exportResult by remember { mutableStateOf<String?>(null) }
+    var exportFailed by remember { mutableStateOf(false) }
+    var exportCancelled by remember { mutableStateOf(false) }
     var progress by remember { mutableFloatStateOf(0f) }
     var exportDialog by remember { mutableStateOf(false) }
     var draftsDialog by remember { mutableStateOf(false) }
@@ -185,6 +197,95 @@ private fun VideoEditorContent(vm: VaultViewModel, files: List<FileEntity>, onCl
     val clipStartMs = clips.take(sel).sumOf { it.outMs }
     val overlay = overlays.getOrNull(selOverlay)
 
+    // ---- undo/redo + dirty tracking -------------------------------------
+    // Every project mutation (pill, slider, drag, picker, draft) changes
+    // videoKey(); a debounced watcher turns each settled change into one
+    // undo step, so no control can forget to record history.
+    val undoStack = remember { mutableStateListOf<VideoSnapshot>() }
+    val redoStack = remember { mutableStateListOf<VideoSnapshot>() }
+    var committed by remember { mutableStateOf<VideoSnapshot?>(null) }
+    var committedKey by remember { mutableStateOf<String?>(null) }
+    var savedKey by remember { mutableStateOf<String?>(null) }
+
+    fun copyOverlay(o: VOverlay): VOverlay = VOverlay(o.kind).also { c ->
+        c.text = o.text; c.emoji = o.emoji; c.iconKey = o.iconKey; c.imagePath = o.imagePath
+        c.x = o.x; c.y = o.y; c.scale = o.scale; c.rotation = o.rotation; c.opacity = o.opacity
+        c.startMs = o.startMs; c.endMs = o.endMs; c.color = o.color; c.fontKey = o.fontKey
+        c.textSize = o.textSize; c.strokeColor = o.strokeColor; c.strokeWidth = o.strokeWidth
+        c.bgColor = o.bgColor; c.shadow = o.shadow
+        c.keyframes.addAll(o.keyframes.map { VKeyframe(it.timeMs, it.x, it.y, it.scale, it.opacity) })
+    }
+    fun copyAudio(a: VAudio): VAudio = VAudio(a.path, a.name, a.durationMs, a.kind).also { c ->
+        c.volume = a.volume; c.mute = a.mute; c.fadeInMs = a.fadeInMs; c.fadeOutMs = a.fadeOutMs
+        c.offsetMs = a.offsetMs; c.trimStartMs = a.trimStartMs; c.loop = a.loop
+    }
+    fun snapshot() = VideoSnapshot(
+        clips.map { it.duplicate() }, overlays.map { copyOverlay(it) }, audios.map { copyAudio(it) },
+        aspect, fitMode, bgColor, sel, selOverlay
+    )
+    fun applySnapshot(snap: VideoSnapshot) {
+        clips.clear(); clips.addAll(snap.clips.map { it.duplicate() })
+        overlays.clear(); overlays.addAll(snap.overlays.map { copyOverlay(it) })
+        audios.clear(); audios.addAll(snap.audios.map { copyAudio(it) })
+        aspect = snap.aspect; fitMode = snap.fitMode; bgColor = snap.bgColor
+        sel = snap.sel.coerceIn(0, maxOf(0, clips.size - 1))
+        selOverlay = if (snap.selOverlay in overlays.indices) snap.selOverlay else -1
+    }
+    fun videoKey(): String = buildString {
+        append(aspect).append('|').append(fitMode).append('|').append(bgColor)
+        for (c in clips) append("|C").append(c.path).append(',').append(c.start).append(',').append(c.end)
+            .append(',').append(c.speed).append(',').append(c.volume).append(',').append(c.mute)
+            .append(',').append(c.fadeInMs).append(',').append(c.fadeOutMs).append(',').append(c.rotate)
+            .append(',').append(c.filter).append(',').append(c.filterIntensity).append(',').append(c.brightness)
+            .append(',').append(c.contrast).append(',').append(c.saturation).append(',').append(c.exposure)
+            .append(',').append(c.temperature).append(',').append(c.vignette).append(',').append(c.fade)
+            .append(',').append(c.transition).append(',').append(c.transitionMs)
+        for (o in overlays) {
+            append("|O").append(o.kind).append(',').append(o.text).append(',').append(o.emoji).append(',')
+                .append(o.iconKey).append(',').append(o.imagePath).append(',').append(o.x).append(',').append(o.y)
+                .append(',').append(o.scale).append(',').append(o.rotation).append(',').append(o.opacity)
+                .append(',').append(o.startMs).append(',').append(o.endMs).append(',').append(o.color)
+                .append(',').append(o.fontKey).append(',').append(o.textSize).append(',').append(o.strokeColor)
+                .append(',').append(o.strokeWidth).append(',').append(o.bgColor).append(',').append(o.shadow)
+            for (k in o.keyframes) append(';').append(k.timeMs).append(':').append(k.x).append(':')
+                .append(k.y).append(':').append(k.scale).append(':').append(k.opacity)
+        }
+        for (a in audios) append("|A").append(a.path).append(',').append(a.kind).append(',').append(a.volume)
+            .append(',').append(a.mute).append(',').append(a.fadeInMs).append(',').append(a.fadeOutMs)
+            .append(',').append(a.offsetMs).append(',').append(a.trimStartMs).append(',').append(a.loop)
+    }
+    val dirty = savedKey != null && videoKey() != savedKey
+    fun flushHistory() {
+        val base = committed ?: return
+        val key = videoKey()
+        if (key != committedKey) {
+            undoStack.add(base); if (undoStack.size > 40) undoStack.removeAt(0)
+            redoStack.clear(); committed = snapshot(); committedKey = key
+        }
+    }
+    fun undo() {
+        flushHistory()
+        val target = undoStack.removeLastOrNull() ?: return
+        committed?.let { redoStack.add(it) }
+        applySnapshot(target); committed = snapshot(); committedKey = videoKey()
+    }
+    fun redo() {
+        val target = redoStack.removeLastOrNull() ?: return
+        committed?.let { undoStack.add(it) }
+        applySnapshot(target); committed = snapshot(); committedKey = videoKey()
+    }
+    LaunchedEffect(committedKey != null) {
+        if (committedKey == null) return@LaunchedEffect
+        snapshotFlow { videoKey() }.collectLatest { key ->
+            if (key == committedKey) return@collectLatest
+            delay(700)   // one undo step per settled edit, not per slider tick
+            val base = committed ?: return@collectLatest
+            if (videoKey() == committedKey) return@collectLatest
+            undoStack.add(base); if (undoStack.size > 40) undoStack.removeAt(0)
+            redoStack.clear(); committed = snapshot(); committedKey = videoKey()
+        }
+    }
+
     LaunchedEffect(Unit) {
         val loaded = withContext(Dispatchers.IO) {
             files.map { f ->
@@ -193,6 +294,7 @@ private fun VideoEditorContent(vm: VaultViewModel, files: List<FileEntity>, onCl
             }
         }
         clips.addAll(loaded)
+        committed = snapshot(); committedKey = videoKey(); savedKey = committedKey
         withContext(Dispatchers.IO) { IconCatalog.load(ctx) }
     }
     DisposableEffect(Unit) {
@@ -356,9 +458,11 @@ private fun VideoEditorContent(vm: VaultViewModel, files: List<FileEntity>, onCl
     }
 
     fun runExport(audioOnly: Boolean) {
-        if (clips.isEmpty() || exporting) return
+        if (exporting) return
+        if (clips.isEmpty()) { vm.say("Add a clip before exporting"); return }
         exportDialog = false
-        exporting = true; progress = 0f
+        exporting = true; progress = 0f; exportCancelled = false
+        val exportKey = videoKey()
         val stamp = java.text.SimpleDateFormat("yyyy-MM-dd HH.mm.ss", java.util.Locale.US).format(java.util.Date())
         val out = File(ctx.cacheDir, if (audioOnly) "LinkBin audio $stamp.m4a" else "LinkBin video $stamp.mp4")
         val frameRate = if (fps > 0) fps else 30
@@ -390,26 +494,43 @@ private fun VideoEditorContent(vm: VaultViewModel, files: List<FileEntity>, onCl
                     .build()
             )
             .addListener(object : Transformer.Listener {
-                override fun onCompleted(composition: Composition, exportResult: ExportResult) {
-                    exporting = false; transformerRef = null
+                override fun onCompleted(composition: Composition, result: ExportResult) {
+                    exporting = false; transformerRef = null; progress = 1f
                     val mime = if (audioOnly) "audio/mp4" else "video/mp4"
-                    co.launch(Dispatchers.IO) {
-                        if (toGallery && !audioOnly) VideoFx.saveToGallery(ctx, out, mime)
-                    }
+                    var shareNote = ""
                     if (shareAfter && !audioOnly) {
                         try {
                             val uri = FileProvider.getUriForFile(ctx, ctx.packageName + ".fileprovider", out)
                             val send = Intent(Intent.ACTION_SEND).setType(mime)
                                 .putExtra(Intent.EXTRA_STREAM, uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                             ctx.startActivity(Intent.createChooser(send, "Share video"))
-                        } catch (_: Exception) { }
+                        } catch (_: Exception) { shareNote = " Sharing could not be opened." }
                     }
                     vm.addToLibrary(out, out.name, mime, files.firstOrNull()?.folderId, move = false,
-                        message = if (audioOnly) "Audio saved in LinkBin" else "Video saved in LinkBin" + if (toGallery) " and gallery" else "")
+                        message = if (audioOnly) "Audio saved in LinkBin" else "Video saved in LinkBin")
+                    savedKey = exportKey
+                    co.launch {
+                        var galleryNote = ""
+                        if (toGallery && !audioOnly) {
+                            val ok = withContext(Dispatchers.IO) { VideoFx.saveToGallery(ctx, out, mime) }
+                            galleryNote = if (ok) " Also saved to your gallery." else " The gallery copy could not be saved."
+                        }
+                        exportFailed = false
+                        exportResult = (if (audioOnly) "Audio saved as “${out.name}” in LinkBin."
+                            else "Video saved as “${out.name}” in LinkBin.") + galleryNote + shareNote
+                    }
                 }
-                override fun onError(composition: Composition, exportResult: ExportResult, exportException: ExportException) {
+                override fun onError(composition: Composition, result: ExportResult, exportException: ExportException) {
                     exporting = false; transformerRef = null
-                    vm.say("Export failed: " + (exportException.message ?: "unsupported video"))
+                    if (exportCancelled) {
+                        vm.say("Export cancelled")
+                    } else {
+                        exportFailed = true
+                        exportResult = "The export could not be finished — " +
+                            (exportException.message ?: "this video is not supported by the export engine") +
+                            ". Your project is still here; try a lower resolution or quality."
+                        vm.say("Export failed")
+                    }
                 }
             })
             .build()
@@ -426,43 +547,70 @@ private fun VideoEditorContent(vm: VaultViewModel, files: List<FileEntity>, onCl
     }
 
     fun saveDraftNamed(name: String) {
+        val key = videoKey()
+        val snap = snapshot()
         co.launch(Dispatchers.IO) {
-            VideoFx.saveDraft(ctx, name, clips, overlays, audios, aspect)
-            withContext(Dispatchers.Main) { vm.say("Draft saved") }
+            VideoFx.saveDraft(ctx, name, snap.clips, snap.overlays, snap.audios, snap.aspect)
+            withContext(Dispatchers.Main) { savedKey = key; vm.say("Draft saved") }
+        }
+    }
+    fun closeEditor() { if (!exporting) { if (dirty) confirmExit = true else onClose() } }
+
+    // Back chain: selection -> open panel -> tool root -> confirm discard.
+    com.blacklabs.linkbin.InnerBackHandler {
+        when {
+            exporting -> vm.say("Exporting — cancel it first if you want to leave")
+            selOverlay >= 0 -> selOverlay = -1
+            tab.isNotEmpty() -> tab = ""
+            dirty -> confirmExit = true
+            else -> onClose()
         }
     }
 
-    BackHandler { if (!exporting) confirmExit = true }
-
-    Column(Modifier.fillMaxSize().background(EditorLight.Bg).statusBarsPadding().navigationBarsPadding()) {
+    BoxWithConstraints(Modifier.fillMaxSize().background(EditorLight.Bg).statusBarsPadding().navigationBarsPadding()) {
+        val panelHeight = (maxHeight * 0.32f).coerceIn(170.dp, 330.dp)
+        Column(Modifier.fillMaxSize()) {
         Row(
             Modifier.fillMaxWidth().background(EditorLight.Panel)
-                .padding(horizontal = 8.dp, vertical = 6.dp),
-            verticalAlignment = Alignment.CenterVertically
+                .padding(horizontal = 10.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            TextButton(onClick = { confirmExit = true }, enabled = !exporting) { Text("Close", color = EditorLight.Ink) }
+            EditorIconButton("✕", enabled = !exporting) { closeEditor() }
+            EditorIconButton("↶", enabled = (undoStack.isNotEmpty() || videoKey() != committedKey) && !exporting) { undo() }
+            EditorIconButton("↷", enabled = redoStack.isNotEmpty() && !exporting) { redo() }
             Column(Modifier.weight(1f)) {
-                Text("Video editor", color = EditorLight.Ink, fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                Text("Video editor", color = EditorLight.Ink, fontSize = 15.sp, fontWeight = FontWeight.Bold,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(
-                    "Timeline · " + timeText(totalMs) + " · " + clips.size + (if (clips.size == 1) " clip" else " clips"),
-                    color = EditorLight.Muted, fontSize = 11.sp, maxLines = 1
+                    timeText(totalMs) + " · " + clips.size + (if (clips.size == 1) " clip" else " clips") +
+                        if (dirty) " · unsaved" else "",
+                    color = EditorLight.Muted, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis
                 )
             }
-            TextButton(onClick = { draftsDialog = true }, enabled = !exporting) { Text("Drafts", color = EditorLight.Ink) }
+            Pill("Drafts", false, enabled = !exporting) { draftsDialog = true }
             Button(
                 onClick = { exportDialog = true }, enabled = !exporting && clips.isNotEmpty(),
                 shape = RoundedCornerShape(14.dp)
             ) {
-                Text(if (exporting) "${(progress * 100).toInt()}%" else "Export")
+                Text(if (exporting) "${(progress * 100).toInt()}%" else "Export", softWrap = false)
             }
         }
         Box(Modifier.fillMaxWidth().height(1.dp).background(EditorLight.Hairline))
         if (exporting) Row(
-            Modifier.fillMaxWidth().background(EditorLight.Panel).padding(horizontal = 12.dp, vertical = 4.dp),
-            verticalAlignment = Alignment.CenterVertically
+            Modifier.fillMaxWidth().background(EditorLight.Panel).padding(horizontal = 12.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            LinearProgressIndicator(progress = { progress }, modifier = Modifier.weight(1f))
-            TextButton(onClick = { transformerRef?.cancel(); exporting = false; vm.say("Export cancelled") }) { Text("Cancel") }
+            Column(Modifier.weight(1f)) {
+                Text("Exporting… ${(progress * 100).toInt()}%", color = EditorLight.Ink,
+                    fontSize = 12.sp, fontWeight = FontWeight.SemiBold, softWrap = false)
+                LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth().padding(top = 4.dp))
+            }
+            Pill("Cancel") {
+                exportCancelled = true
+                transformerRef?.cancel(); exporting = false; vm.say("Export cancelled")
+            }
         }
 
         // ---- preview ----
@@ -582,27 +730,36 @@ private fun VideoEditorContent(vm: VaultViewModel, files: List<FileEntity>, onCl
             }
             }
         }
-        // transport
+        // transport (scrolls sideways rather than clipping at large fonts)
         Row(
-            Modifier.fillMaxWidth().background(EditorLight.Panel).padding(horizontal = 10.dp, vertical = 6.dp),
-            verticalAlignment = Alignment.CenterVertically
+            Modifier.fillMaxWidth().background(EditorLight.Panel)
+                .horizontalScroll(rememberScrollState())
+                .padding(horizontal = 10.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            TextButton(onClick = { seekGlobal(0) }) { Text("⏮", color = EditorLight.Ink) }
+            EditorIconButton("⏮") { seekGlobal(0) }
             Text(
                 if (playing) "⏸ Pause" else "▶ Play",
                 Modifier.clip(RoundedCornerShape(14.dp)).background(EditorLight.Accent)
-                    .clickable { playing = !playing; if (playing && clip?.isImage != true) player.play() }
-                    .padding(horizontal = 16.dp, vertical = 8.dp),
-                color = EditorLight.OnAccent, fontSize = 13.sp, fontWeight = FontWeight.SemiBold
+                    .clickable {
+                        if (!playing && clip?.isImage != true &&
+                            player.playbackState == Player.STATE_ENDED
+                        ) seekGlobal(clipStartMs)
+                        playing = !playing
+                        if (playing && clip?.isImage != true) player.play()
+                    }
+                    .padding(horizontal = 16.dp, vertical = 9.dp),
+                color = EditorLight.OnAccent, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, softWrap = false
             )
-            Spacer(Modifier.width(10.dp))
-            Text(timeText(playheadMs) + " / " + timeText(totalMs), color = EditorLight.Ink, fontSize = 12.sp, fontWeight = FontWeight.Medium)
-            Spacer(Modifier.weight(1f))
+            Text(
+                timeText(playheadMs) + " / " + timeText(totalMs),
+                color = EditorLight.Ink, fontSize = 12.sp, fontWeight = FontWeight.Medium, softWrap = false
+            )
             Pill(if (playAll) "Play all ✓" else "Play all", playAll) { playAll = !playAll }
-            Spacer(Modifier.width(6.dp))
-            Pill("−", false) { zoom = (zoom * 0.8f).coerceAtLeast(10f) }
-            Spacer(Modifier.width(4.dp))
-            Pill("+", false) { zoom = (zoom * 1.25f).coerceAtMost(160f) }
+            Pill("−", false, enabled = zoom > 10f) { zoom = (zoom * 0.8f).coerceAtLeast(10f) }
+            Pill("+", false, enabled = zoom < 160f) { zoom = (zoom * 1.25f).coerceAtMost(160f) }
+            EditorIconButton("⏭") { seekGlobal(totalMs) }
         }
 
         // ---- timeline ----
@@ -610,16 +767,18 @@ private fun VideoEditorContent(vm: VaultViewModel, files: List<FileEntity>, onCl
             Modifier.fillMaxWidth().background(EditorLight.Bg).padding(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 2.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text("Timeline", color = EditorLight.Ink, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+            Text("Timeline", color = EditorLight.Ink, fontSize = 13.sp, fontWeight = FontWeight.Bold, softWrap = false)
             Spacer(Modifier.width(8.dp))
-            Text("Tap the ruler to seek · tap a clip to edit it", color = EditorLight.Muted, fontSize = 11.sp, maxLines = 1)
+            Text("Tap the ruler to seek · tap a clip to edit it", color = EditorLight.Muted, fontSize = 11.sp,
+                modifier = Modifier.weight(1f))
         }
         val timelineWidthDp = (totalMs / 1000f * zoom).coerceAtLeast(120f)
         Box(
-            Modifier.fillMaxWidth().height(150.dp).background(EditorLight.Bg)
+            Modifier.fillMaxWidth().background(EditorLight.Bg)
                 .horizontalScroll(rememberScrollState())
         ) {
-            Column(Modifier.width(timelineWidthDp.dp).padding(start = 8.dp, top = 4.dp)) {
+          Box(Modifier.width((timelineWidthDp + 76f).dp)) {
+            Column(Modifier.fillMaxWidth().padding(start = 8.dp, end = 8.dp, top = 4.dp, bottom = 6.dp)) {
                 // ruler
                 Canvas(
                     Modifier.fillMaxWidth().height(18.dp).pointerInput(clips.size, zoom) {
@@ -654,7 +813,7 @@ private fun VideoEditorContent(vm: VaultViewModel, files: List<FileEntity>, onCl
                         Column(
                             Modifier.width(wDp.dp).clip(RoundedCornerShape(10.dp))
                                 .border(if (i == sel) 2.dp else 1.dp, if (i == sel) EditorLight.Accent else EditorLight.Hairline, RoundedCornerShape(10.dp))
-                                .background(EditorLight.Panel).clickable { sel = i; playheadMs = clips.take(i).sumOf { it.outMs } }
+                                .background(EditorLight.Panel).clickable { seekGlobal(clips.take(i).sumOf { it.outMs }) }
                         ) {
                             Box(Modifier.fillMaxWidth().height(44.dp)) {
                                 thumb?.let { Image(it, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) }
@@ -672,15 +831,15 @@ private fun VideoEditorContent(vm: VaultViewModel, files: List<FileEntity>, onCl
                             .border(1.dp, EditorLight.Hairline, RoundedCornerShape(10.dp))
                             .clickable { addPicker.launch(arrayOf("video/*", "image/*")) },
                         contentAlignment = Alignment.Center
-                    ) { Text("+ Add", color = EditorLight.Accent, fontSize = 12.sp, fontWeight = FontWeight.SemiBold) }
+                    ) { Text("+ Add", color = EditorLight.Accent, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, softWrap = false) }
                 }
-                // overlay + audio rows
-                Box(Modifier.fillMaxWidth().height(26.dp).padding(top = 4.dp)) {
+                // overlay + audio rows (only when they hold something)
+                if (overlays.isNotEmpty()) Box(Modifier.fillMaxWidth().heightIn(min = 28.dp).padding(top = 4.dp)) {
                     for ((i, o) in overlays.withIndex()) {
                         val xDp = o.startMs / 1000f * zoom
                         val wDp = ((o.endMs - o.startMs) / 1000f * zoom).coerceAtLeast(30f)
                         Box(
-                            Modifier.offset(x = xDp.dp).width(wDp.dp).height(20.dp).clip(RoundedCornerShape(6.dp))
+                            Modifier.offset(x = xDp.dp).width(wDp.dp).heightIn(min = 22.dp).clip(RoundedCornerShape(6.dp))
                                 .background(if (i == selOverlay) EditorLight.Accent else EditorLight.OverlayChip)
                                 .clickable { selOverlay = i; tab = if (o.kind == "text") "text" else "sticker" }
                                 .padding(horizontal = 6.dp),
@@ -694,13 +853,13 @@ private fun VideoEditorContent(vm: VaultViewModel, files: List<FileEntity>, onCl
                         }
                     }
                 }
-                Box(Modifier.fillMaxWidth().height(26.dp)) {
+                if (audios.isNotEmpty()) Box(Modifier.fillMaxWidth().heightIn(min = 28.dp).padding(top = 2.dp)) {
                     for (a in audios) {
                         val xDp = a.offsetMs / 1000f * zoom
                         val lenMs = minOf(a.durationMs - a.trimStartMs, (totalMs - a.offsetMs).coerceAtLeast(0))
                         val wDp = (lenMs / 1000f * zoom).coerceAtLeast(30f)
                         Box(
-                            Modifier.offset(x = xDp.dp).width(wDp.dp).height(20.dp).clip(RoundedCornerShape(6.dp))
+                            Modifier.offset(x = xDp.dp).width(wDp.dp).heightIn(min = 22.dp).clip(RoundedCornerShape(6.dp))
                                 .background(if (a.kind == "voice") EditorLight.VoiceChip else EditorLight.MusicChip)
                                 .clickable { tab = "audio" }.padding(horizontal = 6.dp),
                             contentAlignment = Alignment.CenterStart
@@ -710,24 +869,52 @@ private fun VideoEditorContent(vm: VaultViewModel, files: List<FileEntity>, onCl
                     }
                 }
             }
-            // playhead
+            // playhead, spanning the tracks at their natural height
             Box(
-                Modifier.offset(x = (8f + playheadMs / 1000f * zoom).dp).width(2.dp).height(150.dp)
-                    .background(EditorLight.Playhead)
+                Modifier.offset(x = (8f + playheadMs / 1000f * zoom).dp).width(2.dp)
+                    .fillMaxHeight().background(EditorLight.Playhead)
             )
+          }
         }
 
-        // ---- tool panel ----
+        // ---- tool panel (root strip, or the open tool) ----
         Column(
             Modifier.fillMaxWidth().clip(RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp))
                 .background(EditorLight.Panel)
-                .height(240.dp).verticalScroll(rememberScrollState()).padding(vertical = 8.dp)
+                .then(if (tab.isEmpty()) Modifier else Modifier.height(panelHeight))
         ) {
-            Box(
-                Modifier.align(Alignment.CenterHorizontally).size(40.dp, 4.dp)
-                    .clip(RoundedCornerShape(2.dp)).background(EditorLight.Hairline)
-            )
-            Spacer(Modifier.height(8.dp))
+            if (tab.isEmpty()) {
+                Row(
+                    Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            clip?.let { "Clip ${sel + 1} of ${clips.size} · ${it.name}" } ?: "Loading clips…",
+                            color = EditorLight.Ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+                            maxLines = 1, overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            if (dirty) "Unsaved changes — save a draft or export" else "Pick a tool below to edit",
+                            color = EditorLight.Muted, fontSize = 11.sp
+                        )
+                    }
+                    Pill("+ Add clip") { addPicker.launch(arrayOf("video/*", "image/*")) }
+                }
+            } else {
+                EditorPanelHeader(
+                    when (tab) {
+                        "edit" -> "Edit clip"; "speed" -> "Speed"; "adjust" -> "Filters & adjust"
+                        "text" -> "Text"; "sticker" -> "Stickers & PiP"; "audio" -> "Audio"
+                        else -> "Canvas"
+                    }
+                ) { selOverlay = -1; tab = "" }
+                Box(Modifier.fillMaxWidth().height(1.dp).background(EditorLight.Hairline))
+                Column(
+                    Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState())
+                        .padding(vertical = 8.dp)
+                ) {
             val c = clip
             when (tab) {
                 "edit" -> if (c != null) {
@@ -756,12 +943,11 @@ private fun VideoEditorContent(vm: VaultViewModel, files: List<FileEntity>, onCl
                             }
                         } }
                         item { Pill("Duplicate") { clips.add(sel + 1, c.duplicate()); sel++ } }
-                        item { Pill("◀ Move") { if (sel > 0) { val x = clips.removeAt(sel); clips.add(sel - 1, x); sel-- } } }
-                        item { Pill("Move ▶") { if (sel < clips.size - 1) { val x = clips.removeAt(sel); clips.add(sel + 1, x); sel++ } } }
+                        item { Pill("◀ Move", false, enabled = sel > 0) { val x = clips.removeAt(sel); clips.add(sel - 1, x); sel-- } }
+                        item { Pill("Move ▶", false, enabled = sel < clips.size - 1) { val x = clips.removeAt(sel); clips.add(sel + 1, x); sel++ } }
                         item { Pill("⟳ Rotate ${c.rotate}°") { c.rotate = (c.rotate + 90) % 360 } }
                         item { Pill("Reset trim") { c.start = 0; c.end = if (c.isImage) 3000 else c.durationMs } }
-                        item { Pill("Delete clip") { if (clips.size > 1) { clips.removeAt(sel); sel = sel.coerceAtMost(clips.size - 1) } } }
-                        item { Pill("Reverse") { vm.say("Reverse playback is not supported by the export engine") } }
+                        item { Pill("Delete clip", false, enabled = clips.size > 1) { clips.removeAt(sel); sel = sel.coerceAtMost(clips.size - 1) } }
                     }
                     Text("Transition into this clip", color = EditorLight.Ink, fontSize = 13.sp, modifier = Modifier.padding(start = 16.dp, top = 10.dp))
                     LazyRow(contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -776,11 +962,18 @@ private fun VideoEditorContent(vm: VaultViewModel, files: List<FileEntity>, onCl
                     if (c.transition != "none") VSlider("Length", c.transitionMs.toFloat(), 150f..2000f) { c.transitionMs = it.toLong() }
                 }
                 "speed" -> if (c != null) {
-                    Text("Speed ${c.speed}x" + if (c.isImage) " (photo duration is set in Edit)" else "", color = EditorLight.Ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(horizontal = 16.dp))
-                    Slider(c.speed, { c.speed = (it * 10).roundToInt() / 10f }, valueRange = 0.1f..10f, modifier = Modifier.padding(horizontal = 12.dp))
-                    LazyRow(contentPadding = PaddingValues(horizontal = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        items(listOf(0.1f, 0.25f, 0.5f, 0.75f, 1f, 1.5f, 2f, 3f, 5f, 10f)) { s -> Pill("${s}x", c.speed == s) { c.speed = s } }
-                        item { Pill("Apply to all") { clips.forEach { it.speed = c.speed } } }
+                    if (c.isImage) {
+                        Text("Photo on screen for " + timeText(c.outMs), color = EditorLight.Ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(horizontal = 16.dp))
+                        Slider(c.outMs.toFloat(), { c.end = c.start + it.toLong() }, valueRange = 500f..15000f, modifier = Modifier.padding(horizontal = 12.dp))
+                        Text("Speed applies to video clips; a photo's length is its duration.",
+                            color = EditorLight.Muted, fontSize = 11.sp, modifier = Modifier.padding(horizontal = 16.dp))
+                    } else {
+                        Text("Speed ${c.speed}x", color = EditorLight.Ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(horizontal = 16.dp))
+                        Slider(c.speed, { c.speed = (it * 10).roundToInt() / 10f }, valueRange = 0.1f..10f, modifier = Modifier.padding(horizontal = 12.dp))
+                        LazyRow(contentPadding = PaddingValues(horizontal = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            items(listOf(0.1f, 0.25f, 0.5f, 0.75f, 1f, 1.5f, 2f, 3f, 5f, 10f)) { s -> Pill("${s}x", c.speed == s) { c.speed = s } }
+                            item { Pill("Apply to all videos") { clips.forEach { if (!it.isImage) it.speed = c.speed } } }
+                        }
                     }
                 }
                 "adjust" -> if (c != null) {
@@ -824,12 +1017,7 @@ private fun VideoEditorContent(vm: VaultViewModel, files: List<FileEntity>, onCl
                         OverlayControls(o, totalMs, playheadMs,
                             onDelete = { overlays.removeAt(selOverlay); selOverlay = -1 },
                             onDuplicate = {
-                                val copy = VOverlay("text").apply {
-                                    text = o.text; x = o.x; y = o.y + 0.08f; scale = o.scale; rotation = o.rotation
-                                    opacity = o.opacity; startMs = o.startMs; endMs = o.endMs; color = o.color
-                                    fontKey = o.fontKey; textSize = o.textSize; strokeColor = o.strokeColor
-                                    strokeWidth = o.strokeWidth; bgColor = o.bgColor; shadow = o.shadow
-                                }
+                                val copy = copyOverlay(o).apply { y += 0.08f }
                                 overlays.add(copy); selOverlay = overlays.size - 1
                             })
                         LazyRow(contentPadding = PaddingValues(horizontal = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -861,6 +1049,11 @@ private fun VideoEditorContent(vm: VaultViewModel, files: List<FileEntity>, onCl
                     val icons = remember(iconQuery) {
                         if (iconQuery.isBlank()) emptyList() else IconCatalog.search(iconQuery).take(24)
                     }
+                    if (iconQuery.isNotBlank() && icons.isEmpty()) Text(
+                        "No icon stickers match “$iconQuery”",
+                        color = EditorLight.Muted, fontSize = 12.sp,
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
+                    )
                     if (icons.isNotEmpty()) LazyRow(contentPadding = PaddingValues(horizontal = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         items(icons) { entry ->
                             val bmp by produceState<Bitmap?>(null, entry.key) {
@@ -883,11 +1076,7 @@ private fun VideoEditorContent(vm: VaultViewModel, files: List<FileEntity>, onCl
                     if (o != null) OverlayControls(o, totalMs, playheadMs,
                         onDelete = { overlays.removeAt(selOverlay); selOverlay = -1 },
                         onDuplicate = {
-                            val copy = VOverlay("sticker").apply {
-                                emoji = o.emoji; iconKey = o.iconKey; imagePath = o.imagePath
-                                x = o.x; y = o.y + 0.08f; scale = o.scale; rotation = o.rotation; opacity = o.opacity
-                                startMs = o.startMs; endMs = o.endMs
-                            }
+                            val copy = copyOverlay(o).apply { y += 0.08f }
                             overlays.add(copy); selOverlay = overlays.size - 1
                         })
                 }
@@ -906,10 +1095,10 @@ private fun VideoEditorContent(vm: VaultViewModel, files: List<FileEntity>, onCl
                     if (c != null) {
                         Text("Clip sound", color = EditorLight.Ink, fontSize = 13.sp, modifier = Modifier.padding(start = 16.dp, top = 8.dp))
                         VSlider("Volume", c.volume, 0f..1.5f) { c.volume = it; if (it > 0f) c.mute = false }
-                        Row(Modifier.padding(horizontal = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Pill(if (c.mute) "🔇 Muted" else "🔊 Sound on", c.mute) { c.mute = !c.mute }
-                            Pill("Fade in 1s", c.fadeInMs > 0) { c.fadeInMs = if (c.fadeInMs > 0) 0 else 1000 }
-                            Pill("Fade out 1s", c.fadeOutMs > 0) { c.fadeOutMs = if (c.fadeOutMs > 0) 0 else 1000 }
+                        LazyRow(contentPadding = PaddingValues(horizontal = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            item { Pill(if (c.mute) "🔇 Muted" else "🔊 Sound on", c.mute) { c.mute = !c.mute } }
+                            item { Pill("Fade in 1s", c.fadeInMs > 0) { c.fadeInMs = if (c.fadeInMs > 0) 0 else 1000 } }
+                            item { Pill("Fade out 1s", c.fadeOutMs > 0) { c.fadeOutMs = if (c.fadeOutMs > 0) 0 else 1000 } }
                         }
                     }
                     for ((i, a) in audios.withIndex()) {
@@ -922,11 +1111,11 @@ private fun VideoEditorContent(vm: VaultViewModel, files: List<FileEntity>, onCl
                             }
                             VSlider("Volume", a.volume, 0f..1.5f) { a.volume = it }
                             VSlider("Starts at (s)", a.offsetMs / 1000f, 0f..maxOf(1f, totalMs / 1000f)) { a.offsetMs = (it * 1000).toLong() }
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Pill(if (a.mute) "Muted" else "On", a.mute) { a.mute = !a.mute }
-                                Pill("Loop", a.loop) { a.loop = !a.loop }
-                                Pill("Fade in", a.fadeInMs > 0) { a.fadeInMs = if (a.fadeInMs > 0) 0 else 1500 }
-                                Pill("Fade out", a.fadeOutMs > 0) { a.fadeOutMs = if (a.fadeOutMs > 0) 0 else 1500 }
+                            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                item { Pill(if (a.mute) "Muted" else "On", a.mute) { a.mute = !a.mute } }
+                                item { Pill("Loop", a.loop) { a.loop = !a.loop } }
+                                item { Pill("Fade in", a.fadeInMs > 0) { a.fadeInMs = if (a.fadeInMs > 0) 0 else 1500 } }
+                                item { Pill("Fade out", a.fadeOutMs > 0) { a.fadeOutMs = if (a.fadeOutMs > 0) 0 else 1500 } }
                             }
                         }
                     }
@@ -952,33 +1141,20 @@ private fun VideoEditorContent(vm: VaultViewModel, files: List<FileEntity>, onCl
                     Text("Export size: " + outSize().let { "${it.first}×${it.second}" } + " · set resolution, frame rate and quality in Export.",
                         color = EditorLight.Muted, fontSize = 12.sp, modifier = Modifier.padding(16.dp))
                 }
-            }
-        }
-        // tool rail
-        Box(Modifier.fillMaxWidth().height(1.dp).background(EditorLight.Hairline))
-        LazyRow(
-            Modifier.fillMaxWidth().background(EditorLight.Panel).padding(vertical = 8.dp),
-            contentPadding = PaddingValues(horizontal = 10.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)
-        ) {
-            items(listOf(
-                Triple("edit", "✂", "Edit"), Triple("speed", "⏩", "Speed"), Triple("adjust", "🎚", "Adjust"),
-                Triple("text", "T", "Text"), Triple("sticker", "★", "Sticker"), Triple("audio", "♪", "Audio"),
-                Triple("canvas", "▭", "Canvas")
-            )) { (k, icon, l) ->
-                val selected = tab == k
-                Column(
-                    Modifier.width(66.dp).clip(RoundedCornerShape(16.dp))
-                        .background(if (selected) EditorLight.AccentSoft else Color.Transparent)
-                        .clickable { tab = k }.padding(vertical = 7.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    Text(icon, color = if (selected) EditorLight.Accent else EditorLight.Muted, fontSize = 18.sp)
-                    Text(
-                        l, color = if (selected) EditorLight.Accent else EditorLight.Muted,
-                        fontSize = 11.sp, fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
-                    )
+                }
                 }
             }
+        }
+        Box(Modifier.fillMaxWidth().height(1.dp).background(EditorLight.Hairline))
+        EditorToolRail(
+            listOf(
+                EditorTool("edit", "✂", "Edit"), EditorTool("speed", "⏩", "Speed"),
+                EditorTool("adjust", "🎚", "Adjust"), EditorTool("text", "T", "Text"),
+                EditorTool("sticker", "★", "Sticker"), EditorTool("audio", "♪", "Audio"),
+                EditorTool("canvas", "▭", "Canvas")
+            ),
+            selected = tab
+        ) { k -> tab = if (tab == k) "" else k }
         }
     }
 
@@ -990,7 +1166,7 @@ private fun VideoEditorContent(vm: VaultViewModel, files: List<FileEntity>, onCl
             title = { Text(if (existing == null) "Add text" else "Edit text") },
             text = { OutlinedTextField(t, { t = it }, label = { Text("Title or caption") }) },
             confirmButton = {
-                TextButton(onClick = {
+                TextButton(enabled = t.isNotBlank(), onClick = {
                     if (t.isNotBlank()) {
                         if (existing != null) existing.text = t
                         else {
@@ -1047,8 +1223,11 @@ private fun VideoEditorContent(vm: VaultViewModel, files: List<FileEntity>, onCl
         )
     }
     if (draftsDialog) {
-        val draftFiles = remember(draftsDialog) {
-            VideoFx.draftDir(ctx).listFiles { f -> f.name.endsWith(".json") }?.sortedByDescending { it.lastModified() } ?: emptyList()
+        var draftFiles by remember(draftsDialog) {
+            mutableStateOf(
+                VideoFx.draftDir(ctx).listFiles { f -> f.name.endsWith(".json") }
+                    ?.sortedByDescending { it.lastModified() } ?: emptyList()
+            )
         }
         var draftName by remember { mutableStateOf("Draft " + java.text.SimpleDateFormat("dd MMM HH.mm", java.util.Locale.US).format(java.util.Date())) }
         AlertDialog(
@@ -1057,7 +1236,12 @@ private fun VideoEditorContent(vm: VaultViewModel, files: List<FileEntity>, onCl
             text = {
                 Column(Modifier.verticalScroll(rememberScrollState())) {
                     OutlinedTextField(draftName, { draftName = it }, label = { Text("Draft name") }, singleLine = true)
-                    Button(onClick = { saveDraftNamed(draftName); draftsDialog = false }, modifier = Modifier.padding(vertical = 8.dp)) {
+                    Button(
+                        onClick = {
+                            saveDraftNamed(draftName.ifBlank { "Draft" }); draftsDialog = false
+                        },
+                        modifier = Modifier.padding(vertical = 8.dp)
+                    ) {
                         Text("Save current project")
                     }
                     if (draftFiles.isEmpty()) Text("No saved drafts yet.", fontSize = 12.sp)
@@ -1069,16 +1253,23 @@ private fun VideoEditorContent(vm: VaultViewModel, files: List<FileEntity>, onCl
                                     val d = withContext(Dispatchers.IO) { VideoFx.loadDraft(f) }
                                     if (d == null || d.clips.isEmpty()) vm.say("That draft could not be opened")
                                     else {
+                                        committed?.let { undoStack.add(it); redoStack.clear() }
                                         clips.clear(); clips.addAll(d.clips)
                                         overlays.clear(); overlays.addAll(d.overlays)
                                         audios.clear(); audios.addAll(d.audios)
-                                        aspect = d.aspect; sel = 0; selOverlay = -1
+                                        aspect = d.aspect; sel = 0; selOverlay = -1; tab = ""
+                                        committed = snapshot(); committedKey = videoKey(); savedKey = committedKey
                                         vm.say("Draft opened")
                                     }
                                     draftsDialog = false
                                 }
                             }) { Text("Open") }
-                            TextButton(onClick = { f.delete(); draftsDialog = false }) { Text("Delete") }
+                            TextButton(onClick = {
+                                if (f.delete()) {
+                                    draftFiles = draftFiles.filter { it != f }
+                                    vm.say("Draft deleted")
+                                } else vm.say("That draft could not be deleted")
+                            }) { Text("Delete") }
                         }
                     }
                 }
@@ -1089,31 +1280,37 @@ private fun VideoEditorContent(vm: VaultViewModel, files: List<FileEntity>, onCl
     if (confirmExit) {
         AlertDialog(
             onDismissRequest = { confirmExit = false },
-            title = { Text("Leave the editor?") },
-            text = { Text("Save this project as a draft, or leave without saving.") },
+            title = { Text("Leave without saving?") },
+            text = { Text("This project has unsaved changes. Save it as a draft to keep editing later, or discard them.") },
             confirmButton = {
-                TextButton(onClick = {
-                    saveDraftNamed("Draft " + java.text.SimpleDateFormat("dd MMM HH.mm.ss", java.util.Locale.US).format(java.util.Date()))
-                    confirmExit = false; onClose()
-                }) { Text("Save draft & leave") }
-            },
-            dismissButton = {
-                Row {
-                    TextButton(onClick = { confirmExit = false; onClose() }) { Text("Leave") }
-                    TextButton(onClick = { confirmExit = false }) { Text("Stay") }
+                Column(horizontalAlignment = Alignment.End) {
+                    TextButton(onClick = {
+                        saveDraftNamed("Draft " + java.text.SimpleDateFormat("dd MMM HH.mm.ss", java.util.Locale.US).format(java.util.Date()))
+                        confirmExit = false; onClose()
+                    }) { Text("Save draft & leave") }
+                    TextButton(onClick = { confirmExit = false; onClose() }) { Text("Discard & leave") }
+                    TextButton(onClick = { confirmExit = false }) { Text("Keep editing") }
                 }
             }
+        )
+    }
+    exportResult?.let { result ->
+        AlertDialog(
+            onDismissRequest = { exportResult = null },
+            title = { Text(if (exportFailed) "Export failed" else "Export saved ✓") },
+            text = { Text(result) },
+            confirmButton = {
+                if (exportFailed) Button(onClick = { exportResult = null; exportDialog = true }) { Text("Try again") }
+                else Button(onClick = { exportResult = null; if (dirty) confirmExit = true else onClose() }) { Text("Done") }
+            },
+            dismissButton = { TextButton(onClick = { exportResult = null }) { Text("Keep editing") } }
         )
     }
 }
 
 @Composable
 private fun VSlider(label: String, value: Float, range: ClosedFloatingPointRange<Float>, onChange: (Float) -> Unit) {
-    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(label, color = EditorLight.Ink, fontSize = 12.sp, modifier = Modifier.width(110.dp))
-        Slider(value.coerceIn(range.start, range.endInclusive), onChange, valueRange = range, modifier = Modifier.weight(1f))
-        Text(String.format(java.util.Locale.US, "%.2f", value), color = EditorLight.Muted, fontSize = 11.sp, modifier = Modifier.width(44.dp))
-    }
+    EditorSlider(label, value, range, onChange = onChange)
 }
 
 @Composable

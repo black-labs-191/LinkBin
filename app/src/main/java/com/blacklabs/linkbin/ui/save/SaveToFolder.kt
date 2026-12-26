@@ -491,7 +491,7 @@ private fun FolderRowUi(
     onClick: () -> Unit
 ) {
     Row(
-        Modifier.fillMaxWidth()
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
             .background(if (isSelected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f) else Color.Transparent)
             .clickable(onClick = onClick)
             .padding(start = (12 + indent).dp, end = 12.dp, top = 7.dp, bottom = 7.dp),

@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -39,6 +40,7 @@ import androidx.compose.material.icons.rounded.Brush
 import androidx.compose.material.icons.rounded.InstallMobile
 import androidx.compose.material.icons.rounded.Movie
 import androidx.compose.material.icons.rounded.MusicNote
+import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.PictureAsPdf
 import androidx.compose.material.icons.rounded.TableChart
@@ -54,7 +56,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -77,11 +78,12 @@ import com.blacklabs.linkbin.ui.common.ChatMark
 import com.blacklabs.linkbin.data.FileEntity
 import com.blacklabs.linkbin.data.LinkEntity
 import com.blacklabs.linkbin.ui.common.Favicon
+import com.blacklabs.linkbin.ui.common.LogoTitle
+import com.blacklabs.linkbin.ui.common.ProfileAvatar
 import com.blacklabs.linkbin.ui.common.sizeText
 import com.blacklabs.linkbin.ui.files.KindStyle
 import com.blacklabs.linkbin.ui.theme.Cat
 import com.blacklabs.linkbin.ui.theme.LocalLook
-import kotlinx.coroutines.launch
 import java.io.File
 
 /** Actions on Home that need a system picker; MainActivity owns the pickers. */
@@ -127,7 +129,6 @@ fun HomeScreen(vm: VaultViewModel, padding: PaddingValues, actions: HomeActions)
     var bell by remember { mutableStateOf(false) }
     val listState = rememberLazyListState()
     androidx.compose.runtime.LaunchedEffect(Unit) { vm.refreshBackups() }
-    val co = rememberCoroutineScope()
     val active = links.filter { !it.archived }
     fun n(vararg k: String) = files.count { it.kind in k }
     val sections = prefs.homeSections.split(',').map { it.trim() }.filter { it.isNotEmpty() }.distinct()
@@ -163,13 +164,27 @@ fun HomeScreen(vm: VaultViewModel, padding: PaddingValues, actions: HomeActions)
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         item {
-            HomeTopBar(
-                vm.auth.account, badge = vm.clipUrl != null || com.blacklabs.linkbin.notify.Inbox.version.intValue >= 0 && com.blacklabs.linkbin.notify.Inbox.unread(ctx) > 0,
-                onSearch = { co.launch { listState.animateScrollToItem(1) } },
-                onBell = { vm.page = com.blacklabs.linkbin.Page.INBOX },
-                onProfile = { vm.page = if (vm.auth.account == null) Page.AUTH else Page.ACCOUNT },
-                customTitle = !(head.header == "default" && head.title.isBlank() && head.subtitle.isBlank())
-            )
+            // Header without a search icon: the search bar directly below is
+            // the one search entry point (typing filters inline, submit opens
+            // matching links). The old header icon only scrolled to that bar,
+            // and this header is not sticky, so it was only ever visible when
+            // the bar already was.
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                if (!(head.header == "default" && head.title.isBlank() && head.subtitle.isBlank())) {
+                    com.blacklabs.linkbin.ui.common.TabTitle("LinkBin", Modifier.weight(1f).padding(end = 8.dp))
+                } else {
+                    val compact = screen < 365
+                    LogoTitle(Modifier.weight(1f), logo = if (compact) 44.dp else 54.dp, titleSize = if (compact) 20 else 24)
+                }
+                RoundIcon(
+                    Icons.Rounded.Notifications, "Notifications",
+                    badge = vm.clipUrl != null || com.blacklabs.linkbin.notify.Inbox.version.intValue >= 0 && com.blacklabs.linkbin.notify.Inbox.unread(ctx) > 0
+                ) { vm.page = Page.INBOX }
+                Spacer(Modifier.width(8.dp))
+                ProfileAvatar(vm.auth.account, 42.dp) {
+                    vm.page = if (vm.auth.account == null) Page.AUTH else Page.ACCOUNT
+                }
+            }
         }
         item {
             Box {

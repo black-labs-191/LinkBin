@@ -11,7 +11,6 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.view.ViewGroup
-import androidx.activity.compose.BackHandler
 import androidx.annotation.OptIn
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -115,7 +114,7 @@ fun VideoPlayerScreen(vm: VaultViewModel, file: FileEntity, playlist: List<FileE
         player.addListener(l)
         onDispose { player.removeListener(l); player.release() }
     }
-    BackHandler { onClose() }
+    com.blacklabs.linkbin.InnerBackHandler { onClose() }
     val current = list.getOrNull(index) ?: file
     Box(Modifier.fillMaxSize().background(Color.Black)) {
         AndroidView(
@@ -177,7 +176,7 @@ fun AudioPlayerScreen(vm: VaultViewModel, file: FileEntity, playlist: List<FileE
     LaunchedEffect(Unit) {
         while (true) { pos = player.currentPosition; dur = player.duration.coerceAtLeast(0L); delay(300) }
     }
-    BackHandler { onClose() }
+    com.blacklabs.linkbin.InnerBackHandler { onClose() }
     val current = list.getOrNull(index) ?: file
     var toneAsk by remember { mutableStateOf(false) }
     if (toneAsk) RingtoneDialog(vm, current) { toneAsk = false }

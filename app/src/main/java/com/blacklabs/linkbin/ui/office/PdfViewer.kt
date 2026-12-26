@@ -11,7 +11,6 @@ import android.print.PrintDocumentAdapter
 import android.print.PrintDocumentInfo
 import android.print.PrintManager
 import android.util.LruCache
-import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -379,7 +378,7 @@ fun PdfViewer(vm: VaultViewModel, file: FileEntity, onClose: () -> Unit) {
         co.launch { listState.scrollToItem(i.coerceIn(pages.indices)) }
     }
 
-    BackHandler { if (annotate != null) annotate = null else if (edited) confirmExit = true else onClose() }
+    com.blacklabs.linkbin.InnerBackHandler { if (annotate != null) annotate = null else if (ribbonTab != "Home") ribbonTab = "Home" else if (edited) confirmExit = true else onClose() }
 
     val accent = OfficePalette.Pdf
     val curPage = if (pages.isEmpty()) 0 else listState.firstVisibleItemIndex.coerceIn(pages.indices)
@@ -857,7 +856,7 @@ private fun AnnotatePage(src: PdfSource, item: PageItem, onCancel: () -> Unit, o
     val state = remember { MarkupState() }
     val img by produceState<Bitmap?>(null, item.index) { value = src.bitmap(item.index, 1400) }
     val cs = MaterialTheme.colorScheme
-    BackHandler { onCancel() }
+    com.blacklabs.linkbin.InnerBackHandler { onCancel() }
     Column(Modifier.fillMaxSize().background(Color(0xFF1E2128)).statusBarsPadding().navigationBarsPadding()) {
         Row(Modifier.fillMaxWidth().background(OfficePalette.Pdf).padding(horizontal = 8.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             TextButton(onClick = onCancel) { Text("Cancel", color = Color.White) }

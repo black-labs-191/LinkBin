@@ -8,7 +8,6 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import android.provider.Settings
-import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.RepeatMode
@@ -128,10 +127,11 @@ fun NetworkScreen(vm: VaultViewModel) {
     val ctx = LocalContext.current
     val prefs = vm.prefs
     var tab by remember { mutableIntStateOf(0) }
-    BackHandler { vm.page = null }
+    val shellBack = com.blacklabs.linkbin.ui.nav.LocalShellBack.current
+    com.blacklabs.linkbin.InnerBackHandler(tab != 0) { tab = 0 }
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
-            PageHeader("Network lab", NetInfo.type(ctx) + (if (NetInfo.type(ctx) == "Mobile data") " · " + NetInfo.mobileGen(ctx) else ""), onBack = { vm.page = null })
+            PageHeader("Network lab", NetInfo.type(ctx) + (if (NetInfo.type(ctx) == "Mobile data") " · " + NetInfo.mobileGen(ctx) else ""), onBack = { if (tab != 0) tab = 0 else shellBack?.invoke() })
             ScrollableTabRow(selectedTabIndex = tab, edgePadding = 12.dp) {
                 listOf("Speed test", "Network", "Signal", "Tools", "History").forEachIndexed { i, t -> Tab(selected = tab == i, onClick = { tab = i }, text = { Text(t) }) }
             }
@@ -637,7 +637,14 @@ private fun InfoTab(vm: VaultViewModel) {
     val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { tick++ }
     var where by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
     LaunchedEffect(tick) { where = SpeedTest.whereAmI() }
-    val loc = granted(ctx, Manifest.permission.ACCESS_FINE_LOCATION); val phone = granted(ctx, Manifest.permission.READ_PHONE_STATE)
+    // Granted in Android Settings instead of the dialog? Re-read on resume
+    // so the "needs location / phone access" prompts don't go stale.
+    val (loc, _) = com.blacklabs.linkbin.ui.common.rememberSystemSetting {
+        granted(ctx, Manifest.permission.ACCESS_FINE_LOCATION)
+    }
+    val (phone, _) = com.blacklabs.linkbin.ui.common.rememberSystemSetting {
+        granted(ctx, Manifest.permission.READ_PHONE_STATE)
+    }
     LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item { key(tick) { InfoCard("Connection", Icons.Rounded.Hub, Color(0xFF12857A), NetInfo.connection(ctx)) } }
         item {

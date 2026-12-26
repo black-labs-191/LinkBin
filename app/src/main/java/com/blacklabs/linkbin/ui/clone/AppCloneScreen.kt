@@ -1,6 +1,11 @@
 package com.blacklabs.linkbin.ui.clone
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -13,6 +18,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -21,8 +27,10 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Check
@@ -32,6 +40,8 @@ import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.ErrorOutline
+import androidx.compose.material.icons.rounded.ExpandLess
+import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.InstallMobile
 import androidx.compose.material.icons.rounded.Layers
@@ -52,6 +62,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -62,7 +73,10 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -84,6 +98,8 @@ import com.blacklabs.linkbin.ui.common.AlertDialog
 import com.blacklabs.linkbin.ui.common.ConfirmDialog
 import com.blacklabs.linkbin.ui.common.Icon
 import com.blacklabs.linkbin.ui.common.IconPickerDialog
+import com.blacklabs.linkbin.ui.common.OnResumeEffect
+import com.blacklabs.linkbin.ui.common.rememberSystemSetting
 import com.blacklabs.linkbin.ui.common.SingleInputDialog
 import com.blacklabs.linkbin.ui.common.sizeText
 import kotlinx.coroutines.Dispatchers
@@ -141,11 +157,29 @@ fun AppCloneScreen(vm: VaultViewModel, padding: PaddingValues) {
     val registryJson = vm.prefs.custom(CloneEngine.REGISTRY_KEY, "")
     val clones = remember(registryJson) { CloneEngine.load(vm.prefs) }
     val cloneCounts = remember(clones) { clones.groupingBy { it.sourcePackage }.eachCount() }
-    val cloneInstalled = remember(clones, refreshTick) {
+    var resumeTick by remember { mutableIntStateOf(0) }
+    val cloneInstalled = remember(clones, refreshTick, resumeTick) {
         clones.associate { it.id to (AppScanner.isInstalled(ctx, it.clonePackage) != null) }
     }
     val cloneStorage = remember(clones, refreshTick) { clones.sumOf { it.apkSize } }
-    val canInstall = remember(refreshTick) { InstallQueue.canInstall(ctx) }
+    // Live, not remember(refreshTick): returning from Android's "Install
+    // unknown apps" setting must clear the banner at once. This re-reads
+    // canRequestPackageInstalls() on every ON_RESUME; the banner's Refresh
+    // button calls refreshCanInstall() as a manual fallback.
+    val (canInstall, refreshCanInstall) = rememberSystemSetting { InstallQueue.canInstall(ctx) }
+    // Same stale-state trap for the setup steps: microG / Google sign-in /
+    // a clone installed from Android's installer all change while LinkBin
+    // is in the background, so re-check them on resume too.
+    OnResumeEffect {
+        resumeTick++
+        scope.launch {
+            val (status, account) = withContext(Dispatchers.IO) {
+                MicroG.status(ctx) to (MicroG.visibleGoogleAccountCount(ctx) > 0)
+            }
+            micro = status
+            accountVisible = account
+        }
+    }
     val jobs = CloneEngine.jobs
 
     val googleConfirmed = vm.prefs.custom(GOOGLE_READY_KEY, "") == "1"
@@ -240,7 +274,7 @@ fun AppCloneScreen(vm: VaultViewModel, padding: PaddingValues) {
                     micro!!.hasGoogleCore -> "Google sign-in via Play services"
                     else -> "Google services not set up yet"
                 },
-                onRefresh = { refreshTick++ }
+                onRefresh = { refreshTick++; refreshCanInstall() }
             )
         }
 
@@ -273,10 +307,28 @@ fun AppCloneScreen(vm: VaultViewModel, padding: PaddingValues) {
                             color = MaterialTheme.colorScheme.onErrorContainer,
                             modifier = Modifier.padding(top = 6.dp)
                         )
-                        Button(
-                            onClick = { InstallQueue.askPermission(ctx) },
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
                             modifier = Modifier.padding(top = 12.dp)
-                        ) { Text("Open setting") }
+                        ) {
+                            Button(onClick = { InstallQueue.askPermission(ctx) }) {
+                                Text("Open setting")
+                            }
+                            TextButton(onClick = { refreshCanInstall() }) {
+                                Icon(
+                                    Icons.Rounded.Refresh, null,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Text("  Refresh")
+                            }
+                        }
+                        Text(
+                            "Already allowed it? This banner clears by itself " +
+                                "when you come back — or tap Refresh.",
+                            fontSize = 12.sp,
+                            color = MaterialTheme.colorScheme.onErrorContainer,
+                            modifier = Modifier.padding(top = 4.dp)
+                        )
                     }
                 }
             }
@@ -349,7 +401,7 @@ fun AppCloneScreen(vm: VaultViewModel, padding: PaddingValues) {
                             vm.say("microG core is not installed")
                         }
                     },
-                    onRefresh = { refreshTick++ }
+                    onRefresh = { refreshTick++; refreshCanInstall() }
                 )
             }
         }
@@ -687,11 +739,14 @@ fun AppCloneScreen(vm: VaultViewModel, padding: PaddingValues) {
         ConfirmDialog(
             title = "Delete this clone record?",
             message = "This removes \"${record.name}\" from My clones and deletes its " +
-                (if (record.isSplitClone) {
-                    "built APK set (base + ${record.splitCount} splits, " +
-                        "${sizeText(record.apkSize)}). "
-                } else {
-                    "built APK (${sizeText(record.apkSize)}). "
+                (when {
+                    record.merged ->
+                        "built merged APK (base + ${record.sourceSplitCount} splits " +
+                            "in one file, ${sizeText(record.apkSize)}). "
+                    record.isSplitClone ->
+                        "built APK set (base + ${record.splitCount} splits, " +
+                            "${sizeText(record.apkSize)}). "
+                    else -> "built APK (${sizeText(record.apkSize)}). "
                 }) +
                 "The installed clone itself is not uninstalled, and its data " +
                 "is not touched.",
@@ -1004,7 +1059,7 @@ private fun JobCard(job: CloneJob, onDismiss: () -> Unit) {
                     Text(
                         stageLabel +
                             (if (job.splitCount > 0) {
-                                " · base + ${job.splitCount} splits"
+                                " · base + ${job.splitCount} splits → one merged APK"
                             } else {
                                 ""
                             }) +
@@ -1039,12 +1094,25 @@ private fun JobCard(job: CloneJob, onDismiss: () -> Unit) {
             )
             if (job.stage == CloneStage.FAILED) {
                 Text(
-                    "Your original app was not changed. If the reason above is " +
+                    "Your original app was not changed. The message above " +
+                        "includes Android's exact install result (status code " +
+                        "and message) when Android gave one. If the reason is " +
                         "temporary (storage, install permission), fix it and clone again.",
                     fontSize = 12.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(top = 4.dp)
                 )
+                val clipboard = LocalClipboardManager.current
+                TextButton(
+                    onClick = { clipboard.setText(AnnotatedString(job.message)) },
+                    modifier = Modifier.padding(top = 2.dp)
+                ) {
+                    Icon(
+                        Icons.Rounded.ContentCopy, null,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Text("  Copy exact result")
+                }
             }
         }
     }
@@ -1101,7 +1169,7 @@ private fun EmptyClones(onStart: () -> Unit) {
             Text(
                 "Clone WhatsApp for a second number, or any app for a second " +
                     "account. Split apps (WhatsApp, Facebook, Messenger…) are " +
-                    "cloned as a full set. You can make as many clones as you " +
+                    "merged into one APK and cloned. You can make as many clones as you " +
                     "like — each one keeps its own login and data.",
                 fontSize = 13.sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -1188,7 +1256,12 @@ private fun CloneRecordCard(
                 verticalArrangement = Arrangement.spacedBy(8.dp),
                 modifier = Modifier.padding(top = 12.dp)
             ) {
-                if (record.isSplitClone) {
+                if (record.merged) {
+                    CloneMetaChip(
+                        Icons.Rounded.Layers,
+                        "Merged · base + ${record.sourceSplitCount} splits in one APK"
+                    )
+                } else if (record.isSplitClone) {
                     CloneMetaChip(
                         Icons.Rounded.Layers,
                         "Base + ${record.splitCount} splits"
@@ -1201,6 +1274,14 @@ private fun CloneRecordCard(
                 CloneMetaChip(
                     null,
                     "Made ${cloneDateFmt.format(Date(record.createdAt))}"
+                )
+            }
+            if (record.mergeNote.isNotBlank()) {
+                Text(
+                    record.mergeNote,
+                    fontSize = 12.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 8.dp)
                 )
             }
             if (!record.labelApplied) {
@@ -1385,6 +1466,13 @@ private fun AppCloneRow(
     }
 }
 
+/**
+ * Compact clone confirmation: icon + name first, three short facts, and the full
+ * honest warnings behind "Details". The old version stacked every warning as one
+ * non-scrolling wall of text that was clipped above the buttons. Content scrolls
+ * inside a screen-relative cap; Cancel / Create clone stay fixed below it, so
+ * nothing is unreachable at large font scale or in a short window.
+ */
 @Composable
 private fun CloneDialog(
     app: AppInfo,
@@ -1401,37 +1489,63 @@ private fun CloneDialog(
     }
     var iconKey by remember(app.pkg) { mutableStateOf("") }
     var pickingIcon by remember { mutableStateOf(false) }
+    var showDetails by remember(app.pkg) { mutableStateOf(false) }
+    val cs = MaterialTheme.colorScheme
+    val contentMaxHeight = minOf(520f, LocalConfiguration.current.screenHeightDp * 0.55f).dp
+    val isWhatsApp = app.pkg == "com.whatsapp" || app.pkg == "com.whatsapp.w4b"
 
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Clone ${app.label}?") },
         text = {
-            Column {
+            Column(
+                Modifier.heightIn(max = contentMaxHeight)
+                    .verticalScroll(rememberScrollState())
+            ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     if (iconKey.isNotBlank()) {
                         Box(
-                            Modifier.size(52.dp).clip(RoundedCornerShape(15.dp))
-                                .background(MaterialTheme.colorScheme.surfaceVariant),
+                            Modifier.size(56.dp).clip(RoundedCornerShape(16.dp))
+                                .background(cs.surfaceVariant),
                             contentAlignment = Alignment.Center
                         ) {
                             AsyncImage(
                                 model = IconCatalog.assetUri(iconKey),
                                 contentDescription = null,
                                 contentScale = ContentScale.Fit,
-                                modifier = Modifier.size(40.dp)
+                                modifier = Modifier.size(44.dp)
                             )
                         }
                     } else {
-                        AppIcon(app.pkg, null, 52.dp)
+                        AppIcon(app.pkg, null, 56.dp)
                     }
-                    Column(Modifier.padding(start = 12.dp)) {
-                        TextButton(onClick = { pickingIcon = true }) {
-                            Text("Choose a different icon")
-                        }
-                        if (iconKey.isNotBlank()) {
-                            TextButton(onClick = { iconKey = "" }) {
-                                Text("Use original icon")
-                            }
+                    Column(Modifier.weight(1f).padding(start = 14.dp)) {
+                        Text(
+                            app.label,
+                            fontSize = 17.sp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            app.pkg,
+                            fontSize = 12.sp,
+                            color = cs.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+                Row(
+                    Modifier.padding(top = 2.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    TextButton(onClick = { pickingIcon = true }) {
+                        Text("Choose a different icon")
+                    }
+                    if (iconKey.isNotBlank()) {
+                        TextButton(onClick = { iconKey = "" }) {
+                            Text("Use original icon")
                         }
                     }
                 }
@@ -1440,36 +1554,98 @@ private fun CloneDialog(
                     onValueChange = { name = it },
                     label = { Text("Clone name") },
                     singleLine = true,
-                    modifier = Modifier.fillMaxWidth().padding(top = 10.dp)
+                    modifier = Modifier.fillMaxWidth()
                 )
-                CloneEngine.compatibilityNote(app)?.let { note ->
+                Spacer(Modifier.height(14.dp))
+                CloneBullet(
+                    Icons.Rounded.CheckCircle, cs.primary,
+                    if (app.hasSplits)
+                        "New copy (base + ${app.splitPaths.size} splits) with empty " +
+                            "data and its own login — your original is not touched."
+                    else
+                        "New copy with empty data and its own login — " +
+                            "your original is not touched."
+                )
+                CloneBullet(
+                    Icons.Rounded.Warning, cs.error,
+                    if (isWhatsApp)
+                        "Verify with a second number you can afford to lose — " +
+                            "not your main number."
+                    else
+                        "Signed by LinkBin, not ${app.label}'s developer — " +
+                            "some apps refuse clones."
+                )
+                CloneBullet(
+                    Icons.Rounded.Info, cs.primary,
+                    when {
+                        microStatus == null -> "Checking Google services for the clone…"
+                        microStatus.hasMicroGCore ->
+                            "Google sign-in in the clone goes through microG."
+                        microStatus.hasGoogleCore ->
+                            "Google sign-in in the clone uses this phone's Play services."
+                        microStatus.needsMicroG ->
+                            "No Google services yet — sign-in won't work until Step 1."
+                        else -> "Google sign-in in the clone may or may not work."
+                    }
+                )
+                Row(
+                    Modifier.fillMaxWidth().padding(top = 6.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .clickable { showDetails = !showDetails }
+                        .padding(vertical = 10.dp, horizontal = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
                     Text(
-                        note,
-                        fontSize = 13.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(top = 12.dp)
+                        "Details & honest limits",
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = cs.primary,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Icon(
+                        if (showDetails) Icons.Rounded.ExpandLess
+                        else Icons.Rounded.ExpandMore,
+                        contentDescription = if (showDetails) "Hide details" else "Show details",
+                        tint = cs.primary,
+                        modifier = Modifier.size(22.dp)
                     )
                 }
-                Text(
-                    MicroG.cloneSignInNote(microStatus),
-                    fontSize = 13.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(top = 10.dp)
-                )
-                Text(
-                    "What happens:\n" +
-                        "• A new app installs next to ${app.label}, with empty data " +
-                        "and its own login. Your original is not touched.\n" +
-                        "• Android asks you to confirm the install.\n" +
-                        "• The name and icon you pick show in LinkBin; on the " +
-                        "launcher the clone may keep the original name and icon.\n" +
-                        "• The clone is signed by LinkBin, not by ${app.label}'s " +
-                        "developer, so apps that check their signature may refuse " +
-                        "to run as clones.",
-                    fontSize = 13.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(top = 12.dp)
-                )
+                AnimatedVisibility(
+                    visible = showDetails,
+                    enter = expandVertically() + fadeIn(),
+                    exit = shrinkVertically() + fadeOut()
+                ) {
+                    Column {
+                        CloneEngine.compatibilityNote(app)?.let { note ->
+                            Text(
+                                note,
+                                fontSize = 13.sp,
+                                color = cs.onSurfaceVariant,
+                                modifier = Modifier.padding(top = 4.dp)
+                            )
+                        }
+                        Text(
+                            MicroG.cloneSignInNote(microStatus),
+                            fontSize = 13.sp,
+                            color = cs.onSurfaceVariant,
+                            modifier = Modifier.padding(top = 10.dp)
+                        )
+                        Text(
+                            "What happens:\n" +
+                                "• A new app installs next to ${app.label}, with empty data " +
+                                "and its own login. Your original is not touched.\n" +
+                                "• Android asks you to confirm the install.\n" +
+                                "• The name and icon you pick show in LinkBin; on the " +
+                                "launcher the clone may keep the original name and icon.\n" +
+                                "• The clone is signed by LinkBin, not by ${app.label}'s " +
+                                "developer, so apps that check their signature may refuse " +
+                                "to run as clones.",
+                            fontSize = 13.sp,
+                            color = cs.onSurfaceVariant,
+                            modifier = Modifier.padding(top = 12.dp)
+                        )
+                    }
+                }
             }
         },
         confirmButton = {
@@ -1490,5 +1666,26 @@ private fun CloneDialog(
             initialQuery = app.label,
             onDismiss = { pickingIcon = false }
         ) { key, _ -> iconKey = key }
+    }
+}
+
+@Composable
+private fun CloneBullet(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    tint: Color,
+    text: String
+) {
+    Row(
+        Modifier.fillMaxWidth().padding(bottom = 10.dp),
+        verticalAlignment = Alignment.Top
+    ) {
+        Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(19.dp))
+        Text(
+            text,
+            fontSize = 13.5.sp,
+            lineHeight = 18.sp,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.weight(1f).padding(start = 10.dp)
+        )
     }
 }

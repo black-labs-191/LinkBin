@@ -18,7 +18,6 @@ import android.text.style.TypefaceSpan
 import android.text.style.UnderlineSpan
 import android.view.Gravity
 import android.widget.EditText
-import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Canvas
@@ -553,7 +552,7 @@ fun DocEditor(vm: VaultViewModel, file: FileEntity, onClose: () -> Unit) {
     }
     fun actualSizeZoom(): Float = (pageW / 1440f * 96f / (canvasWdp - 28f).coerceAtLeast(120f)).coerceIn(0.35f, 3f)
 
-    BackHandler { if (dirty) confirmExit = true else onClose() }
+    com.blacklabs.linkbin.InnerBackHandler { if (ribbonTab != "Home") ribbonTab = "Home" else if (dirty) confirmExit = true else onClose() }
 
     val accent = OfficePalette.Word
     val rich = isDocx || isRtf

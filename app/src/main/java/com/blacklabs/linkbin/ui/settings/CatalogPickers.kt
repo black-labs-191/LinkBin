@@ -167,6 +167,8 @@ fun TileBubblePicker(prefs: Prefs, initial: String = "tile.all", close: () -> Un
                         }
                     }
                 }
+                AutoChangeBar(prefs, when (group) { 1 -> "pinned"; 2 -> "bubbles"; else -> "tiles" })
+                Spacer(Modifier.height(6.dp))
                 val fallback = if (individual) "inherit" else "theme"
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(

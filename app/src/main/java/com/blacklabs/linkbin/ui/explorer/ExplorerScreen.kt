@@ -1,6 +1,5 @@
 package com.blacklabs.linkbin.ui.explorer
 
-import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.animateFloatAsState
@@ -21,11 +20,13 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -74,6 +75,8 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -145,6 +148,7 @@ fun ExplorerScreen(vm: VaultViewModel) {
     var searchQ by remember { mutableStateOf<String?>(null) }
     var filter by remember { mutableStateOf("All") }
     var sortMenu by remember { mutableStateOf(false) }
+    var placesMenu by remember { mutableStateOf(false) }
     var ask by remember { mutableStateOf<String?>(null) }   // newfolder · newfile · rename · zip · delete · info
     var archive by remember { mutableStateOf<File?>(null) }
     val bookmarks = prefs.custom("fx.bookmarks", "").split('\n').filter { it.isNotBlank() }
@@ -216,6 +220,11 @@ fun ExplorerScreen(vm: VaultViewModel) {
             kind = null
         } else activeB = false
     }
+    /** Basic/Advanced switch, shared by the top bar (home/kinds) and the slim toolbar (folders). */
+    fun setMode(k: String) {
+        mode = k; prefs.saveCustom("fx.mode", k)
+        if (k == "advanced" && path == null) go(tabs.getOrNull(tabIndex) ?: root)
+    }
     fun swapPanes() {
         val p = path ?: root
         path = pathB; pathB = p
@@ -281,16 +290,29 @@ fun ExplorerScreen(vm: VaultViewModel) {
             else -> if (!FileOps.openWith(ctx, f)) vm.say("No app can open this file")
         }
     }
-    BackHandler {
-        when {
-            curSel().isNotEmpty() -> setSel(emptySet())
-            searchQ != null -> searchQ = null
-            kind != null -> kind = null
-            curPath() != null && curPath() != root -> go(File(curPath()!!).parent)
-            curPath() == root && mode == "basic" && !dual -> go(null)
-            else -> vm.page = null
-        }
+    // One level per Back: selection, search, category, filter, up one folder,
+    // basic-mode home; at the explorer root the handler disables itself and the
+    // shell pops to the previous page (or the tab) instead of dropping the chain.
+    val shellBack = com.blacklabs.linkbin.ui.nav.LocalShellBack.current
+    fun explorerBack(): Boolean = when (
+        com.blacklabs.linkbin.ui.nav.explorerBackAction(
+            selectionActive = curSel().isNotEmpty(), searchOpen = searchQ != null,
+            kindOpen = kind != null, filterActive = filter != "All",
+            path = curPath(), root = root, basicMode = mode == "basic", dualPane = dual
+        )
+    ) {
+        com.blacklabs.linkbin.ui.nav.ExplorerBackAction.CLEAR_SELECTION -> { setSel(emptySet()); true }
+        com.blacklabs.linkbin.ui.nav.ExplorerBackAction.CLOSE_SEARCH -> { searchQ = null; true }
+        com.blacklabs.linkbin.ui.nav.ExplorerBackAction.CLEAR_KIND -> { kind = null; true }
+        com.blacklabs.linkbin.ui.nav.ExplorerBackAction.CLEAR_FILTER -> { filter = "All"; true }
+        com.blacklabs.linkbin.ui.nav.ExplorerBackAction.UP_FOLDER -> { go(File(curPath()!!).parent); true }
+        com.blacklabs.linkbin.ui.nav.ExplorerBackAction.TO_BASIC_HOME -> { go(null); true }
+        com.blacklabs.linkbin.ui.nav.ExplorerBackAction.DELEGATE -> false
     }
+    com.blacklabs.linkbin.InnerBackHandler(
+        enabled = curSel().isNotEmpty() || searchQ != null || kind != null || filter != "All" ||
+            (curPath() != null && curPath() != root) || (curPath() == root && mode == "basic" && !dual)
+    ) { explorerBack() }
 
     archive?.let { a ->
         val fe = FileEntity(id = -1, name = a.name, path = a.path, mime = FileOps.mimeOf(a), size = a.length(), kind = "archive")
@@ -364,10 +386,103 @@ fun ExplorerScreen(vm: VaultViewModel) {
     Surface(Modifier.fillMaxSize(), color = theme.bg) {
       Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
-            // One header block on the theme's chrome surface: title/mode row, then the
-            // path pill (breadcrumb or search) — no separate light header + dark path bars.
+            // ONE slim chrome bar. Inside a folder it carries everything the old
+            // title row + breadcrumb row + places row did: back, up, the
+            // breadcrumb (last crumb = folder title) or search field, places
+            // menu, search toggle and overflow. Basic/Advanced and the counts
+            // move to the slim toolbar under it; themes stay in the overflow
+            // and FAB menus. Without a path (Basic home, kinds, access gate)
+            // the same bar shows title + subtitle, themes and the mode toggle.
             Column(Modifier.fillMaxWidth().background(fxChromeBrush(theme))) {
-                FxTopBar(
+                if (access && curPath() != null && kind == null) {
+                    Row(
+                        Modifier.fillMaxWidth().padding(start = 2.dp, end = 4.dp, top = 3.dp, bottom = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                    ) {
+                        IconButton(
+                            onClick = { if (!explorerBack()) shellBack?.invoke() },
+                            modifier = Modifier.size(34.dp)
+                        ) {
+                            Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back",
+                                Modifier.size(20.dp), tint = theme.onHeader)
+                        }
+                        FxChromeButton(theme, Icons.Rounded.ArrowUpward, "Up one folder") { goUp() }
+                        Box(
+                            Modifier.weight(1f).clip(RoundedCornerShape(12.dp))
+                                .background(theme.onHeader.copy(alpha = 0.12f))
+                                .border(1.dp, theme.onHeader.copy(alpha = 0.14f), RoundedCornerShape(12.dp))
+                        ) {
+                            if (searchQ != null) TextField(
+                                value = searchQ ?: "",
+                                onValueChange = { searchQ = it },
+                                singleLine = true,
+                                placeholder = {
+                                    Text("Search in ${dir.name.ifBlank { "storage" }} and below",
+                                        color = theme.onHeader.copy(alpha = 0.60f), fontSize = 13.sp,
+                                        maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                },
+                                leadingIcon = {
+                                    Icon(Icons.Rounded.Search, null, Modifier.size(17.dp),
+                                        tint = theme.onHeader.copy(alpha = 0.75f))
+                                },
+                                trailingIcon = {
+                                    if (!searchQ.isNullOrEmpty()) IconButton(onClick = { searchQ = "" }) {
+                                        Icon(Icons.Rounded.Close, "Clear search", Modifier.size(17.dp),
+                                            tint = theme.onHeader.copy(alpha = 0.75f))
+                                    }
+                                },
+                                textStyle = androidx.compose.ui.text.TextStyle(color = theme.onHeader, fontSize = 13.5.sp),
+                                colors = TextFieldDefaults.colors(
+                                    focusedContainerColor = Color.Transparent,
+                                    unfocusedContainerColor = Color.Transparent,
+                                    focusedIndicatorColor = Color.Transparent,
+                                    unfocusedIndicatorColor = Color.Transparent,
+                                    cursorColor = theme.accent
+                                ),
+                                // Fixed height scaled by font scale (a bare
+                                // heightIn would let M3's 56dp minimum win);
+                                // grows at large fonts instead of clipping.
+                                modifier = Modifier.fillMaxWidth()
+                                    .height((34 * LocalDensity.current.fontScale.coerceIn(1f, 1.6f)).dp)
+                            ) else BreadcrumbBar(
+                                dir.path, roots,
+                                Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 3.dp),
+                                theme = theme
+                            ) { go(it) }
+                        }
+                        Box {
+                            FxChromeButton(theme, Icons.Rounded.Place, "Places") { placesMenu = true }
+                            DropdownMenu(expanded = placesMenu, onDismissRequest = { placesMenu = false }) {
+                                places.forEach { (label, target) ->
+                                    DropdownMenuItem(
+                                        text = { Text(label) },
+                                        leadingIcon = {
+                                            Icon(
+                                                if (target == root) Icons.Rounded.SdStorage else Icons.Rounded.Folder,
+                                                null, Modifier.size(18.dp)
+                                            )
+                                        },
+                                        trailingIcon = {
+                                            if (dir.path == target) Icon(Icons.Rounded.Check, null, Modifier.size(18.dp))
+                                        },
+                                        onClick = { placesMenu = false; go(target) }
+                                    )
+                                }
+                            }
+                        }
+                        FxChromeButton(theme, Icons.Rounded.Search, "Search here",
+                            active = searchQ != null) {
+                            searchQ = if (searchQ == null) "" else null
+                        }
+                        Box {
+                            IconButton(onClick = { menu = true }, modifier = Modifier.size(34.dp)) {
+                                Icon(Icons.Rounded.MoreVert, "More", Modifier.size(20.dp), tint = theme.onHeader)
+                            }
+                            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) { menuItems() }
+                        }
+                    }
+                } else FxTopBar(
                     theme = theme,
                     title = when {
                         kind != null -> kindLabel(kind!!)
@@ -389,83 +504,10 @@ fun ExplorerScreen(vm: VaultViewModel) {
                         }
                     },
                     mode = mode,
-                    onBack = { vm.page = null },
-                    onMode = { k ->
-                        mode = k; prefs.saveCustom("fx.mode", k)
-                        if (k == "advanced" && path == null) go(tabs.getOrNull(tabIndex) ?: root)
-                    },
+                    onBack = { if (!explorerBack()) shellBack?.invoke() },
+                    onMode = { setMode(it) },
                     onThemes = { showThemes = true }
                 )
-                if (access && curPath() != null && kind == null) {
-                    Row(
-                        Modifier.fillMaxWidth().padding(start = 10.dp, end = 4.dp, bottom = 9.dp, top = 2.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(7.dp)
-                    ) {
-                        Box(
-                            Modifier.size(38.dp).clip(RoundedCornerShape(13.dp))
-                                .background(theme.onHeader.copy(alpha = 0.12f))
-                                .clickable { goUp() },
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(Icons.Rounded.ArrowUpward, "Up one folder",
-                                Modifier.size(18.dp), tint = theme.onHeader)
-                        }
-                        Box(
-                            Modifier.weight(1f).clip(RoundedCornerShape(14.dp))
-                                .background(theme.onHeader.copy(alpha = 0.12f))
-                                .border(1.dp, theme.onHeader.copy(alpha = 0.14f), RoundedCornerShape(14.dp))
-                        ) {
-                            if (searchQ != null) TextField(
-                                value = searchQ ?: "",
-                                onValueChange = { searchQ = it },
-                                singleLine = true,
-                                placeholder = {
-                                    Text("Search in ${dir.name.ifBlank { "storage" }} and below",
-                                        color = theme.onHeader.copy(alpha = 0.60f), fontSize = 13.5.sp)
-                                },
-                                leadingIcon = {
-                                    Icon(Icons.Rounded.Search, null, Modifier.size(18.dp),
-                                        tint = theme.onHeader.copy(alpha = 0.75f))
-                                },
-                                trailingIcon = {
-                                    if (!searchQ.isNullOrEmpty()) IconButton(onClick = { searchQ = "" }) {
-                                        Icon(Icons.Rounded.Close, "Clear search", Modifier.size(18.dp),
-                                            tint = theme.onHeader.copy(alpha = 0.75f))
-                                    }
-                                },
-                                textStyle = androidx.compose.ui.text.TextStyle(color = theme.onHeader, fontSize = 14.sp),
-                                colors = TextFieldDefaults.colors(
-                                    focusedContainerColor = Color.Transparent,
-                                    unfocusedContainerColor = Color.Transparent,
-                                    focusedIndicatorColor = Color.Transparent,
-                                    unfocusedIndicatorColor = Color.Transparent,
-                                    cursorColor = theme.accent
-                                ),
-                                modifier = Modifier.fillMaxWidth().height(44.dp)
-                            ) else BreadcrumbBar(
-                                dir.path, roots,
-                                Modifier.fillMaxWidth().padding(horizontal = 5.dp, vertical = 4.dp),
-                                theme = theme
-                            ) { go(it) }
-                        }
-                        Box(
-                            Modifier.size(38.dp).clip(RoundedCornerShape(13.dp))
-                                .background(if (searchQ != null) theme.accent else theme.onHeader.copy(alpha = 0.12f))
-                                .clickable { searchQ = if (searchQ == null) "" else null },
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(Icons.Rounded.Search, "Search here", Modifier.size(19.dp),
-                                tint = if (searchQ != null) theme.onAccent else theme.onHeader)
-                        }
-                        Box {
-                            IconButton(onClick = { menu = true }, modifier = Modifier.size(38.dp)) {
-                                Icon(Icons.Rounded.MoreVert, "More", Modifier.size(20.dp), tint = theme.onHeader)
-                            }
-                            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) { menuItems() }
-                        }
-                    }
-                }
             }
             if (!access) {
                 Column(Modifier.fillMaxWidth().padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -506,52 +548,73 @@ fun ExplorerScreen(vm: VaultViewModel) {
             kind?.let { k ->
                 val files by produceState<List<File>?>(null, k, refresh) { value = withContext(Dispatchers.IO) { FileOps.byKind(ctx, k) } }
                 Row(verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)) {
-                    IconButton(onClick = { kind = null }) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back", tint = theme.text) }
+                    modifier = Modifier.padding(start = 4.dp, end = 12.dp, top = 2.dp, bottom = 2.dp)) {
+                    IconButton(onClick = { kind = null }, modifier = Modifier.size(34.dp)) {
+                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back", Modifier.size(20.dp), tint = theme.text)
+                    }
                     val kindArt = FxKinds.firstOrNull { it.key == k }
-                    if (kindArt != null) Box(Modifier.size(42.dp).clip(RoundedCornerShape(14.dp))
+                    if (kindArt != null) Box(Modifier.size(32.dp).clip(RoundedCornerShape(11.dp))
                         .background(Brush.linearGradient(listOf(kindArt.color, mix(kindArt.color, Color.Black, 0.30f)))),
                         contentAlignment = Alignment.Center) {
-                        Icon(kindArt.icon, null, tint = Color.White, modifier = Modifier.size(23.dp))
+                        Icon(kindArt.icon, null, tint = Color.White, modifier = Modifier.size(18.dp))
                     }
-                    Column(Modifier.padding(start = 11.dp)) {
-                        Text(files?.let { "${it.size} files on this phone" } ?: "Counting files…",
-                            fontWeight = FontWeight.Bold, fontSize = 14.sp, color = theme.text)
-                        Text("Long-press to select · tap to open",
-                            fontSize = 11.5.sp, color = theme.subText)
-                    }
+                    Text(
+                        (files?.let { "${it.size} files on this phone" } ?: "Counting files…") +
+                            "  ·  Long-press to select · tap to open",
+                        fontWeight = FontWeight.Bold, fontSize = 12.5.sp, color = theme.text,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f).padding(start = 9.dp)
+                    )
                 }
                 val list = files
                 if (list == null) Box(Modifier.fillMaxWidth().padding(40.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = theme.accent) }
-                else FileList(theme, list, curSel(), if (view == "compact") "compact" else if (view == "grid" || k == "image" || k == "video") "grid" else "list", prefs, showParent = true, onTap = { f -> tapFile(f, false) }, onLong = { f -> activeB = false; setSel(curSel() + f.path) }, modifier = Modifier.weight(1f))
+                else FileList(theme, list, curSel(), if (view == "compact") "compact" else if (view == "grid" || k == "image" || k == "video") "grid" else "list", prefs, showParent = true, onTap = { f -> tapFile(f, false) }, onLong = { f -> activeB = false; setSel(curSel() + f.path) }, modifier = Modifier.weight(1f), fabClearance = false)
                 if (curSel().isNotEmpty()) ActionBar(theme, ctx, vm, curSel(), onClear = { setSel(emptySet()) }, onCopy = { clip = curSel().map { File(it) } to false; setSel(emptySet()); vm.say("Copied · open a folder and Paste") },
                     onCut = { clip = curSel().map { File(it) } to true; setSel(emptySet()); vm.say("Cut · open a folder and Paste") }, onDelete = { ask = "delete" },
                     onSelectAll = { setSel((files ?: emptyList()).map { it.path }.toSet()) }, onMore = { ask = it })
                 return@Column
             }
 
-            // Single toolbar row on the list background: Advanced tabs, places, view,
-            // sort and filters as one scrollable strip of theme chips.
+            // One slim toolbar row on the list background: Basic/Advanced (moved
+            // down from the old title row), folder counts + disk (single pane;
+            // dual panes carry counts in their own headers), Advanced tabs,
+            // dual/swap, view, sort and filters — one scrollable strip of chips.
+            // Places live in the chrome bar's places menu, not a chips row.
             Row(
                 Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())
-                    .padding(horizontal = 10.dp, vertical = 7.dp),
+                    .padding(horizontal = 8.dp, vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                horizontalArrangement = Arrangement.spacedBy(5.dp)
             ) {
+                FxModeToggle(theme, mode, onChrome = false) { setMode(it) }
+                if (!dual) {
+                    val counts = headerCounts
+                    Text(
+                        buildString {
+                            if (counts != null) append("${counts.first} folders · ${counts.second} files")
+                            else append(theme.name)
+                            diskText(dir.path)?.let { append(" · Disk $it") }
+                        },
+                        fontSize = 11.sp, color = theme.subText, maxLines = 1,
+                        modifier = Modifier.padding(horizontal = 2.dp)
+                    )
+                }
+                FxChipDivider(theme)
                 if (mode == "advanced" && !dual) {
                     tabs.forEachIndexed { i, tabPath ->
                         Row(
-                            Modifier.height(34.dp).clip(RoundedCornerShape(50))
+                            Modifier.heightIn(min = 30.dp).clip(RoundedCornerShape(50))
                                 .background(if (i == tabIndex) theme.accent else theme.surface)
                                 .border(1.dp, if (i == tabIndex) theme.accent else theme.subText.copy(alpha = 0.28f), RoundedCornerShape(50))
                                 .clickable { tabIndex = i; activeB = false; go(tabs[i]) }
-                                .padding(start = 11.dp, end = 5.dp),
+                                .padding(start = 9.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Icon(Icons.Rounded.Folder, null, Modifier.size(15.dp),
+                            Icon(Icons.Rounded.Folder, null, Modifier.size(14.dp),
                                 tint = if (i == tabIndex) theme.onAccent else theme.accent)
-                            Text(" " + (if (tabPath == root) "Internal" else File(tabPath).name).take(14),
-                                fontSize = 12.5.sp, maxLines = 1,
+                            Text(" " + (if (tabPath == root) "Internal" else File(tabPath).name),
+                                fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.widthIn(max = 110.dp),
                                 fontWeight = if (i == tabIndex) FontWeight.ExtraBold else FontWeight.SemiBold,
                                 color = if (i == tabIndex) theme.onAccent else theme.text)
                             if (tabs.size > 1) Box(
@@ -571,10 +634,8 @@ fun ExplorerScreen(vm: VaultViewModel) {
                     }
                     FxChipDivider(theme)
                 }
-                places.forEach { (label, target) ->
-                    FxChip(theme, dir.path == target, label,
-                        if (target == root) Icons.Rounded.SdStorage else Icons.Rounded.Folder) { go(target) }
-                }
+                FxChip(theme, dual, "Dual pane", Icons.Rounded.ViewColumn) { setDual(!dual) }
+                if (dual) FxChip(theme, false, "Swap", Icons.Rounded.SwapHoriz) { swapPanes() }
                 FxChipDivider(theme)
                 ViewModes.forEach { (key, label) ->
                     FxChip(theme, view == key, label, when (key) {
@@ -682,19 +743,20 @@ fun ExplorerScreen(vm: VaultViewModel) {
                 onDelete = { ask = "delete" },
                 onSelectAll = { setSel(FileOps.list(dir, hidden).map { it.path }.toSet()) }, onMore = { ask = it })
         }
-        // New-action FAB (the old bottom bar is gone; Up/Search/More live in
-        // the top toolbar, Back/Forward/Up/New/Dual also in the overflow).
+        // New-action FAB (no bottom bar; Up/Places/Search/More live in the
+        // chrome bar, Back/Forward/Up/New/Dual also in the overflow). Lists
+        // carry 88dp of bottom content padding so it never covers last rows.
         if (access && curPath() != null && kind == null) Box(
             Modifier.align(Alignment.BottomEnd).navigationBarsPadding()
-                .padding(end = 18.dp, bottom = 18.dp + (if (curSel().isNotEmpty()) 62.dp else 0.dp))
+                .padding(end = 16.dp, bottom = 16.dp + (if (curSel().isNotEmpty()) 62.dp else 0.dp))
         ) {
             Box(
-                Modifier.size(56.dp).shadow(10.dp, RoundedCornerShape(18.dp), clip = false)
-                    .clip(RoundedCornerShape(18.dp))
+                Modifier.size(52.dp).shadow(10.dp, RoundedCornerShape(16.dp), clip = false)
+                    .clip(RoundedCornerShape(16.dp))
                     .background(Brush.linearGradient(listOf(theme.accent, mix(theme.accent, theme.header, 0.35f))))
                     .clickable { addMenu = true },
                 contentAlignment = Alignment.Center
-            ) { Icon(Icons.Rounded.Add, "New", Modifier.size(28.dp), tint = theme.onAccent) }
+            ) { Icon(Icons.Rounded.Add, "New", Modifier.size(26.dp), tint = theme.onAccent) }
             DropdownMenu(expanded = addMenu, onDismissRequest = { addMenu = false }) {
                 DropdownMenuItem(text = { Text("New folder") }, leadingIcon = { Icon(Icons.Rounded.CreateNewFolder, null) },
                     onClick = { addMenu = false; ask = "newfolder" })
@@ -713,7 +775,7 @@ fun ExplorerScreen(vm: VaultViewModel) {
                 count = list.size, cut = cut,
                 destination = curPath()?.let { if (it == root) "Internal" else File(it).name.ifBlank { "Internal" } },
                 modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding()
-                    .padding(start = 12.dp, end = 12.dp, bottom = 86.dp + (if (curSel().isNotEmpty()) 62.dp else 0.dp) + (if (dual && curSel().isNotEmpty()) 48.dp else 0.dp))
+                    .padding(start = 12.dp, end = 12.dp, bottom = 80.dp + (if (curSel().isNotEmpty()) 62.dp else 0.dp) + (if (dual && curSel().isNotEmpty()) 48.dp else 0.dp))
                     .fillMaxWidth(),
                 onCancel = { clip = null },
                 onPaste = { paste(null) }
@@ -883,7 +945,7 @@ private fun PaneView(
         } else FileList(theme, visible, sel, view, prefs, showParent = !query.isNullOrBlank(),
             onTap = onTap, onLong = onLong,
             onUp = if (query.isNullOrBlank() && dir.parent != null) onUp else null,
-            modifier = Modifier.weight(1f))
+            modifier = Modifier.weight(1f), dense = dual)
     }
 }
 
@@ -1356,14 +1418,20 @@ private fun BasicHome(
 /**
  * Dense MT/ZArchiver rows (or grid): themed folder/file art, name, then date + size/item-count.
  * Long-press starts multi-select with checkboxes; [onUp] adds the ".." parent row.
+ * [dense] is the dual-pane half-width layout: smaller row icons, tighter padding
+ * and names allowed two lines so they stay fully readable in half a screen.
+ * [fabClearance] pads the scroll content's bottom so the New FAB never covers
+ * the last rows.
  */
 @Composable
 private fun FileList(
     theme: FxTheme, list: List<File>, selected: Set<String>, view: String, prefs: com.blacklabs.linkbin.data.Prefs,
     showParent: Boolean, onTap: (File) -> Unit, onLong: (File) -> Unit, modifier: Modifier,
-    onUp: (() -> Unit)? = null
+    onUp: (() -> Unit)? = null, dense: Boolean = false, fabClearance: Boolean = true
 ) {
-    if (view == "grid") LazyVerticalGrid(GridCells.Adaptive(100.dp), modifier.fillMaxWidth(), contentPadding = PaddingValues(10.dp),
+    val bottomPad = if (fabClearance) 88.dp else 10.dp
+    if (view == "grid") LazyVerticalGrid(GridCells.Adaptive(100.dp), modifier.fillMaxWidth(),
+        contentPadding = PaddingValues(start = 10.dp, end = 10.dp, top = 10.dp, bottom = bottomPad),
         horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         items(list.size) { i ->
             val f = list[i]
@@ -1395,28 +1463,47 @@ private fun FileList(
                     textAlign = TextAlign.Center, color = theme.subText)
             }
         }
-    } else LazyColumn(modifier.fillMaxWidth(), contentPadding = PaddingValues(horizontal = 6.dp, vertical = 4.dp)) {
+    } else LazyColumn(modifier.fillMaxWidth(),
+        contentPadding = PaddingValues(start = 6.dp, end = 6.dp, top = 4.dp, bottom = bottomPad)) {
         if (onUp != null) item(key = "..parent") {
             val compact = view == "compact"
-            val iconSize = if (compact) 30.dp else theme.density.icon
+            val iconSize = when {
+                compact -> 30.dp
+                dense -> minOf(theme.density.icon, 34.dp)
+                else -> theme.density.icon
+            }
             Row(
                 Modifier.fillMaxWidth().clip(RoundedCornerShape(theme.corner))
                     .clickable { onUp() }
-                    .padding(horizontal = 8.dp, vertical = if (compact) 3.dp else theme.density.rowPad),
+                    .padding(
+                        horizontal = if (dense) 6.dp else 8.dp,
+                        vertical = when {
+                            compact -> 3.dp
+                            dense -> minOf(theme.density.rowPad, 4.dp)
+                            else -> theme.density.rowPad
+                        }
+                    ),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                FxFolderShape(theme, iconSize, Icons.Rounded.ArrowUpward)
-                Column(Modifier.weight(1f).padding(horizontal = 10.dp)) {
-                    Text("..", fontWeight = FontWeight.SemiBold, color = theme.text,
-                        fontSize = if (compact) 13.sp else theme.density.nameSp.sp)
-                    if (!compact) Text("Parent folder", fontSize = 11.sp, color = theme.subText)
+                Box(Modifier.size(iconSize), contentAlignment = Alignment.Center) {
+                    FxFolderShape(theme, iconSize * 0.94f, Icons.Rounded.ArrowUpward)
+                }
+                Column(Modifier.weight(1f).padding(start = if (dense) 8.dp else 10.dp, end = 2.dp)) {
+                    Text("..", fontWeight = FontWeight.SemiBold, color = theme.text, maxLines = 1,
+                        fontSize = if (compact) 13.sp else if (dense) 13.5.sp else theme.density.nameSp.sp)
+                    if (!compact) Text("Parent folder", maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        fontSize = if (dense) 10.5.sp else 11.sp, color = theme.subText)
                 }
             }
         }
         itemsIndexed(list, key = { _, f -> f.path }) { index, f ->
             val sel = f.path in selected
             val compact = view == "compact"
-            val iconSize = if (compact) 30.dp else theme.density.icon
+            val iconSize = when {
+                compact -> 30.dp
+                dense -> minOf(theme.density.icon, 34.dp)
+                else -> theme.density.icon
+            }
             Row(
                 Modifier.fillMaxWidth().clip(RoundedCornerShape(theme.corner))
                     .background(theme.rowColor(index, sel))
@@ -1426,32 +1513,48 @@ private fun FileList(
                         else -> Modifier
                     })
                     .combinedClickable(onClick = { onTap(f) }, onLongClick = { onLong(f) })
-                    .padding(horizontal = 8.dp, vertical = if (compact) 3.dp else theme.density.rowPad),
+                    .padding(
+                        horizontal = if (dense) 6.dp else 8.dp,
+                        vertical = when {
+                            compact -> 3.dp
+                            dense -> minOf(theme.density.rowPad, 4.dp)
+                            else -> theme.density.rowPad
+                        }
+                    ),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                if (f.isDirectory) FxFolderArt(theme, prefs, f, iconSize)
-                else FxFileArt(theme, f, iconSize)
-                Column(Modifier.weight(1f).padding(horizontal = 10.dp)) {
-                    Text(f.name, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                // Fixed icon slot: folder/file/APK art all render inside
+                // this exact box (see FxIconContainer), never outside it.
+                Box(Modifier.size(iconSize), contentAlignment = Alignment.Center) {
+                    if (f.isDirectory) FxFolderArt(theme, prefs, f, iconSize)
+                    else FxFileArt(theme, f, iconSize)
+                }
+                Column(Modifier.weight(1f).padding(start = if (dense) 8.dp else 10.dp, end = 2.dp)) {
+                    // Dual pane: two name lines so long names stay readable in
+                    // half a screen instead of ellipsizing after a few letters.
+                    Text(f.name, maxLines = if (dense) 2 else 1, overflow = TextOverflow.Ellipsis,
                         fontWeight = if (f.isDirectory) FontWeight.SemiBold else FontWeight.Normal,
-                        fontSize = if (compact) 13.sp else theme.density.nameSp.sp, color = theme.text)
+                        fontSize = if (compact) 13.sp else if (dense) 13.5.sp else theme.density.nameSp.sp,
+                        lineHeight = if (dense) 16.sp else TextUnit.Unspecified,
+                        color = theme.text)
                     if (!compact) Text(
-                        fxDate(f.lastModified()) + "   " +
+                        fxDate(f.lastModified()) + (if (dense) " · " else "   ") +
                             (if (f.isDirectory) FileOps.countIn(f).let { if (it == 0) "Empty" else "$it item${if (it == 1) "" else "s"}" } else sizeText(f.length())) +
-                            if (showParent) "   " + (f.parent ?: "") else "",
-                        fontSize = 11.sp, color = theme.subText, maxLines = 1, overflow = TextOverflow.Ellipsis
+                            if (showParent) (if (dense) " · " else "   ") + (f.parent ?: "") else "",
+                        fontSize = if (dense) 10.5.sp else 11.sp, color = theme.subText,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis
                     )
                 }
                 if (compact) Text(
                     if (f.isDirectory) "${FileOps.countIn(f)}" else sizeText(f.length()),
-                    fontSize = 11.sp, color = theme.subText
+                    fontSize = 11.sp, color = theme.subText, maxLines = 1
                 )
                 if (selected.isNotEmpty()) Icon(if (sel) Icons.Rounded.CheckCircle else Icons.Rounded.RadioButtonUnchecked, null,
                     tint = if (sel) theme.accent else theme.subText,
-                    modifier = Modifier.padding(start = 8.dp).size(22.dp))
+                    modifier = Modifier.padding(start = 6.dp).size(if (dense) 20.dp else 22.dp))
             }
             if (theme.rowStyle == FxRowStyle.FLAT || theme.rowStyle == FxRowStyle.STRIPED)
-                Box(Modifier.fillMaxWidth().padding(start = iconSize + 18.dp).height(0.7.dp)
+                Box(Modifier.fillMaxWidth().padding(start = iconSize + if (dense) 14.dp else 18.dp).height(0.7.dp)
                     .background(theme.subText.copy(alpha = 0.16f)))
             else Spacer(Modifier.height(5.dp))
         }

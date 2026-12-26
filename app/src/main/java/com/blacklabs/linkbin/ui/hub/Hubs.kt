@@ -26,6 +26,7 @@ import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -99,6 +100,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -107,6 +109,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
 import com.blacklabs.linkbin.Overlay
+import com.blacklabs.linkbin.R
 import com.blacklabs.linkbin.Page
 import com.blacklabs.linkbin.Tab
 import com.blacklabs.linkbin.VaultViewModel
@@ -130,6 +133,10 @@ private fun ToolCard(t: Tool, favorite: Boolean, toggle: () -> Unit, onPin: (Too
             .background(Brush.horizontalGradient(listOf(mix(t.color, Color.White, 0.35f), t.color, Color.Transparent))))
         Row(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
             if (t.target == "page:CHATS") ChatMark(Modifier.size(58.dp, 50.dp))
+            else if (t.target == "page:WALLPAPERS") Image(
+                painterResource(R.drawable.ic_wallpapers), "Wallpapers logo",
+                Modifier.size(52.dp).clip(RoundedCornerShape(17.dp))
+            )
             else ToolIconTile(t.icon, t.color, 52.dp)
             Box(
                 Modifier.size(36.dp).clip(CircleShape)
@@ -413,7 +420,7 @@ fun MediaScreen(vm: VaultViewModel, padding: PaddingValues, actions: HomeActions
         com.blacklabs.linkbin.ui.common.EdgeScroll(edge.floatValue) { sp -> gridState.scrollBy(sp) }
         var askDelete by remember { mutableStateOf(false) }
         if (selected.isNotEmpty()) {
-            androidx.activity.compose.BackHandler { selected = emptySet() }
+            com.blacklabs.linkbin.InnerBackHandler { selected = emptySet() }
             val sel = media.filter { it.id in selected }
             com.blacklabs.linkbin.ui.common.SelectionBar(
                 count = selected.size, total = media.size,

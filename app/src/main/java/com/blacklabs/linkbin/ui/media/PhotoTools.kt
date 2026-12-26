@@ -10,7 +10,25 @@ import android.graphics.PorterDuff
 import android.graphics.PorterDuffXfermode
 import android.graphics.Rect
 import android.graphics.RectF
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Slider
+import androidx.compose.material3.Text
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -18,10 +36,17 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.SnapshotStateList
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.blacklabs.linkbin.media.ImageOps
 import com.blacklabs.linkbin.media.typefaceFor
 import kotlin.math.cos
@@ -335,4 +360,110 @@ fun EditorLightTheme(content: @Composable () -> Unit) {
         ),
         content = content
     )
+}
+
+
+// ---- shared CapCut-class editor chrome (photo + video) ---------------------
+// Layout rules both editors follow: clean top bar (close / undo / redo /
+// export), canvas centred on the stage, a horizontally scrollable tool rail
+// whose items size to their label (never a fixed width that clips at large
+// font scales), and one tool panel at a time above the rail. Panels scroll
+// internally, so large fonts grow the content, not the clipping.
+
+data class EditorTool(val key: String, val icon: String, val label: String)
+
+/** Round 40dp top-bar / panel button. Disabled state is visibly dimmed and inert. */
+@Composable
+fun EditorIconButton(glyph: String, enabled: Boolean = true, onClick: () -> Unit) {
+    Box(
+        Modifier.size(40.dp).clip(RoundedCornerShape(20.dp))
+            .background(EditorLight.Chip)
+            .border(1.dp, EditorLight.Hairline, RoundedCornerShape(20.dp))
+            .clickable(enabled = enabled, onClick = onClick),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            glyph, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, softWrap = false,
+            color = if (enabled) EditorLight.Ink else EditorLight.Muted.copy(alpha = 0.45f)
+        )
+    }
+}
+
+/** Panel header: back to the tool root, the tool's name, and Done (also root). */
+@Composable
+fun EditorPanelHeader(title: String, onBack: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        EditorIconButton("‹") { onBack() }
+        Text(
+            title, color = EditorLight.Ink, fontSize = 15.sp, fontWeight = FontWeight.Bold,
+            softWrap = false, modifier = Modifier.weight(1f).padding(horizontal = 10.dp)
+        )
+        Text(
+            "Done", color = EditorLight.OnAccent, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+            softWrap = false,
+            modifier = Modifier.clip(RoundedCornerShape(14.dp)).background(EditorLight.Accent)
+                .clickable { onBack() }.padding(horizontal = 16.dp, vertical = 9.dp)
+        )
+    }
+}
+
+/** Scrollable tool rail: every tool reachable, labels never clipped. */
+@Composable
+fun EditorToolRail(tools: List<EditorTool>, selected: String, onSelect: (String) -> Unit) {
+    LazyRow(
+        Modifier.fillMaxWidth().background(EditorLight.Panel).padding(vertical = 6.dp),
+        contentPadding = PaddingValues(horizontal = 10.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
+        items(tools) { tool ->
+            val isSelected = selected == tool.key
+            Column(
+                Modifier.widthIn(min = 64.dp).clip(RoundedCornerShape(16.dp))
+                    .background(if (isSelected) EditorLight.AccentSoft else Color.Transparent)
+                    .clickable { onSelect(tool.key) }
+                    .padding(horizontal = 12.dp, vertical = 7.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Text(
+                    tool.icon, fontSize = 18.sp, softWrap = false,
+                    color = if (isSelected) EditorLight.Accent else EditorLight.Muted
+                )
+                Text(
+                    tool.label, fontSize = 11.sp, softWrap = false,
+                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                    color = if (isSelected) EditorLight.Accent else EditorLight.Muted
+                )
+            }
+        }
+    }
+}
+
+/**
+ * One adjustment slider: label and value on their own row, slider full width
+ * underneath — nothing shares a fixed-width row, so large fonts wrap/scroll
+ * instead of squeezing the track. [onStart] fires once per drag (history).
+ */
+@Composable
+fun EditorSlider(
+    label: String, value: Float, range: ClosedFloatingPointRange<Float>,
+    valueText: String = String.format(java.util.Locale.US, "%.2f", value),
+    onStart: () -> Unit = {}, onChange: (Float) -> Unit, onFinish: () -> Unit = {}
+) {
+    var started by remember { mutableStateOf(false) }
+    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 2.dp)) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text(label, color = EditorLight.Ink, fontSize = 12.sp, fontWeight = FontWeight.Medium,
+                modifier = Modifier.weight(1f))
+            Text(valueText, color = EditorLight.Muted, fontSize = 11.sp, softWrap = false)
+        }
+        Slider(
+            value.coerceIn(range.start, range.endInclusive),
+            { if (!started) { started = true; onStart() }; onChange(it) },
+            valueRange = range, modifier = Modifier.fillMaxWidth().heightIn(min = 32.dp),
+            onValueChangeFinished = { started = false; onFinish() }
+        )
+    }
 }

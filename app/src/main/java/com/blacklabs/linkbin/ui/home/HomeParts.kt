@@ -188,7 +188,7 @@ fun RoundIcon(icon: ImageVector, desc: String, badge: Boolean = false, onClick: 
 
 @Composable
 fun HomeTopBar(
-    account: Account?, badge: Boolean, onSearch: () -> Unit, onBell: () -> Unit, onProfile: () -> Unit,
+    account: Account?, badge: Boolean, onBell: () -> Unit, onProfile: () -> Unit,
     customTitle: Boolean = false
 ) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -197,8 +197,6 @@ fun HomeTopBar(
             val compact = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp < 365
             LogoTitle(Modifier.weight(1f), logo = if (compact) 44.dp else 54.dp, titleSize = if (compact) 20 else 24)
         }
-        RoundIcon(Icons.Rounded.Search, "Search", onClick = onSearch)
-        Spacer(Modifier.width(8.dp))
         RoundIcon(Icons.Rounded.Notifications, "Notifications", badge = badge, onClick = onBell)
         Spacer(Modifier.width(8.dp))
         ProfileAvatar(account, 42.dp, onClick = onProfile)
