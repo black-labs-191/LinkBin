@@ -54,6 +54,13 @@ internal object CloneSigning {
             .setV2SigningEnabled(true)
             .setV3SigningEnabled(true)
             .setV4SigningEnabled(false)
+            // Keep stored entries stored and page-aligned through signing:
+            // without this apksig may rewrite the zip and destroy the
+            // 16 KB alignment native libraries need when the manifest
+            // says extractNativeLibs=false (merged WhatsApp install
+            // failed with "Failed to extract native libraries, res=-2").
+            .setAlignmentPreserved(true)
+            .setLibraryPageAlignmentBytes(16384)
             .setMinSdkVersion(MIN_SDK)
             .build()
             .sign()
@@ -81,6 +88,62 @@ internal object CloneSigning {
             v3 = result.isVerifiedUsingV3Scheme,
             firstIssue = (result.errors + result.warnings).firstOrNull()?.toString()
         )
+    }
+
+    /**
+     * Post-sign layout check: every native library must be STORED with its
+     * data 16 KB-aligned and resources.arsc STORED 4-byte-aligned, or
+     * Android refuses the install (extractNativeLibs=false) or the clone
+     * cannot load native code on open. Returns human-readable problems;
+     * empty means the layout is installable. Pure JVM zip parsing.
+     */
+    fun layoutProblems(apk: File): List<String> {
+        val problems = ArrayList<String>()
+        val bytes = apk.readBytes()
+        fun u16(o: Int) = (bytes[o].toInt() and 0xFF) or ((bytes[o + 1].toInt() and 0xFF) shl 8)
+        fun u32(o: Int): Long =
+            (bytes[o].toLong() and 0xFF) or ((bytes[o + 1].toLong() and 0xFF) shl 8) or
+                ((bytes[o + 2].toLong() and 0xFF) shl 16) or
+                ((bytes[o + 3].toLong() and 0xFF) shl 24)
+        // Central directory is authoritative for method/name/local offset
+        // (local headers may carry zero sizes with a data descriptor).
+        var eocd = -1
+        var i = bytes.size - 22
+        while (i >= 0 && i >= bytes.size - 22 - 65536) {
+            if (u32(i) == 0x06054b50L) { eocd = i; break }
+            i--
+        }
+        if (eocd < 0) return listOf("not a zip/APK (no central directory)")
+        var offset = u32(eocd + 16).toInt()
+        val count = u16(eocd + 10)
+        repeat(count) {
+            if (offset + 46 > bytes.size || u32(offset) != 0x02014b50L) return@repeat
+            val method = u16(offset + 10)
+            val nameLen = u16(offset + 28)
+            val extraLen = u16(offset + 30)
+            val commentLen = u16(offset + 32)
+            val localOffset = u32(offset + 42).toInt()
+            val name = String(bytes, offset + 46, nameLen, Charsets.UTF_8)
+            val isLib = name.startsWith("lib/") && name.endsWith(".so", ignoreCase = true)
+            if (isLib || name == "resources.arsc") {
+                val align = if (isLib) 16384 else 4
+                if (method != 0) {
+                    problems.add("$name is compressed (method $method), must be stored")
+                } else if (localOffset + 30 <= bytes.size &&
+                    u32(localOffset) == 0x04034b50L
+                ) {
+                    val dataStart = localOffset + 30 +
+                        u16(localOffset + 26) + u16(localOffset + 28)
+                    if (dataStart % align != 0) {
+                        problems.add(
+                            "$name data at $dataStart is not $align-byte aligned"
+                        )
+                    }
+                }
+            }
+            offset += 46 + nameLen + extraLen + commentLen
+        }
+        return problems
     }
 
     /**

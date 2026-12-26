@@ -1,13 +1,18 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Default LinkBin icon: warm cream background, basket artwork at 66%
-     of the safe zone (see ic_launcher_foreground), themed monochrome
-     chain-link mark. The extra-round look comes from the launcher mask;
-     pre-Android-8 and round-icon surfaces use the baked extra-round
-     legacy PNGs in mipmap-*/ic_launcher*.png. No inner tile: the old
-     cream-tile-on-cream design read as a blank tile in App info and a
-     big square in the drawer, with the artwork shrunk to 40%. -->
+<!-- Default LinkBin icon. Both layers are plain full-canvas 432px bitmaps
+     (108dp at xxxhdpi) with the basket artwork baked in at a 54dp box:
+     artwork 47.6x50.6dp = 66%x70% of the 72dp safe zone, 0% clipped by
+     circle, squircle and rounded-square masks. The background is the
+     full-bleed cream gradient WITH the artwork, so a surface that drops
+     the foreground layer (Samsung App info did, leaving a blank cream
+     tile) still shows the basket; the foreground is the same artwork on
+     transparency, so a surface that drops the background also works.
+     No <inset>/layer-list wrappers, which OneUI drew full-canvas and
+     clipped in the drawer. Installer/App-info use the baked legacy tile
+     (application android:icon), so they show the artwork at ~65% of the
+     tile instead of ~44% of an uncropped adaptive canvas. -->
 <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
-    <background android:drawable="@drawable/icbg_cream" />
-    <foreground android:drawable="@drawable/ic_launcher_foreground" />
+    <background android:drawable="@drawable/ic_launcher_bg_cream" />
+    <foreground android:drawable="@drawable/ic_launcher_fg_art" />
     <monochrome android:drawable="@drawable/ic_launcher_monochrome" />
 </adaptive-icon>

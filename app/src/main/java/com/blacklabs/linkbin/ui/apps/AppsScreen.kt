@@ -32,7 +32,6 @@ import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.automirrored.rounded.Sort
 import androidx.compose.material.icons.rounded.Android
 import androidx.compose.material.icons.rounded.Apps
-import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Close
@@ -74,14 +73,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -206,19 +200,13 @@ fun AppsScreen(vm: VaultViewModel, padding: PaddingValues, onInstallFromPhone: (
         }
     }
 
-    var subset by remember { mutableStateOf("All sizes") }
-    val shown = remember(apps, tab, query, prefs.apkSort, subset) {
+    val shown = remember(apps, tab, query, prefs.apkSort) {
         val q = query.trim().lowercase()
         val base = when (tab) {
             "system" -> apps.filter { it.system }
             "all" -> apps
             else -> apps.filter { !it.system }
-        }.filter { when (subset) {
-            "Split apps" -> it.hasSplits
-            "100 MiB+" -> it.size >= 100L * 1024 * 1024
-            "Disabled" -> !it.enabled
-            else -> true
-        } }.filter { q.isEmpty() || it.label.lowercase().contains(q) || it.pkg.lowercase().contains(q) }
+        }.filter { q.isEmpty() || it.label.lowercase().contains(q) || it.pkg.lowercase().contains(q) }
         when (prefs.apkSort) {
             "size" -> base.sortedByDescending { it.size }
             "installed" -> base.sortedByDescending { it.firstInstall }
@@ -228,19 +216,28 @@ fun AppsScreen(vm: VaultViewModel, padding: PaddingValues, onInstallFromPhone: (
     }
     val installedCount = apps.count { !it.system }
     val systemCount = apps.count { it.system }
+    val sortLabel = when (prefs.apkSort) {
+        "size" -> "by size"; "installed" -> "by install date"
+        "updated" -> "by update date"; else -> "A–Z"
+    }
 
     fun pickTab(k: String) { tab = k; selected = emptySet(); selectedBackups = emptySet() }
 
     Column(Modifier.fillMaxSize().padding(top = padding.calculateTopPadding())) {
         // ---- Premium header -------------------------------------------------
         Row(
-            Modifier.fillMaxWidth().padding(start = 20.dp, end = 12.dp, top = 12.dp),
+            Modifier.fillMaxWidth().padding(start = 20.dp, end = 16.dp, top = 10.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Column(Modifier.weight(1f)) {
+            Column(Modifier.weight(1f).padding(end = 8.dp)) {
                 com.blacklabs.linkbin.ui.common.TabTitle("Apps", Modifier.fillMaxWidth())
                 Text(
-                    "Manage, back up & install your apps",
+                    when {
+                        loading && apps.isEmpty() -> "Scanning your apps…"
+                        tab == "backups" ->
+                            "${backups.size} backups · ${sizeText(backups.sumOf { it.size })}"
+                        else -> "${shown.size} apps · ${sizeText(shown.sumOf { it.size })} · $sortLabel"
+                    },
                     fontSize = 12.5.sp, color = cs.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis
                 )
             }
@@ -265,19 +262,17 @@ fun AppsScreen(vm: VaultViewModel, padding: PaddingValues, onInstallFromPhone: (
 
         // ---- Stats card (each stat jumps to its tab) ------------------------
         Box(
-            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp)
-                .clip(RoundedCornerShape(24.dp))
+            Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 10.dp)
+                .clip(RoundedCornerShape(22.dp))
                 .background(Brush.horizontalGradient(listOf(cs.primary, cs.tertiary)))
-                .padding(vertical = 14.dp, horizontal = 6.dp)
+                .padding(vertical = 8.dp, horizontal = 8.dp)
         ) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                StatCell("$installedCount", "Installed", Modifier.weight(1f)) { pickTab("installed") }
+                StatCell("$installedCount", "Installed", tab == "installed", Modifier.weight(1f)) { pickTab("installed") }
                 StatDivider()
-                StatCell("$systemCount", "System", Modifier.weight(1f)) { pickTab("system") }
+                StatCell("$systemCount", "System", tab == "system", Modifier.weight(1f)) { pickTab("system") }
                 StatDivider()
-                StatCell("${backups.size}", "Backups", Modifier.weight(1f)) { pickTab("backups") }
-                StatDivider()
-                StatCell(sizeText(apps.filter { !it.system }.sumOf { it.size }), "App size", Modifier.weight(1f)) { pickTab("all") }
+                StatCell("${backups.size}", "Backups", tab == "backups", Modifier.weight(1f)) { pickTab("backups") }
             }
         }
 
@@ -289,45 +284,46 @@ fun AppsScreen(vm: VaultViewModel, padding: PaddingValues, onInstallFromPhone: (
                 trailingIcon = if (query.isNotEmpty()) {
                     { IconButton(onClick = { query = "" }) { Icon(Icons.Rounded.Close, "Clear search") } }
                 } else null,
-                shape = RoundedCornerShape(24.dp),
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 2.dp)
+                shape = RoundedCornerShape(18.dp),
+                modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 10.dp)
             )
-            Spacer(Modifier.height(6.dp))
-        }
-
-        // ---- Shortcut row: scrolls, right edge fades instead of hard-clipping
-        Box(Modifier.fillMaxWidth().fadeEndEdge()) {
-            com.blacklabs.linkbin.ui.home.AppShortcuts(vm)
         }
 
         // ---- Tabs: equal-width segmented control, never clipped -------------
         Row(
-            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)
-                .clip(RoundedCornerShape(22.dp)).background(cs.surfaceContainer)
+            Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 10.dp)
+                .clip(RoundedCornerShape(20.dp)).background(cs.surfaceContainer)
                 .padding(4.dp),
             horizontalArrangement = Arrangement.spacedBy(4.dp)
         ) {
             listOf(
-                "installed" to "Installed", "system" to "System",
-                "all" to "All", "backups" to "Backups (${backups.size})"
-            ).forEach { (k, l) ->
+                Triple("installed", "Installed", null as Int?),
+                Triple("system", "System", null),
+                Triple("all", "All", null),
+                Triple("backups", "Backups", backups.size)
+            ).forEach { (k, l, count) ->
                 val sel = tab == k
-                Box(
-                    Modifier.weight(1f).clip(RoundedCornerShape(18.dp))
+                Row(
+                    Modifier.weight(1f).clip(RoundedCornerShape(16.dp))
                         .background(if (sel) cs.primary else Color.Transparent)
                         .clickable { pickTab(k) }
-                        .padding(vertical = 10.dp, horizontal = 2.dp),
-                    contentAlignment = Alignment.Center
+                        .padding(vertical = 9.dp, horizontal = 2.dp),
+                    horizontalArrangement = Arrangement.Center,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        if (sel) Icon(Icons.Rounded.Check, null, Modifier.size(15.dp), tint = cs.onPrimary)
-                        Text(
-                            l, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                            fontWeight = if (sel) FontWeight.SemiBold else FontWeight.Medium,
-                            color = if (sel) cs.onPrimary else cs.onSurfaceVariant,
-                            modifier = Modifier.padding(start = if (sel) 3.dp else 0.dp)
-                        )
-                    }
+                    Text(
+                        l, fontSize = 12.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        fontWeight = if (sel) FontWeight.SemiBold else FontWeight.Medium,
+                        color = if (sel) cs.onPrimary else cs.onSurfaceVariant
+                    )
+                    if (count != null) Text(
+                        "$count", fontSize = 11.sp, maxLines = 1, fontWeight = FontWeight.SemiBold,
+                        color = if (sel) cs.onPrimary else cs.onPrimaryContainer,
+                        modifier = Modifier.padding(start = 5.dp)
+                            .clip(RoundedCornerShape(50))
+                            .background(if (sel) cs.onPrimary.copy(alpha = 0.22f) else cs.primaryContainer)
+                            .padding(horizontal = 6.dp, vertical = 1.dp)
+                    )
                 }
             }
         }
@@ -341,80 +337,39 @@ fun AppsScreen(vm: VaultViewModel, padding: PaddingValues, onInstallFromPhone: (
                 Text(msg, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth().padding(top = 6.dp))
             }
-            Spacer(Modifier.height(6.dp))
+            Spacer(Modifier.height(10.dp))
         }
 
         if (tab != "backups") {
-            // ---- Summary + size filters (wrap, never clipped) ---------------
-            Row(
-                Modifier.fillMaxWidth().padding(horizontal = 18.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    "${shown.size} apps · ${sizeText(shown.sumOf { it.size })}",
-                    fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = cs.onSurface
-                )
-                Spacer(Modifier.weight(1f))
-                Text(
-                    when (prefs.apkSort) {
-                        "size" -> "By size"; "installed" -> "By install date"
-                        "updated" -> "By update date"; else -> "A–Z"
-                    },
-                    fontSize = 12.sp, color = cs.onSurfaceVariant
-                )
-            }
-            FlowRow(
-                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                listOf("All sizes", "Split apps", "100 MiB+", "Disabled").forEach { option ->
-                    val sel = subset == option
-                    Surface(
-                        onClick = { subset = option; selected = emptySet() },
-                        shape = RoundedCornerShape(16.dp),
-                        color = if (sel) cs.primary else cs.surfaceContainer,
-                        modifier = Modifier.border(
-                            1.dp, if (sel) Color.Transparent else cs.outlineVariant, RoundedCornerShape(16.dp)
-                        )
-                    ) {
-                        Text(
-                            option, Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
-                            fontSize = 13.sp, maxLines = 1,
-                            fontWeight = if (sel) FontWeight.SemiBold else FontWeight.Medium,
-                            color = if (sel) cs.onPrimary else cs.onSurfaceVariant
-                        )
-                    }
-                }
-            }
-
             // ---- Install / Backup actions -----------------------------------
             if (selected.isEmpty()) {
                 Row(
-                    Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 2.dp),
+                    Modifier.fillMaxWidth().padding(horizontal = 16.dp),
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    Button(onClick = onInstallFromPhone, modifier = Modifier.weight(1f).height(50.dp), shape = RoundedCornerShape(18.dp)) {
+                    Button(onClick = onInstallFromPhone, modifier = Modifier.weight(1f).height(48.dp), shape = RoundedCornerShape(16.dp)) {
                         Icon(Icons.Rounded.InstallMobile, null, Modifier.size(19.dp))
-                        Text("  Install APKs", maxLines = 1, fontWeight = FontWeight.SemiBold)
+                        Spacer(Modifier.width(7.dp))
+                        Text("Install APKs", maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.SemiBold)
                     }
                     FilledTonalButton(
                         onClick = { selected = shown.filter { !it.system }.map { it.pkg }.toSet() },
-                        modifier = Modifier.weight(1f).height(50.dp), shape = RoundedCornerShape(18.dp)
+                        modifier = Modifier.weight(1f).height(48.dp), shape = RoundedCornerShape(16.dp)
                     ) {
                         Icon(Icons.Rounded.TouchApp, null, Modifier.size(19.dp))
-                        Text("  Select to backup", maxLines = 1, fontWeight = FontWeight.SemiBold)
+                        Spacer(Modifier.width(7.dp))
+                        Text("Select to backup", maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.SemiBold)
                     }
                 }
             } else {
                 Row(
-                    Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 2.dp)
-                        .clip(RoundedCornerShape(18.dp)).background(cs.primaryContainer.copy(alpha = 0.6f))
+                    Modifier.fillMaxWidth().padding(horizontal = 16.dp)
+                        .clip(RoundedCornerShape(16.dp)).background(cs.primaryContainer.copy(alpha = 0.6f))
                         .padding(horizontal = 6.dp, vertical = 4.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     IconButton(onClick = { selected = emptySet() }) { Icon(Icons.Rounded.Close, "Clear selection") }
-                    Text("${selected.size} selected", Modifier.weight(1f), fontWeight = FontWeight.SemiBold, maxLines = 1)
+                    Text("${selected.size} selected", Modifier.weight(1f), fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     TextButton(onClick = { selected = shown.map { it.pkg }.toSet() }) { Text("All") }
                     FilledTonalButton(onClick = { backup(apps.filter { it.pkg in selected }) }) {
                         Icon(Icons.Rounded.Download, null, Modifier.size(18.dp)); Text(" Backup", maxLines = 1)
@@ -426,7 +381,7 @@ fun AppsScreen(vm: VaultViewModel, padding: PaddingValues, onInstallFromPhone: (
                     }) { Icon(Icons.Rounded.Delete, "Uninstall selected") }
                 }
             }
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(10.dp))
         }
 
         // ---- Lists -----------------------------------------------------------
@@ -446,7 +401,7 @@ fun AppsScreen(vm: VaultViewModel, padding: PaddingValues, onInstallFromPhone: (
                 if (query.isNotBlank()) "No apps match “${query.trim()}”"
                 else "No apps in this view",
                 if (query.isNotBlank()) "Try a different name or package."
-                else "Try another tab or size filter."
+                else "Try another tab."
             )
         } else {
             LazyColumn(
@@ -567,23 +522,6 @@ fun AppsScreen(vm: VaultViewModel, padding: PaddingValues, onInstallFromPhone: (
     }
 }
 
-/** Fades the trailing edge of a horizontally scrolling row so cut-off items read as scrollable. */
-private fun Modifier.fadeEndEdge(): Modifier = this
-    .graphicsLayer(alpha = 0.99f)
-    .drawWithContent {
-        drawContent()
-        val fade = 44.dp.toPx()
-        drawRect(
-            brush = Brush.horizontalGradient(
-                listOf(Color.Black, Color.Transparent),
-                startX = size.width - fade, endX = size.width
-            ),
-            topLeft = Offset(size.width - fade, 0f),
-            size = Size(fade, size.height),
-            blendMode = BlendMode.DstOut
-        )
-    }
-
 @Composable
 private fun HeaderAction(
     icon: androidx.compose.ui.graphics.vector.ImageVector,
@@ -593,7 +531,7 @@ private fun HeaderAction(
 ) {
     val cs = MaterialTheme.colorScheme
     Box(
-        Modifier.size(42.dp).clip(CircleShape)
+        Modifier.size(40.dp).clip(CircleShape)
             .background(if (active) cs.primary else cs.surfaceContainer)
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center
@@ -603,21 +541,27 @@ private fun HeaderAction(
 }
 
 @Composable
-private fun StatCell(value: String, label: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
+private fun StatCell(value: String, label: String, active: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
     val onGrad = MaterialTheme.colorScheme.onPrimary
     Column(
-        modifier.clip(RoundedCornerShape(16.dp)).clickable(onClick = onClick).padding(vertical = 4.dp),
+        modifier.clip(RoundedCornerShape(16.dp))
+            .background(if (active) onGrad.copy(alpha = 0.18f) else Color.Transparent)
+            .clickable(onClick = onClick).padding(vertical = 6.dp, horizontal = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Text(value, fontSize = 19.sp, fontWeight = FontWeight.ExtraBold, color = onGrad, maxLines = 1)
-        Text(label, fontSize = 11.sp, color = onGrad.copy(alpha = 0.85f), maxLines = 1)
+        Text(value, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold, color = onGrad, maxLines = 1)
+        Text(
+            label, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
+            color = onGrad.copy(alpha = if (active) 1f else 0.85f)
+        )
     }
 }
 
 @Composable
 private fun StatDivider() {
     Box(
-        Modifier.width(1.dp).height(34.dp)
+        Modifier.width(1.dp).height(30.dp)
             .background(MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.3f))
     )
 }
@@ -729,29 +673,29 @@ private fun BackupsList(
     }
     Column(Modifier.fillMaxSize()) {
         Row(
-            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 2.dp),
+            Modifier.fillMaxWidth().padding(horizontal = 16.dp),
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             if (selected.isEmpty()) {
                 Button(
                     onClick = { queue(backups) }, enabled = backups.isNotEmpty(),
-                    modifier = Modifier.weight(1f).height(50.dp), shape = RoundedCornerShape(18.dp)
+                    modifier = Modifier.weight(1f).height(48.dp), shape = RoundedCornerShape(16.dp)
                 ) {
                     Icon(Icons.Rounded.InstallMobile, null, Modifier.size(19.dp))
                     Text("  Install / restore all", maxLines = 1, fontWeight = FontWeight.SemiBold)
                 }
                 FilledTonalButton(
                     onClick = onInstallFromPhone,
-                    modifier = Modifier.weight(1f).height(50.dp), shape = RoundedCornerShape(18.dp)
+                    modifier = Modifier.weight(1f).height(48.dp), shape = RoundedCornerShape(16.dp)
                 ) { Text("From phone…", maxLines = 1, fontWeight = FontWeight.SemiBold) }
             } else {
                 Button(
                     onClick = { queue(backups.filter { it.id in selected }) },
-                    modifier = Modifier.weight(1f).height(50.dp), shape = RoundedCornerShape(18.dp)
+                    modifier = Modifier.weight(1f).height(48.dp), shape = RoundedCornerShape(16.dp)
                 ) { Text("Install ${selected.size} selected", maxLines = 1, fontWeight = FontWeight.SemiBold) }
                 OutlinedButton(
                     onClick = onClear,
-                    modifier = Modifier.height(50.dp), shape = RoundedCornerShape(18.dp)
+                    modifier = Modifier.height(48.dp), shape = RoundedCornerShape(16.dp)
                 ) { Text("Clear", maxLines = 1) }
             }
         }

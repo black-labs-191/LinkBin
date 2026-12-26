@@ -1092,26 +1092,32 @@ private fun JobCard(job: CloneJob, onDismiss: () -> Unit) {
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(top = 8.dp)
             )
-            if (job.stage == CloneStage.FAILED) {
-                Text(
-                    "Your original app was not changed. The message above " +
-                        "includes Android's exact install result (status code " +
-                        "and message) when Android gave one. If the reason is " +
-                        "temporary (storage, install permission), fix it and clone again.",
-                    fontSize = 12.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(top = 4.dp)
-                )
-                val clipboard = LocalClipboardManager.current
+            if (job.details.isNotBlank() && job.details != job.message) {
+                var showDetails by remember(job.id) { mutableStateOf(false) }
                 TextButton(
-                    onClick = { clipboard.setText(AnnotatedString(job.message)) },
+                    onClick = { showDetails = !showDetails },
                     modifier = Modifier.padding(top = 2.dp)
                 ) {
-                    Icon(
-                        Icons.Rounded.ContentCopy, null,
-                        modifier = Modifier.size(16.dp)
+                    Text(if (showDetails) "Hide details" else "Details")
+                }
+                if (showDetails) {
+                    Text(
+                        job.details,
+                        fontSize = 12.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(top = 2.dp)
                     )
-                    Text("  Copy exact result")
+                    val clipboard = LocalClipboardManager.current
+                    TextButton(
+                        onClick = { clipboard.setText(AnnotatedString(job.details)) },
+                        modifier = Modifier.padding(top = 2.dp)
+                    ) {
+                        Icon(
+                            Icons.Rounded.ContentCopy, null,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Text("  Copy exact result")
+                    }
                 }
             }
         }
@@ -1277,12 +1283,21 @@ private fun CloneRecordCard(
                 )
             }
             if (record.mergeNote.isNotBlank()) {
-                Text(
-                    record.mergeNote,
-                    fontSize = 12.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(top = 8.dp)
-                )
+                var showNote by remember(record.id) { mutableStateOf(false) }
+                TextButton(
+                    onClick = { showNote = !showNote },
+                    modifier = Modifier.padding(top = 2.dp)
+                ) {
+                    Text(if (showNote) "Hide build details" else "Build details")
+                }
+                if (showNote) {
+                    Text(
+                        record.mergeNote,
+                        fontSize = 12.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(top = 2.dp)
+                    )
+                }
             }
             if (!record.labelApplied) {
                 Text(

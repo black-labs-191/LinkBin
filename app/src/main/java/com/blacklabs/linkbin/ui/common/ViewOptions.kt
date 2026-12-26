@@ -43,7 +43,7 @@ fun ViewOptionsDialog(prefs: Prefs, forFolders: Boolean, onDismiss: () -> Unit) 
         onDismissRequest = onDismiss,
         title = { Text(if (forFolders) "Folder view" else "Link view") },
         text = {
-            Column(Modifier.verticalScroll(rememberScrollState())) {
+            Column() {
                 options.forEach { (key, label) ->
                     Row(
                         Modifier.fillMaxWidth().clickable { if (forFolders) prefs.saveFolderView(key) else prefs.saveLinkView(key) },

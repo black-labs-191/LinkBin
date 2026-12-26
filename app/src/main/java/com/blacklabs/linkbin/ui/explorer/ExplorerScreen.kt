@@ -1433,7 +1433,7 @@ private fun FileList(
     if (view == "grid") LazyVerticalGrid(GridCells.Adaptive(100.dp), modifier.fillMaxWidth(),
         contentPadding = PaddingValues(start = 10.dp, end = 10.dp, top = 10.dp, bottom = bottomPad),
         horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        items(list.size) { i ->
+        items(list.size, key = { list[it].path }) { i ->
             val f = list[i]
             val sel = f.path in selected
             Column(

@@ -99,6 +99,19 @@ import kotlin.math.sin
  */
 internal const val DEFAULT_PACK_ID = 203
 
+/**
+ * Smallest icon size (dp) at which family/pen decoration motifs are drawn.
+ *
+ * Badges and textures (a corner star, sun, sprinkles, a wave, …) are the
+ * large-size identity of a pack. At everyday UI sizes — bottom bar, tiles,
+ * search, list rows, all roughly 13–26dp — the same marks shrink into stray
+ * specks on every unrelated icon, so below this size only the clean parts of
+ * a pack render: silhouette shape, fill, rim and the glyph's pen treatment.
+ * The pack picker previews above this size so a choice still shows the full
+ * decorated look before it is applied.
+ */
+internal const val DECOR_MIN_DP = 30f
+
 val LocalPack = compositionLocalOf { DEFAULT_PACK_ID }
 
 /** Drawing families. The first 18 are the originals; new families are appended only. */
@@ -395,8 +408,9 @@ private val familySpecs = listOf(
     FamilySpec(Shape.ARCH, c(0xFFD97706), c(0xFFF59E0B), badge = 4, scale = 0.70f),
     // 1 Loft — sharp slate square, riveted corners, bevelled joins
     FamilySpec(Shape.SHARP, c(0xFF475569), c(0xFF94A3B8), fillAlpha = 0.12f, rimMode = 2, badge = 37, bevel = true, strokeMul = 1.05f),
-    // 2 Cabin — open (keeps the chosen default look), pine chevron under the glyph
-    FamilySpec(Shape.OPEN, c(0xFF15803D), c(0xFF84CC16), fillMode = 0, rimMode = 0, badge = 32, scale = 0.92f, strokeMul = 1.05f),
+    // 2 Cabin — open and undecorated (the chosen default look): no tile, no badge motif,
+    // just a larger clean glyph; the green accent arrives through the pen treatment.
+    FamilySpec(Shape.OPEN, c(0xFF15803D), c(0xFF84CC16), fillMode = 0, rimMode = 0, scale = 0.92f, strokeMul = 1.05f),
     // 3 City — tall tower slab, window dots
     FamilySpec(Shape.TALL, c(0xFF0284C7), c(0xFF38BDF8), fillAlpha = 0.15f, badge = 5, scale = 0.68f, bevel = true),
     // 4 Courtyard — double terracotta ring
@@ -436,7 +450,7 @@ private val familySpecs = listOf(
     // 21 Duotone — blue/orange split disc
     FamilySpec(Shape.CIRCLE, c(0xFF2563EB), c(0xFFF97316), fillMode = 3, fillAlpha = 0.38f, rimMode = 0),
     // 22 Soft 3D — lifted squircle with drop shadow + top highlight
-    FamilySpec(Shape.SQUIRCLE, c(0xFF64748B), c(0xFFA5B4FC), fillAlpha = 0.18f, badge = 39),
+    FamilySpec(Shape.SQUIRCLE, c(0xFF64748B), c(0xFFA5B4FC), fillAlpha = 0.18f),
     // 23 Bold Outline — heavy ink frame, square stud
     FamilySpec(Shape.FRAME, c(0xFF111827), c(0xFF6B7280), fillMode = 0, rimMode = 2, rimWidth = 3f, badge = 40, scale = 0.66f, strokeMul = 1.15f, bevel = true),
     // 24 Pixel — stepped green tile, dashed rim, corner pixels
@@ -646,13 +660,18 @@ fun Icon(imageVector:ImageVector,contentDescription:String?,modifier:Modifier=Mo
     val rtl=imageVector.autoMirror && androidx.compose.ui.platform.LocalLayoutDirection.current==LayoutDirection.Rtl
     Canvas(modifier.size(24.dp).then(if(contentDescription==null) Modifier else Modifier.semantics { this.contentDescription=contentDescription;role=Role.Image })) {
         val unit=size.minDimension/24f
+        // Decoration motifs only where they can read as design, not specks (see DECOR_MIN_DP).
+        val decorated=size.minDimension/density>=DECOR_MIN_DP
+        // Offset ghost layers (echo/twin/sketch/…) pull in at small sizes so the glyph
+        // stays crisp instead of doubling into a blur.
+        val ghost=if(decorated) 1f else .55f
         withTransform({
             translate(size.width/2,size.height/2)
             scale(if(rtl) -unit else unit,unit,Offset.Zero)
             translate(-12f,-12f)
         }) {
-            drawFamilyBackdrop(drawing,spec,ink,accent,accent2,familyGradient)
-            paths.forEach { (path,stock) ->
+            drawFamilyBackdrop(drawing,spec,ink,accent,accent2,familyGradient,decorated)
+            paths.forEachIndexed { pathIndex,(path,stock) ->
                 val width=penWidths[pen]*spec.strokeMul
                 val cap=when(pen){1,8,15->StrokeCap.Butt;else->StrokeCap.Round}
                 val join=if(spec.bevel || pen==1 || pen==8 || pen==15) StrokeJoin.Bevel else StrokeJoin.Round
@@ -679,19 +698,21 @@ fun Icon(imageVector:ImageVector,contentDescription:String?,modifier:Modifier=Mo
                 fun render() {
                     // --- under-layers: shadow / glow / echo / twin / sketch ghosts ---
                     if(pen==13) { // Soft 3D pen: drop shadow + top-left highlight
-                        translate(1.15f,1.35f) { if(stock) fill(.22f,Color.Black) else line(width,.22f,Color.Black) }
-                        translate(-.55f,-.55f) { line(width*.55f,.45f,Color.White,effect=null) }
+                        translate(1.15f*ghost,1.35f*ghost) { if(stock) fill(.22f,Color.Black) else line(width,.22f,Color.Black) }
+                        if(decorated) translate(-.55f,-.55f) { line(width*.55f,.45f,Color.White,effect=null) }
                     }
-                    if(pen==9) { line(width+2.8f,.28f,accent,effect=null); line(width+1.3f,.45f,accent,effect=null) } // Neon glow
-                    if(pen==5) translate(1.6f,1.6f) { if(stock) fill(.40f,accent) else line(width*.85f,.45f,accent) }   // Echo
-                    if(pen==2) translate(1.05f,1.05f) { line(width*.8f,.55f,accent,effect=null) }                        // Twin parallel copy
+                    if(pen==9) { // Neon glow, tighter at small sizes so it stays a halo, not a blob
+                        line(width+2.8f*ghost,.28f,accent,effect=null); line(width+1.3f*ghost,.45f,accent,effect=null)
+                    }
+                    if(pen==5) translate(1.6f*ghost,1.6f*ghost) { if(stock) fill(.40f,accent) else line(width*.85f,.45f,accent) }   // Echo
+                    if(pen==2) translate(1.05f*ghost,1.05f*ghost) { line(width*.8f,.55f,accent,effect=null) }                        // Twin parallel copy
                     if(pen==16) { // Sketch: two jittered ghost strokes
-                        translate(.5f,-.4f) { line(width*.85f,.40f,effect=null) }
-                        translate(-.45f,.4f) { line(width*.85f,.30f,accent,effect=null) }
+                        translate(.5f*ghost,-.4f*ghost) { line(width*.85f,.40f,effect=null) }
+                        translate(-.45f*ghost,.4f*ghost) { line(width*.85f,.30f,accent,effect=null) }
                     }
-                    if(pen==4) translate(-.55f,.55f) { line(width*1.12f,.32f,accent,effect=null) }  // Brush under-stroke
-                    if(pen==8) translate(.75f,-.75f) { line(width*.7f,.55f,accent,effect=null) }    // Chisel edge light
-                    if(pen==6) { // Draft: dashed construction circle behind the glyph
+                    if(pen==4) translate(-.55f*ghost,.55f*ghost) { line(width*1.12f,.32f,accent,effect=null) }  // Brush under-stroke
+                    if(pen==8) translate(.75f*ghost,-.75f*ghost) { line(width*.7f,.55f,accent,effect=null) }    // Chisel edge light
+                    if(pen==6 && decorated && pathIndex==0) { // Draft: dashed construction circle behind the glyph
                         drawCircle(accent,10.6f,Offset(12f,12f),alpha=.45f,
                             style=Stroke(.8f,cap=StrokeCap.Round,pathEffect=PathEffect.dashPathEffect(floatArrayOf(2.4f,1.8f))))
                     }
@@ -737,13 +758,10 @@ fun Icon(imageVector:ImageVector,contentDescription:String?,modifier:Modifier=Mo
                             brush=if(glyphGradient && !stock) penGradient else null
                         )
                     }
-                    // --- pen badges over the glyph ---
-                    when(pen) {
-                        20 -> { // Sparkle: four-point stars, big + small
-                            drawPath(star4(19.6f,4.4f,2.5f),accent)
-                            drawPath(star4(4.6f,19.4f,1.7f),accent,alpha=.85f)
-                            drawCircle(accent,.75f,Offset(20.6f,10.5f))
-                        }
+                    // --- pen badge over the glyph: large sizes only, once per icon
+                    // (not once per path), so it never reads as a stray mark ---
+                    if(decorated && pathIndex==0) when(pen) {
+                        20 -> drawPath(star4(19.8f,4.2f,2.2f),accent) // Sparkle: one four-point star
                         21 -> { // Wave: accent wave sweeping under the glyph
                             drawPath(Path().apply {
                                 moveTo(3f,21f); cubicTo(6.5f,18.6f,9.5f,23.4f,13f,21f)
@@ -767,17 +785,22 @@ fun Icon(imageVector:ImageVector,contentDescription:String?,modifier:Modifier=Mo
                     if(skew!=0f) transform(Matrix().apply {this[1,0]=skew;this[3,0]=-12*skew})
                 }) {render()}
             }
-            drawFamilyBadge(drawing,spec,ink,accent,accent2)
+            if(decorated) drawFamilyBadge(drawing,spec,ink,accent,accent2)
         }
     }
 }
 
-/** Silhouette, fill, rim and under-glyph motifs for a family. */
-private fun DrawScope.drawFamilyBackdrop(drawing: Int, spec: FamilySpec, ink: Color, accent: Color, accent2: Color, gradient: Brush) {
+/**
+ * Silhouette, fill, rim and under-glyph motifs for a family. The silhouette,
+ * fill and rim are the family's identity at every size; the under-glyph
+ * texture motifs and offset second rims only draw when [decorated] (large
+ * icons), where they read as texture instead of noise behind the glyph.
+ */
+private fun DrawScope.drawFamilyBackdrop(drawing: Int, spec: FamilySpec, ink: Color, accent: Color, accent2: Color, gradient: Brush, decorated: Boolean) {
     val center=Offset(12f,12f)
     val shape=shapePath(spec.shape)
     if(shape!=null) {
-        if(drawing==22) translate(1.1f,1.5f) { drawPath(shape,Color.Black,alpha=.18f) } // Soft 3D lift
+        if(drawing==22 && decorated) translate(1.1f,1.5f) { drawPath(shape,Color.Black,alpha=.18f) } // Soft 3D lift
         when(spec.fillMode) {
             1 -> drawPath(shape,accent,alpha=spec.fillAlpha)
             2 -> drawPath(shape,gradient,alpha=spec.fillAlpha)
@@ -791,8 +814,8 @@ private fun DrawScope.drawFamilyBackdrop(drawing: Int, spec: FamilySpec, ink: Co
             5 -> drawPath(shape,ink,alpha=spec.fillAlpha)
             6 -> drawPath(shape,spec.darkColor,alpha=spec.fillAlpha)
         }
-        if(drawing==22) drawArc(Color.White,180f,120f,false,Offset(3f,3f),Size(18f,18f),alpha=.55f,style=Stroke(1.4f,cap=StrokeCap.Round))
-        if(drawing==25) translate(.65f,-.55f) { // Hand-drawn second wobbly rim
+        if(drawing==22 && decorated) drawArc(Color.White,180f,120f,false,Offset(3f,3f),Size(18f,18f),alpha=.55f,style=Stroke(1.4f,cap=StrokeCap.Round))
+        if(drawing==25 && decorated) translate(.65f,-.55f) { // Hand-drawn second wobbly rim
             drawPath(shape,accent,alpha=.40f,style=Stroke(1.1f,cap=StrokeCap.Round,join=StrokeJoin.Round))
         }
         val rimStyle=Stroke(spec.rimWidth,cap=StrokeCap.Round,
@@ -813,7 +836,8 @@ private fun DrawScope.drawFamilyBackdrop(drawing: Int, spec: FamilySpec, ink: Co
             8 -> drawPath(shape,Color.White,alpha=.80f,style=rimStyle)
         }
     }
-    // Under-glyph motifs (clipped to the silhouette where one exists).
+    // Under-glyph motifs (clipped to the silhouette where one exists), large sizes only.
+    if(!decorated) return
     fun motif(block: DrawScope.() -> Unit) { if(shape!=null) clipPath(shape) { block() } else this.block() }
     when(spec.badge) {
         7 -> motif { repeat(3) { i -> // Terrace steps
@@ -849,7 +873,7 @@ private fun DrawScope.drawFamilyBackdrop(drawing: Int, spec: FamilySpec, ink: Co
     }
 }
 
-/** Over-glyph badge motif for a family. */
+/** Over-glyph badge motif for a family. Only called for large icons (see [DECOR_MIN_DP]). */
 private fun DrawScope.drawFamilyBadge(drawing: Int, spec: FamilySpec, ink: Color, accent: Color, accent2: Color) {
     val center=Offset(12f,12f)
     when(spec.badge) {
@@ -884,9 +908,9 @@ private fun DrawScope.drawFamilyBadge(drawing: Int, spec: FamilySpec, ink: Color
                     drawPath(Path().apply { moveTo(1.4f,7.5f); lineTo(1.4f,1.4f); lineTo(7.5f,1.4f) },
                         accent,style=Stroke(2f,cap=StrokeCap.Butt)) } }
                 drawCircle(accent,10.9f,center,alpha=.45f,style=Stroke(.9f,pathEffect=PathEffect.dashPathEffect(floatArrayOf(2.2f,2.2f)))) }
-        18 -> repeat(3) { i -> val x=8.2f+i*3.8f // Royal crown ticks
-                drawLine(accent,Offset(x,3.4f),Offset(x,.8f),1.8f,StrokeCap.Round)
-                drawCircle(accent,1.05f,Offset(x,.9f)) }
+        18 -> repeat(3) { i -> val x=8.2f+i*3.8f // Royal crown ticks, kept inside the icon box
+                drawLine(accent,Offset(x,4.2f),Offset(x,1.7f),1.8f,StrokeCap.Round)
+                drawCircle(accent,1.05f,Offset(x,1.7f)) }
         20 -> { drawPath(star4(5.2f,4.8f,1.7f),Color.White) // Space stars
                 drawPath(star4(19.4f,7.5f,1.3f),accent2)
                 drawCircle(Color.White,.8f,Offset(18.6f,17.8f))
@@ -911,8 +935,6 @@ private fun DrawScope.drawFamilyBadge(drawing: Int, spec: FamilySpec, ink: Color
                 drawLine(accent,Offset(13.2f,2.2f),Offset(12f,3.4f),1.1f,StrokeCap.Round) } }
         31 -> { drawArc(Color.White,125f,85f,false,Offset(3.6f,3.6f),Size(16.8f,16.8f),alpha=.95f,style=Stroke(1.9f,cap=StrokeCap.Round)) // Bubble highlight
                 drawCircle(accent,2.5f,Offset(20.2f,3.8f),alpha=.55f,style=Stroke(1.2f)) }
-        32 -> { drawPath(polyPath(listOf(3.9f to 1.6f,6.1f to 5.4f,4.9f to 5.4f,6.5f to 8.2f,1.3f to 8.2f,2.9f to 5.4f,1.7f to 5.4f)),accent,alpha=.90f) // Cabin pine
-                drawPath(star4(20.6f,3.4f,1.4f),accent2) }
         35 -> listOf(Offset(4.6f,5.2f),Offset(19.8f,4.6f),Offset(5.4f,19.6f),Offset(19.2f,19.8f),Offset(12f,3.4f))
             .forEach { drawCircle(Color.White,.75f,it,alpha=.75f) } // Chalk dust
         36 -> drawPath(polyPath(listOf(18.2f to 2.6f,22.2f to 5.2f,18.2f to 7.8f)),Color.White,alpha=.95f) // Studio play
@@ -925,7 +947,7 @@ private fun DrawScope.drawFamilyBadge(drawing: Int, spec: FamilySpec, ink: Color
         42 -> drawPath(Path().apply { moveTo(15f,21.6f); quadraticBezierTo(17f,19.8f,19f,21.6f)
                 quadraticBezierTo(20.6f,23f,22f,21.4f) },accent,style=Stroke(1.4f,cap=StrokeCap.Round)) // Hand-drawn squiggle
         43 -> drawCircle(accent,1.35f,Offset(12f,21.8f)) // Minimal dot
-        44 -> repeat(3) { i -> drawCircle(accent2,1.15f,Offset(17.6f+i*2.6f,3.4f+i*1.1f),alpha=.95f) } // Pastel soft dots
+        44 -> repeat(3) { i -> drawCircle(accent2,1.15f,Offset(16.8f+i*2.4f,3.4f+i*1.1f),alpha=.95f) } // Pastel soft dots
         45 -> { drawCircle(accent2,3.1f,Offset(19.6f,19.6f)) // Material You corner disc
                 drawCircle(accent,1.25f,Offset(19.6f,19.6f)) }
     }
@@ -967,11 +989,13 @@ fun PackPicker(prefs:Prefs,close:()->Unit) {
                     Button(close) {Text("Done")}
                 }
                 // Live preview on the real feature icons, in the pack now in use.
+                // Sized above DECOR_MIN_DP so the pack's decoration motifs show here,
+                // even though everyday UI sizes render the same pack clean.
                 Surface(shape=RoundedCornerShape(18.dp),color=MaterialTheme.colorScheme.primaryContainer) {
                     Row(Modifier.fillMaxWidth().padding(horizontal=10.dp,vertical=10.dp),horizontalArrangement=Arrangement.SpaceBetween) {
                         previewIcons.take(7).forEach { (icon, label) ->
                             Column(horizontalAlignment=Alignment.CenterHorizontally) {
-                                Icon(icon,label,Modifier.size(25.dp))
+                                Icon(icon,label,Modifier.size(34.dp))
                                 Text(label,fontSize=8.sp,maxLines=1)
                             }
                         }
@@ -1011,12 +1035,14 @@ fun PackPicker(prefs:Prefs,close:()->Unit) {
                                 Text((if(current==i)"✓ " else "")+packNames[i],
                                     style=MaterialTheme.typography.titleSmall, fontWeight=FontWeight.SemiBold,
                                     modifier=Modifier.padding(end=28.dp))
+                                // Fewer, larger previews (above DECOR_MIN_DP) so each card
+                                // shows the pack's real decorated look, motifs included.
                                 CompositionLocalProvider(LocalPack provides i) {
                                     Row(Modifier.fillMaxWidth().padding(top=9.dp),horizontalArrangement=Arrangement.SpaceBetween) {
-                                        previewIcons.take(6).forEach {(icon,_)->Icon(icon,null,Modifier.size(22.dp))}
+                                        previewIcons.take(4).forEach {(icon,_)->Icon(icon,null,Modifier.size(32.dp))}
                                     }
                                     Row(Modifier.fillMaxWidth().padding(top=6.dp),horizontalArrangement=Arrangement.SpaceBetween) {
-                                        previewIcons.drop(6).take(6).forEach {(icon,_)->Icon(icon,null,Modifier.size(22.dp))}
+                                        previewIcons.drop(4).take(4).forEach {(icon,_)->Icon(icon,null,Modifier.size(32.dp))}
                                     }
                                 }
                             }

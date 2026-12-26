@@ -90,6 +90,8 @@ class CloneJob(
 ) {
     var stage by mutableStateOf(CloneStage.COPYING)
     var message by mutableStateOf("Starting…")
+    /** Full exact result for the Details expander; [message] stays short. */
+    var details by mutableStateOf("")
     var fraction by mutableStateOf(0f)
     val finished: Boolean get() = stage == CloneStage.DONE ||
         stage == CloneStage.QUEUED || stage == CloneStage.FAILED
@@ -514,17 +516,31 @@ object CloneEngine {
                 }
                 job.stage = if (outcome.installed) CloneStage.DONE else CloneStage.FAILED
                 job.fraction = 1f
-                job.message = outcome.message
-                onDone(outcome.ok, outcome.message)
+                job.details = outcome.message
+                job.message = if (outcome.installed) {
+                    "Clone installed. Open it to sign in with the second " +
+                        "account. Note: apps that check their signature " +
+                        "(WhatsApp included) may still refuse to open or " +
+                        "log in as a re-signed clone — that is the app's " +
+                        "own protection, not an install failure."
+                } else {
+                    "Clone could not be installed. Your original app was " +
+                        "not changed. Tap Details for Android's exact result."
+                }
+                onDone(outcome.ok, job.message)
             } catch (e: CloneException) {
                 job.stage = CloneStage.FAILED
-                job.message = e.message ?: "Cloning failed"
+                job.details = e.message ?: "Cloning failed"
+                job.message = "Cloning failed. Your original app was not " +
+                    "changed. Tap Details for the exact reason."
                 onDone(false, job.message)
             } catch (e: Throwable) {
                 // Includes OutOfMemoryError on very large apps: the job must
                 // end with a reason instead of spinning forever.
                 job.stage = CloneStage.FAILED
-                job.message = "Cloning failed: ${e.message ?: e.javaClass.simpleName}"
+                job.details = "Cloning failed: ${e.message ?: e.javaClass.simpleName}"
+                job.message = "Cloning failed. Your original app was not " +
+                    "changed. Tap Details for the exact reason."
                 onDone(false, job.message)
             } finally {
                 synchronized(lock) { reserved.remove(clonePackage) }
@@ -591,8 +607,18 @@ object CloneEngine {
                 val outcome = installCloneRecord(appCtx, record, job)
                 job.stage = if (outcome.installed) CloneStage.DONE else CloneStage.FAILED
                 job.fraction = 1f
-                job.message = outcome.message
-                onDone(outcome.ok, outcome.message)
+                job.details = outcome.message
+                job.message = if (outcome.installed) {
+                    "Clone installed. Open it to sign in with the second " +
+                        "account. Note: apps that check their signature " +
+                        "(WhatsApp included) may still refuse to open or " +
+                        "log in as a re-signed clone — that is the app's " +
+                        "own protection, not an install failure."
+                } else {
+                    "Clone could not be installed. Your original app was " +
+                        "not changed. Tap Details for Android's exact result."
+                }
+                onDone(outcome.ok, job.message)
             } catch (e: Throwable) {
                 job.stage = CloneStage.FAILED
                 job.message = "Install failed: ${e.message ?: e.javaClass.simpleName}"
@@ -1137,6 +1163,13 @@ object CloneEngine {
                     ". It was discarded."
             )
         }
+        val layoutProblems = CloneSigning.layoutProblems(signed)
+        if (layoutProblems.isNotEmpty()) {
+            throw CloneException(
+                "The built $partLabel has a native-library layout Android " +
+                    "would reject (${layoutProblems.first()}), so it was discarded."
+            )
+        }
         val signedInfo = try {
             AxmlPatch.inspect(readManifestBytes(signed, partLabel))
         } catch (e: Exception) {
@@ -1336,7 +1369,16 @@ object CloneEngine {
                             writer.writeDeflated(
                                 entry.name, ByteArrayInputStream(patchedManifest), entry.time
                             )
-                        entry.method == ZipEntry.STORED ->
+                        // Native libraries and resources.arsc are always
+                        // stored + aligned, even if the source split
+                        // deflated them: with extractNativeLibs=false
+                        // Android memory-maps them in place, and a
+                        // compressed/misaligned .so installs but crashes
+                        // the clone on open (or fails extraction, res=-2).
+                        entry.method == ZipEntry.STORED ||
+                            entry.name == "resources.arsc" ||
+                            (entry.name.startsWith("lib/") &&
+                                entry.name.endsWith(".so", ignoreCase = true)) ->
                             zip.getInputStream(entry).use { input ->
                                 writer.writeStored(
                                     entry.name, input, entry.time, storedAlignmentFor(entry.name)

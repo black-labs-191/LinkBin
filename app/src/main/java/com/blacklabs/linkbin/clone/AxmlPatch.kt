@@ -194,6 +194,7 @@ object AxmlPatch {
         "application" to "backupAgent",
         "application" to "manageSpaceActivity",
         "application" to "zygotePreloadName",
+        "application" to "appComponentFactory",
         "activity" to "name",
         "activity" to "parentActivityName",
         "activity-alias" to "name",
@@ -538,9 +539,23 @@ object AxmlPatch {
                         else -> null
                     }
                     (element == "meta-data" || element == "property") && name == "value" -> {
-                        replacement = extraValueRenames[value]
-                            ?: if (value == oldPackage) newPackage else null
-                        if (replacement != null && replacement != value) metaValuesPatched++
+                        // Exact match first, then substring: values like
+                        // "com.whatsapp.provider;com.whatsapp.other" or a
+                        // file-provider authority with a suffix must follow
+                        // the rename or the clone points at the original.
+                        var out = extraValueRenames[value] ?: value
+                        if (out == value) {
+                            for ((from, to) in extraValueRenames) {
+                                if (from.isNotEmpty() && out.contains(from)) {
+                                    out = out.replace(from, to)
+                                }
+                            }
+                        }
+                        if (out.contains(oldPackage)) {
+                            out = out.replace(oldPackage, newPackage)
+                        }
+                        replacement = if (out != value) out else null
+                        if (replacement != null) metaValuesPatched++
                     }
                 }
                 if (replacement != null && replacement != value) {

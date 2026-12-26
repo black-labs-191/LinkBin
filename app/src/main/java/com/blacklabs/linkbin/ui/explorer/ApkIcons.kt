@@ -28,15 +28,23 @@ import java.util.zip.ZipFile
  */
 object ApkIcons {
 
-    private val cache = LruCache<String, ImageBitmap>(256)
+    // Byte-bounded (KiB): a 192px icon is ~144 KiB, so this holds ~110
+    // icons without letting a folder of APKs grow the heap without limit.
+    private val cache = object : LruCache<String, ImageBitmap>(16 * 1024) {
+        override fun sizeOf(key: String, value: ImageBitmap): Int =
+            maxOf(1, value.width * value.height * 4 / 1024)
+    }
     private val misses = LruCache<String, Boolean>(256)
 
-    private val bundleExtensions = setOf("apks", "xapk", "apkm")
+    private val bundleExtensions = setOf("apks", "xapk", "apkm", "aab")
+    // A plain .zip only counts as an app bundle when it carries a root
+    // base/master APK; other zips keep their archive artwork.
+    private val strictBundleExtensions = setOf("zip", "aab")
     private val packageName = Regex("[a-zA-Z][a-zA-Z0-9_]*(\\.[a-zA-Z][a-zA-Z0-9_]*)+")
 
     /** True for files that should try to show the app's own icon. */
     fun isAppFile(file: File): Boolean =
-        file.isFile && file.extension.lowercase() in bundleExtensions + "apk"
+        file.isFile && file.extension.lowercase() in bundleExtensions + "apk" + "zip"
 
     /**
      * The package an explorer folder belongs to, when it is an installed app's own folder
@@ -65,7 +73,7 @@ object ApkIcons {
         val icon = try {
             val apk = when (file.extension.lowercase()) {
                 "apk" -> file
-                in bundleExtensions -> unpackBaseApk(ctx, file, key)
+                in bundleExtensions, "zip" -> unpackBaseApk(ctx, file, key)
                 else -> null
             }
             apk?.let { archiveIcon(ctx, it) }
@@ -117,10 +125,13 @@ object ApkIcons {
             val entries = zip.entries().toList().filter {
                 !it.isDirectory && it.name.endsWith(".apk", ignoreCase = true)
             }
+            val strict = bundle.extension.lowercase() in strictBundleExtensions
             val entry = entries.firstOrNull {
-                it.name.substringAfterLast('/').lowercase() in setOf("base.apk", "master.apk")
-            } ?: entries.maxByOrNull { it.size } ?: return null
-            if (entry.size > 160L * 1024 * 1024) return null
+                val name = it.name.substringAfterLast('/').lowercase()
+                name in setOf("base.apk", "master.apk") &&
+                    (!strict || '/' !in it.name.trim('/'))
+            } ?: if (strict) null else entries.maxByOrNull { it.size }
+            if (entry == null || entry.size > 160L * 1024 * 1024) return null
             val tmp = File(dir, out.name + ".part")
             zip.getInputStream(entry).use { input ->
                 tmp.outputStream().use { output -> input.copyTo(output) }
@@ -142,7 +153,8 @@ object ApkIcons {
      * then clipped to an extra-round rect; legacy icons already fill their
      * bounds and are only clipped.
      */
-    private fun render(drawable: Drawable): ImageBitmap {
+    /** Shared with the associated-app icons in [FxArtwork] so both match the launcher look. */
+    internal fun render(drawable: Drawable): ImageBitmap {
         val size = 192
         val adaptive = drawable is android.graphics.drawable.AdaptiveIconDrawable
         val canvasSize = if (adaptive) size * 3 / 2 else size

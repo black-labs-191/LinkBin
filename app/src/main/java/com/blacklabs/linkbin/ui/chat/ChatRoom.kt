@@ -753,7 +753,7 @@ private fun MessageActions(
         onDismissRequest = onClose,
         title = { Text(m.fromName.ifBlank { "Message" }) },
         text = {
-            Column(Modifier.verticalScroll(rememberScrollState())) {
+            Column() {
                 if (!m.deleted) Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
                     ReactionEmojis.forEach { e ->
                         val mine = m.reactions[me.uid] == e
@@ -1153,7 +1153,7 @@ fun RoomInfoDialog(
         onDismissRequest = onClose,
         title = { Text(heading) },
         text = {
-            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
                     Avatar(displayName, chat.photoFor(me.uid), 84)
                     Text(displayName, fontWeight = FontWeight.Bold, fontSize = 19.sp, modifier = Modifier.padding(top = 8.dp))

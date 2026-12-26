@@ -1,5 +1,6 @@
 package com.blacklabs.linkbin.ui.explorer
 
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -50,7 +51,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
@@ -74,7 +81,6 @@ import com.blacklabs.linkbin.ui.common.FolderIcon
 import com.blacklabs.linkbin.ui.common.Icon
 import com.blacklabs.linkbin.ui.common.ToolPill
 import com.blacklabs.linkbin.ui.common.sizeText
-import coil.compose.AsyncImage
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import com.blacklabs.linkbin.ui.theme.mix
@@ -331,20 +337,40 @@ fun fxDate(ms: Long): String = fxDateFmt.format(Date(ms))
 fun fxIconFor(f: File): Pair<ImageVector, Color> {
     if (f.isDirectory) return Icons.Rounded.Folder to Color(0xFFF2B705)
     return when (f.extension.lowercase()) {
-        "jpg", "jpeg", "png", "gif", "webp", "bmp", "heic", "svg" -> Icons.Rounded.Image to Color(0xFFF2A60D)
-        "mp4", "mkv", "avi", "mov", "webm", "3gp", "ts" -> Icons.Rounded.VideoFile to Color(0xFFD6336C)
-        "mp3", "wav", "m4a", "aac", "ogg", "flac", "opus", "amr" -> Icons.Rounded.AudioFile to Color(0xFF8259DC)
+        "jpg", "jpeg", "png", "gif", "webp", "bmp", "heic", "heif", "avif", "svg", "ico", "tiff", "tif" ->
+            Icons.Rounded.Image to Color(0xFFF2A60D)
+        "mp4", "mkv", "avi", "mov", "webm", "3gp", "3gpp", "ts", "m4v", "mpg", "mpeg", "wmv", "flv" ->
+            Icons.Rounded.VideoFile to Color(0xFFD6336C)
+        "mp3", "wav", "m4a", "aac", "ogg", "flac", "opus", "amr", "wma", "aiff", "mid", "midi" ->
+            Icons.Rounded.AudioFile to Color(0xFF8259DC)
         "pdf" -> Icons.Rounded.PictureAsPdf to Color(0xFFE5484D)
-        "doc", "docx", "odt", "rtf" -> Icons.Rounded.Description to Color(0xFF2F6BD6)
-        "txt", "md", "log", "ini", "cfg", "rule", "rules" -> Icons.Rounded.Article to Color(0xFF5B7C99)
-        "xls", "xlsx", "csv", "ods" -> Icons.Rounded.TableChart to Color(0xFF2E9E5B)
+        "doc", "docx", "odt", "rtf", "pages" -> Icons.Rounded.Description to Color(0xFF2F6BD6)
+        "txt", "md", "markdown", "log", "ini", "cfg", "conf", "rule", "rules", "text" ->
+            Icons.Rounded.Article to Color(0xFF5B7C99)
+        "xls", "xlsx", "xlsm", "csv", "tsv", "ods", "numbers" -> Icons.Rounded.TableChart to Color(0xFF1E9E57)
         "ppt", "pptx", "odp" -> Icons.Rounded.Slideshow to Color(0xFFE8561A)
         "apk", "apks", "xapk", "apkm", "aab" -> Icons.Rounded.Android to Color(0xFF3DAA5C)
-        "zip", "rar", "7z", "tar", "gz", "bz2", "xz", "zst" -> Icons.Rounded.FolderZip to Color(0xFFD97706)
-        "json" -> Icons.Rounded.DataObject to Color(0xFF0F766E)
-        "xml", "html", "htm", "css" -> Icons.Rounded.Code to Color(0xFFC2410C)
-        "kt", "kts", "java", "js", "py", "sh", "c", "h", "cpp", "gradle", "properties", "yaml", "yml", "toml" ->
-            Icons.Rounded.Code to Color(0xFF475569)
+        "zip", "rar", "7z", "tar", "gz", "tgz", "bz2", "xz", "zst", "cab", "iso", "img", "dmg" ->
+            Icons.Rounded.FolderZip to Color(0xFFD97706)
+        "json", "json5", "jsonc" -> Icons.Rounded.DataObject to Color(0xFF0F766E)
+        "xml", "html", "htm", "css", "scss", "less" -> Icons.Rounded.Code to Color(0xFFC2410C)
+        "kt", "kts", "java", "js", "mjs", "tsx", "jsx", "py", "rb", "go", "rs", "php",
+        "c", "h", "cpp", "hpp", "cs", "swift", "dart", "lua", "pl", "r" ->
+            Icons.Rounded.Code to Color(0xFF6D28D9)
+        "sh", "bash", "zsh", "bat", "cmd", "ps1" -> Icons.Rounded.Terminal to Color(0xFF334155)
+        "gradle", "properties", "yaml", "yml", "toml", "env", "gitignore" ->
+            Icons.Rounded.Settings to Color(0xFF475569)
+        "epub", "mobi", "azw", "azw3", "fb2", "cbz", "cbr" -> Icons.Rounded.MenuBook to Color(0xFF0E7490)
+        "ttf", "otf", "woff", "woff2", "eot" -> Icons.Rounded.FontDownload to Color(0xFF9333EA)
+        "psd", "ai", "sketch", "fig", "xd", "xcf", "blend", "obj", "stl", "fbx", "glb", "gltf" ->
+            Icons.Rounded.Brush to Color(0xFFDB2777)
+        "db", "sqlite", "sqlite3", "sql", "mdb" -> Icons.Rounded.Storage to Color(0xFF0369A1)
+        "keystore", "jks", "pem", "crt", "cer", "p12", "key" -> Icons.Rounded.VpnKey to Color(0xFFB45309)
+        "srt", "vtt", "ass", "sub" -> Icons.Rounded.Notes to Color(0xFF0891B2)
+        "torrent" -> Icons.Rounded.Download to Color(0xFF16A34A)
+        "ics" -> Icons.Rounded.Schedule to Color(0xFF2563EB)
+        "vcf" -> Icons.Rounded.AccountCircle to Color(0xFF0D9488)
+        "exe", "msi", "dll", "deb", "rpm", "bin", "dat" -> Icons.Rounded.Extension to Color(0xFF64748B)
         else -> Icons.Rounded.InsertDriveFile to Color(0xFF64748B)
     }
 }
@@ -461,77 +487,455 @@ fun FxFolderArt(theme: FxTheme, prefs: Prefs, file: File, size: Dp, modifier: Mo
 }
 
 /**
- * A file's art in the theme's icon style. Photos show their thumbnail; APK and split-bundle
- * files show the app's own launcher icon (see [ApkIcons]), falling back to the generic
- * Android badge while it loads or when the archive cannot be read.
+ * A file's art, genuine first, drawn last — always inside the same fixed
+ * [size] container so rows and grid cells line up whatever the type:
+ *
+ *  1. APK / split bundle: the app's own launcher icon ([ApkIcons]);
+ *  2. photo / video / audio cover / PDF first page: a real thumbnail of
+ *     the file itself ([FxArtwork.loadPreview]);
+ *  3. anything else: the real icon of the app Android opens the type with
+ *     ([FxArtwork.loadAssociated]), with a small extension pill so the
+ *     type still reads at a glance;
+ *  4. while those load, or when Android has no handler: the layered drawn
+ *     type artwork ([FxTypeArt]).
+ *
+ * Bitmaps come from byte-bounded LRU caches and decode on IO, so scrolling
+ * never decodes on the main thread and a seen file is instant.
  */
 @Composable
 fun FxFileArt(theme: FxTheme, file: File, size: Dp, modifier: Modifier = Modifier) {
-    val (icon, color) = fxIconFor(file)
     val ext = file.extension.lowercase()
-    val isPhoto = ext in setOf("jpg", "jpeg", "png", "gif", "webp", "bmp", "heic")
+    val ctx = LocalContext.current
     if (ApkIcons.isAppFile(file)) {
-        val ctx = LocalContext.current
-        val appIcon by produceState(ApkIcons.cached(file), file.path, file.length(), file.lastModified()) {
+        val appIcon by produceState(
+            ApkIcons.cached(file), file.path, file.length(), file.lastModified()
+        ) {
             if (value == null) value = withContext(Dispatchers.IO) { ApkIcons.load(ctx, file) }
         }
         val loaded = appIcon
         if (loaded != null) {
-            // Same container and padding as folders/documents; ApkIcons
-            // already cropped the adaptive icon to its launcher mask, so
-            // the artwork is full-size here, not shrunk inside its canvas.
+            // ApkIcons already cropped the adaptive icon to its launcher
+            // mask, so the artwork is full-size here, not shrunk in canvas.
             FxIconContainer(size, modifier) {
-                Image(
-                    loaded, file.name,
-                    Modifier.size(size * 0.92f).clip(RoundedCornerShape(size * 0.18f)),
-                    contentScale = ContentScale.Fit
-                )
+                Box(Modifier.size(size * 0.92f)) {
+                    Image(
+                        loaded, file.name,
+                        Modifier.fillMaxSize().clip(RoundedCornerShape(size * 0.18f)),
+                        contentScale = ContentScale.Fit
+                    )
+                    // Bundles get a pill so .apks/.xapk/.zip-of-apk does not
+                    // read as a plain installable .apk.
+                    if (ext != "apk") FxExtPill(ext, size, Modifier.align(Alignment.BottomEnd))
+                }
             }
             return
         }
+        if (ext == "apk" || ext in setOf("apks", "xapk", "apkm", "aab")) {
+            FxTypeArt(file, size, modifier)
+            return
+        }
+        // A plain .zip that turned out not to be an app bundle falls
+        // through to the associated-app / archive artwork below.
     }
-    if (isPhoto) {
+    val preview = FxArtwork.previewOf(file)
+    if (preview != FxArtwork.Preview.NONE) {
+        val thumb by produceState(
+            FxArtwork.cached(file), file.path, file.length(), file.lastModified()
+        ) {
+            if (value == null) value = withContext(Dispatchers.IO) { FxArtwork.loadPreview(file) }
+        }
+        val loaded = thumb
+        if (loaded != null) {
+            FxIconContainer(size, modifier) {
+                Box(
+                    Modifier.size(size * 0.92f)
+                        .shadow(2.dp, RoundedCornerShape(size * 0.16f))
+                        .clip(RoundedCornerShape(size * 0.16f))
+                        .background(Color.White)
+                        .border(0.7.dp, Color(0xFFD8DEE6), RoundedCornerShape(size * 0.16f))
+                ) {
+                    Image(
+                        loaded, file.name, Modifier.fillMaxSize(),
+                        // PDF pages keep their aspect on white; photos,
+                        // frames and covers fill the square.
+                        contentScale = if (preview == FxArtwork.Preview.PDF) ContentScale.Fit
+                            else ContentScale.Crop
+                    )
+                    when (preview) {
+                        FxArtwork.Preview.VIDEO -> Box(
+                            Modifier.align(Alignment.BottomEnd).padding(size * 0.045f)
+                                .size(size * 0.30f).clip(RoundedCornerShape(50))
+                                .background(Color.Black.copy(alpha = 0.55f)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                Icons.Rounded.PlayArrow, null,
+                                Modifier.size(size * 0.20f), tint = Color.White
+                            )
+                        }
+                        FxArtwork.Preview.AUDIO ->
+                            FxExtPill(ext, size, Modifier.align(Alignment.BottomEnd))
+                        FxArtwork.Preview.PDF ->
+                            FxExtPill(ext, size, Modifier.align(Alignment.BottomEnd))
+                        else -> Unit
+                    }
+                }
+            }
+            return
+        }
+        FxTypeArt(file, size, modifier)
+        return
+    }
+    val associated by produceState(FxArtwork.cachedAssociated(ext), ext) {
+        if (value == null) value = withContext(Dispatchers.IO) { FxArtwork.loadAssociated(ctx, ext) }
+    }
+    val handlerIcon = associated
+    if (handlerIcon != null) {
         FxIconContainer(size, modifier) {
-            Box(Modifier.size(size * 0.92f).clip(RoundedCornerShape(size * 0.16f))) {
-                AsyncImage(file, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+            Box(Modifier.size(size * 0.92f)) {
+                Image(
+                    handlerIcon, file.name,
+                    Modifier.fillMaxSize().clip(RoundedCornerShape(size * 0.18f)),
+                    contentScale = ContentScale.Fit
+                )
+                FxExtPill(ext, size, Modifier.align(Alignment.BottomEnd))
             }
         }
         return
     }
-    // Document-style icon like a classic file manager: white page, folded
-    // corner, the type glyph, and a coloured label band naming the type
-    // (PDF red, ZIP archive, DOC blue, XLS green, PPT orange, JSON teal...).
-    // The page is scaled inside the fixed container with padding on every
-    // side, and the label size is derived in dp (converted to sp through
-    // the density) so a large system font scale can never clip the band.
+    FxTypeArt(file, size, modifier)
+}
+
+/** Tiny extension pill stamped on real icons/thumbnails, inside the slot. */
+@Composable
+private fun FxExtPill(ext: String, size: Dp, modifier: Modifier = Modifier) {
     val label = when (ext) {
         "" -> "FILE"
         "jpeg" -> "JPG"
         else -> ext.uppercase().take(4)
     }
     val density = LocalDensity.current
+    val labelSize = with(density) { (size * if (label.length >= 4) 0.135f else 0.150f).toSp() }
+    val (_, color) = fxIconFor(File("x.$ext"))
+    Box(
+        modifier.padding(size * 0.02f)
+            .clip(RoundedCornerShape(size * 0.09f))
+            .background(
+                Brush.horizontalGradient(listOf(color, mix(color, Color.Black, 0.25f)))
+            )
+            .border(0.7.dp, Color.White.copy(alpha = 0.85f), RoundedCornerShape(size * 0.09f))
+            .padding(horizontal = size * 0.055f, vertical = size * 0.018f)
+    ) {
+        Text(
+            label, color = Color.White, fontWeight = FontWeight.ExtraBold,
+            fontSize = labelSize, lineHeight = labelSize, maxLines = 1, softWrap = false
+        )
+    }
+}
+
+/**
+ * Drawn type artwork when no genuine icon/thumbnail exists: a layered
+ * document — soft shadow, tinted back sheet, gradient front page with a
+ * folded corner and coloured spine, a type motif (zipper, spreadsheet
+ * grid, waveform, film strip, code brackets, ruled lines…), the type
+ * glyph in a halo, and a glossy label band naming the extension.
+ * Everything is drawn proportionally inside the fixed container, so it
+ * is contained and identically sized at row, compact and grid sizes.
+ */
+@Composable
+private fun FxTypeArt(file: File, size: Dp, modifier: Modifier = Modifier) {
+    val (icon, color) = fxIconFor(file)
+    val ext = file.extension.lowercase()
+    val label = when (ext) {
+        "" -> "FILE"
+        "jpeg" -> "JPG"
+        else -> ext.uppercase().take(4)
+    }
+    val density = LocalDensity.current
+    // Label size derived in dp (converted through density) so a large
+    // system font scale can never clip the band.
     val labelSize = with(density) { (size * if (label.length >= 4) 0.150f else 0.170f).toSp() }
+    val bracket = when (ext) {
+        "json", "json5", "jsonc" -> "{ }"
+        "xml", "html", "htm", "css", "scss", "less" -> "</>"
+        else -> null
+    }
+    val motifOnly = bracket != null || ext in setOf(
+        "zip", "rar", "7z", "tar", "gz", "tgz", "bz2", "xz", "zst", "cab", "iso", "img", "dmg"
+    )
     FxIconContainer(size, modifier) {
-        Box(
-            Modifier.width(size * 0.70f).height(size * 0.90f)
-                .clip(RoundedCornerShape(size * 0.09f))
-                .background(Color.White)
-                .border(1.dp, Color(0xFFD8DEE6), RoundedCornerShape(size * 0.09f))
-        ) {
-            // folded top-right corner, inside the page clip
+        Box(Modifier.size(size)) {
+            Canvas(Modifier.fillMaxSize()) {
+                val s = this.size.minDimension
+                val pageW = s * 0.68f
+                val pageH = s * 0.90f
+                val x = (s - pageW) / 2f
+                val y = s * 0.05f
+                val r = s * 0.07f
+                val fold = s * 0.20f
+                val bandH = s * 0.27f
+                val bandTop = y + pageH - bandH
+                val dark = mix(color, Color.Black, 0.22f)
+                val pale = mix(color, Color.White, 0.86f)
+
+                // Soft shadow: a few expanding translucent layers.
+                for (i in 3 downTo 1) {
+                    drawRoundRect(
+                        Color.Black.copy(alpha = 0.05f * i),
+                        topLeft = Offset(x - s * 0.012f * i, y + s * 0.022f * i),
+                        size = Size(pageW + s * 0.024f * i, pageH),
+                        cornerRadius = CornerRadius(r, r)
+                    )
+                }
+                // Back sheet, tinted and tilted behind the front page.
+                rotate(degrees = -6f, pivot = Offset(s / 2f, s / 2f)) {
+                    drawRoundRect(
+                        Brush.verticalGradient(
+                            listOf(mix(color, Color.White, 0.45f), mix(color, Color.White, 0.18f))
+                        ),
+                        topLeft = Offset(x + s * 0.045f, y + s * 0.012f),
+                        size = Size(pageW, pageH),
+                        cornerRadius = CornerRadius(r, r)
+                    )
+                }
+                // Front page with the top-right corner cut for the fold.
+                val page = Path().apply {
+                    moveTo(x + r, y)
+                    lineTo(x + pageW - fold, y)
+                    lineTo(x + pageW, y + fold)
+                    lineTo(x + pageW, y + pageH - r)
+                    quadraticBezierTo(x + pageW, y + pageH, x + pageW - r, y + pageH)
+                    lineTo(x + r, y + pageH)
+                    quadraticBezierTo(x, y + pageH, x, y + pageH - r)
+                    lineTo(x, y + r)
+                    quadraticBezierTo(x, y, x + r, y)
+                    close()
+                }
+                drawPath(
+                    page,
+                    Brush.verticalGradient(listOf(Color.White, pale))
+                )
+                // Coloured spine down the left edge, clipped to the page.
+                val spine = Path().apply {
+                    moveTo(x, y + r)
+                    quadraticBezierTo(x, y, x + r, y)
+                    lineTo(x + s * 0.055f, y)
+                    lineTo(x + s * 0.055f, y + pageH)
+                    lineTo(x + r, y + pageH)
+                    quadraticBezierTo(x, y + pageH, x, y + pageH - r)
+                    close()
+                }
+                drawPath(spine, Brush.verticalGradient(listOf(color, dark)))
+                // Diagonal gloss.
+                val gloss = Path().apply {
+                    moveTo(x + pageW * 0.18f, y)
+                    lineTo(x + pageW * 0.52f, y)
+                    lineTo(x + pageW * 0.20f, bandTop)
+                    lineTo(x + s * 0.055f, bandTop)
+                    close()
+                }
+                drawPath(gloss, Color.White.copy(alpha = 0.20f))
+                // Folded corner flap + crease.
+                val flap = Path().apply {
+                    moveTo(x + pageW - fold, y)
+                    lineTo(x + pageW, y + fold)
+                    lineTo(x + pageW - fold, y + fold)
+                    close()
+                }
+                drawPath(
+                    flap,
+                    Brush.linearGradient(
+                        listOf(mix(color, Color.White, 0.55f), mix(color, Color.White, 0.25f)),
+                        start = Offset(x + pageW - fold, y),
+                        end = Offset(x + pageW, y + fold)
+                    )
+                )
+                drawLine(
+                    mix(color, Color.Black, 0.10f).copy(alpha = 0.35f),
+                    Offset(x + pageW - fold, y), Offset(x + pageW, y + fold),
+                    strokeWidth = s * 0.012f
+                )
+                // Halo behind the glyph / motif.
+                if (!motifOnly) drawCircle(
+                    mix(color, Color.White, 0.78f),
+                    radius = s * 0.205f,
+                    center = Offset(s / 2f + s * 0.02f, y + pageH * 0.34f)
+                )
+
+                // ---- type motif between glyph and label band ----
+                val ink = color.copy(alpha = 0.42f)
+                val mx = x + pageW * 0.22f
+                val mw = pageW * 0.62f
+                val my = bandTop - s * 0.155f
+                when (ext) {
+                    "xls", "xlsx", "xlsm", "csv", "tsv", "ods", "numbers" -> {
+                        // Spreadsheet grid with a filled header row.
+                        val gh = s * 0.13f
+                        drawRect(color.copy(alpha = 0.55f), Offset(mx, my), Size(mw, gh / 3f))
+                        for (i in 0..3) drawLine(
+                            ink, Offset(mx + mw * i / 3f, my), Offset(mx + mw * i / 3f, my + gh),
+                            strokeWidth = s * 0.010f
+                        )
+                        for (i in 0..3) drawLine(
+                            ink, Offset(mx, my + gh * i / 3f), Offset(mx + mw, my + gh * i / 3f),
+                            strokeWidth = s * 0.010f
+                        )
+                    }
+                    "ppt", "pptx", "odp" -> {
+                        // Rising chart bars on a baseline.
+                        val heights = listOf(0.05f, 0.09f, 0.13f)
+                        heights.forEachIndexed { i, h ->
+                            drawRoundRect(
+                                color.copy(alpha = 0.45f + i * 0.18f),
+                                topLeft = Offset(mx + mw * (0.08f + i * 0.32f), my + s * 0.13f - s * h),
+                                size = Size(mw * 0.20f, s * h),
+                                cornerRadius = CornerRadius(s * 0.012f, s * 0.012f)
+                            )
+                        }
+                        drawLine(ink, Offset(mx, my + s * 0.13f), Offset(mx + mw, my + s * 0.13f),
+                            strokeWidth = s * 0.012f)
+                    }
+                    "zip", "rar", "7z", "tar", "gz", "tgz", "bz2", "xz", "zst", "cab",
+                    "iso", "img", "dmg" -> {
+                        // Archive zipper: teeth down the page + pull tab.
+                        val zx = s / 2f + s * 0.02f
+                        var zy = y + s * 0.06f
+                        while (zy < bandTop - s * 0.05f) {
+                            drawRoundRect(
+                                dark.copy(alpha = 0.75f),
+                                topLeft = Offset(zx - s * 0.055f, zy),
+                                size = Size(s * 0.045f, s * 0.028f),
+                                cornerRadius = CornerRadius(s * 0.008f, s * 0.008f)
+                            )
+                            drawRoundRect(
+                                dark.copy(alpha = 0.75f),
+                                topLeft = Offset(zx + s * 0.010f, zy + s * 0.020f),
+                                size = Size(s * 0.045f, s * 0.028f),
+                                cornerRadius = CornerRadius(s * 0.008f, s * 0.008f)
+                            )
+                            zy += s * 0.052f
+                        }
+                        drawRoundRect(
+                            Brush.verticalGradient(listOf(color, dark)),
+                            topLeft = Offset(zx - s * 0.045f, bandTop - s * 0.16f),
+                            size = Size(s * 0.09f, s * 0.13f),
+                            cornerRadius = CornerRadius(s * 0.03f, s * 0.03f)
+                        )
+                        drawCircle(
+                            Color.White.copy(alpha = 0.9f), radius = s * 0.020f,
+                            center = Offset(zx, bandTop - s * 0.115f)
+                        )
+                    }
+                    "mp3", "wav", "m4a", "aac", "ogg", "flac", "opus", "amr", "wma",
+                    "aiff", "mid", "midi" -> {
+                        // Waveform bars.
+                        val bars = listOf(0.04f, 0.09f, 0.13f, 0.07f, 0.11f, 0.05f, 0.08f)
+                        bars.forEachIndexed { i, h ->
+                            drawRoundRect(
+                                color.copy(alpha = 0.55f),
+                                topLeft = Offset(
+                                    mx + mw * i / bars.size + s * 0.008f,
+                                    my + s * 0.065f - s * h / 2f
+                                ),
+                                size = Size(s * 0.026f, s * h),
+                                cornerRadius = CornerRadius(s * 0.013f, s * 0.013f)
+                            )
+                        }
+                    }
+                    "mp4", "mkv", "avi", "mov", "webm", "3gp", "3gpp", "ts", "m4v",
+                    "mpg", "mpeg", "wmv", "flv" -> {
+                        // Film-strip sprocket holes either side of the glyph.
+                        for (i in 0..2) {
+                            val hy = y + pageH * (0.16f + i * 0.17f)
+                            drawRoundRect(
+                                ink, Offset(x + pageW * 0.13f, hy),
+                                Size(s * 0.035f, s * 0.05f),
+                                CornerRadius(s * 0.01f, s * 0.01f)
+                            )
+                            drawRoundRect(
+                                ink, Offset(x + pageW * 0.82f, hy),
+                                Size(s * 0.035f, s * 0.05f),
+                                CornerRadius(s * 0.01f, s * 0.01f)
+                            )
+                        }
+                    }
+                    "jpg", "jpeg", "png", "gif", "webp", "bmp", "heic", "heif", "avif",
+                    "svg", "ico", "tiff", "tif" -> {
+                        // Sun + hills under the glyph.
+                        drawCircle(
+                            Color(0xFFF2B705).copy(alpha = 0.85f), radius = s * 0.035f,
+                            center = Offset(mx + mw * 0.78f, my + s * 0.01f)
+                        )
+                        val hills = Path().apply {
+                            moveTo(mx, my + s * 0.13f)
+                            lineTo(mx + mw * 0.34f, my + s * 0.03f)
+                            lineTo(mx + mw * 0.58f, my + s * 0.09f)
+                            lineTo(mx + mw * 0.78f, my + s * 0.045f)
+                            lineTo(mx + mw, my + s * 0.13f)
+                            close()
+                        }
+                        drawPath(hills, color.copy(alpha = 0.45f))
+                    }
+                    else -> {
+                        // Ruled text lines for documents/code/generic.
+                        val widths = listOf(1f, 0.82f, 0.92f, 0.55f)
+                        widths.forEachIndexed { i, w ->
+                            drawRoundRect(
+                                ink,
+                                topLeft = Offset(mx, my - s * 0.01f + i * s * 0.045f),
+                                size = Size(mw * w, s * 0.020f),
+                                cornerRadius = CornerRadius(s * 0.01f, s * 0.01f)
+                            )
+                        }
+                    }
+                }
+
+                // Label band with rounded bottom corners + gloss line.
+                val band = Path().apply {
+                    moveTo(x, bandTop)
+                    lineTo(x + pageW, bandTop)
+                    lineTo(x + pageW, y + pageH - r)
+                    quadraticBezierTo(x + pageW, y + pageH, x + pageW - r, y + pageH)
+                    lineTo(x + r, y + pageH)
+                    quadraticBezierTo(x, y + pageH, x, y + pageH - r)
+                    close()
+                }
+                drawPath(band, Brush.horizontalGradient(listOf(color, dark)))
+                drawLine(
+                    Color.White.copy(alpha = 0.35f),
+                    Offset(x + s * 0.02f, bandTop + s * 0.012f),
+                    Offset(x + pageW - s * 0.02f, bandTop + s * 0.012f),
+                    strokeWidth = s * 0.010f
+                )
+                // Page outline last so every layer stays crisp.
+                drawPath(
+                    page, mix(color, Color.Black, 0.18f).copy(alpha = 0.45f),
+                    style = Stroke(width = s * 0.012f)
+                )
+            }
+            if (bracket != null) {
+                val bracketSize = with(density) { (size * 0.30f).toSp() }
+                Text(
+                    bracket, color = mix(color, Color.Black, 0.12f),
+                    fontWeight = FontWeight.ExtraBold,
+                    fontSize = bracketSize, lineHeight = bracketSize,
+                    maxLines = 1, softWrap = false,
+                    modifier = Modifier.align(Alignment.Center)
+                        .offset(x = size * 0.02f, y = -size * 0.155f)
+                )
+            } else if (!motifOnly) {
+                Icon(
+                    icon, null,
+                    Modifier.align(Alignment.Center)
+                        .offset(x = size * 0.02f, y = -size * 0.16f)
+                        .size(size * 0.34f),
+                    tint = mix(color, Color.Black, 0.10f)
+                )
+            }
             Box(
-                Modifier.align(Alignment.TopEnd).size(size * 0.20f)
-                    .background(mix(color, Color.White, 0.55f))
-            )
-            Icon(
-                icon, null,
-                Modifier.align(Alignment.Center).offset(y = (-size * 0.13f)).size(size * 0.36f),
-                tint = color
-            )
-            Box(
-                Modifier.align(Alignment.BottomCenter).fillMaxWidth()
-                    .height(size * 0.27f)
-                    .background(Brush.horizontalGradient(listOf(color, mix(color, Color.Black, 0.22f)))),
+                Modifier.align(Alignment.BottomCenter)
+                    .offset(y = -size * 0.05f)
+                    .width(size * 0.68f).height(size * 0.27f),
                 contentAlignment = Alignment.Center
             ) {
                 Text(

@@ -192,10 +192,11 @@ private fun PopupLook.copyWith(shape: Shape) =
  * The text slot is capped at 55% of the screen height and scrolls: Material's dialog does
  * not scroll its text, so a long message (clone warnings, crash report, a list of options)
  * used to be clipped mid-line above the buttons, worst at large font scale or in a short
- * window. Title and buttons stay fixed; only the text area moves. Content that already
- * scrolls or is a bounded lazy list keeps working inside this — an unbounded
- * LazyColumn/LazyVerticalGrid in the text slot would not (infinite height), so those must
- * carry their own heightIn(max = …).
+ * window. Title and buttons stay fixed; only the text area moves. Contract for callers:
+ * text-slot content must NOT scroll vertically itself (verticalScroll/LazyColumn/
+ * LazyVerticalGrid) unless it carries its own height/heightIn bound — this wrapper
+ * measures content with infinite max height, and a nested unbounded scrollable crashes
+ * on open. Plain Columns are capped and scrolled by this wrapper.
  */
 @Composable
 fun AlertDialog(
