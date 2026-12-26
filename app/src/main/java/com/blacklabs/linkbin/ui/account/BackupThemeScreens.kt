@@ -82,9 +82,10 @@ private fun fmt(t: Long): String = DateFormat.getDateTimeInstance(DateFormat.MED
 
 @Composable
 fun ThemeScreen(vm: VaultViewModel) {
+    val shellBack = com.blacklabs.linkbin.ui.nav.LocalShellBack.current
     val prefs = vm.prefs
     var hex by remember { mutableStateOf("") }
-    PageScaffold("Themes and colours", onBack = { vm.page = null }) {
+    PageScaffold("Themes and colours", onBack = { shellBack?.invoke() }) {
         SectionCard("Theme packs") {
             Text("One tap sets the background and accent colour together, with readable text.", style = MaterialTheme.typography.bodySmall)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {

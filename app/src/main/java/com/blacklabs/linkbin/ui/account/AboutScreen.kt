@@ -34,16 +34,18 @@ import com.blacklabs.linkbin.ui.common.ChatMark
 /** About LinkBin 1.0.2: the complete feature guide, grouped by area. */
 @Composable
 fun AboutScreen(vm: VaultViewModel) {
+    val shellBack = com.blacklabs.linkbin.ui.nav.LocalShellBack.current
     val ctx = androidx.compose.ui.platform.LocalContext.current
     val version = androidx.compose.runtime.remember(ctx) {
         ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName?.takeIf { it.isNotBlank() } ?: "1.0.2"
     }
     var replayTour by rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
+    com.blacklabs.linkbin.InnerBackHandler(replayTour) { replayTour = false }
     if (replayTour) {
         com.blacklabs.linkbin.ui.splash.TourScreen(vm.prefs) { replayTour = false }
         return
     }
-    PageScaffold("About", onBack = { vm.page = null }) {
+    PageScaffold("About", onBack = { shellBack?.invoke() }) {
         Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
             Image(painterResource(R.drawable.linkbin_logo), "LinkBin logo", Modifier.height(152.dp))
             Text("LinkBin", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.ExtraBold, modifier = Modifier.padding(top = 10.dp))

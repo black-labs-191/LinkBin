@@ -111,16 +111,37 @@ object LinkBinNotificationLayout {
 
     @Volatile private var cachedLogo: Bitmap? = null
 
-    /** The full-colour logo, centre-cropped, shown as the large icon on the right. */
+    /**
+     * The launcher icon as the large icon on the right: the same cream
+     * extra-round tile and 66%-of-the-icon artwork as the app icon, so the
+     * notification face matches the drawer/recents/App-info icon instead of
+     * a centre-cropped logo floating on transparency.
+     */
     fun logoBitmap(ctx: Context): Bitmap? {
         cachedLogo?.let { return it }
         return try {
             val source = BitmapFactory.decodeResource(ctx.resources, R.drawable.linkbin_logo) ?: return null
-            val side = (minOf(source.width, source.height) * 0.90f).toInt().coerceAtLeast(1)
-            val cropped = Bitmap.createBitmap(source, (source.width - side) / 2, (source.height - side) / 2, side, side)
-            val scaled = if (side > 160) Bitmap.createScaledBitmap(cropped, 160, 160, true) else cropped
-            cachedLogo = scaled
-            scaled
+            val size = 192
+            val out = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+            val canvas = android.graphics.Canvas(out)
+            val tile = android.graphics.RectF(size * 0.03f, size * 0.03f, size * 0.97f, size * 0.97f)
+            val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+                shader = android.graphics.LinearGradient(
+                    0f, tile.top, 0f, tile.bottom,
+                    0xFFFFF1DC.toInt(), 0xFFF6DFC0.toInt(), android.graphics.Shader.TileMode.CLAMP
+                )
+            }
+            canvas.drawRoundRect(tile, tile.width() * 0.30f, tile.height() * 0.30f, paint)
+            // Bitmap box 72% of the icon => artwork itself ~66%, as in the launcher icon.
+            val box = size * 0.72f
+            val left = (size - box) / 2f
+            canvas.drawBitmap(
+                source, null,
+                android.graphics.RectF(left, left, left + box, left + box),
+                android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG or android.graphics.Paint.FILTER_BITMAP_FLAG)
+            )
+            cachedLogo = out
+            out
         } catch (_: Throwable) { null }
     }
 

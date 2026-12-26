@@ -1,9 +1,11 @@
 package com.blacklabs.linkbin.apps
 
+import android.app.Activity
 import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.ContentValues
 import android.content.Context
+import android.content.ContextWrapper
 import android.content.Intent
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageInfo
@@ -297,9 +299,31 @@ object InstallQueue {
 
     fun canInstall(ctx: Context) = Build.VERSION.SDK_INT < 26 || ctx.packageManager.canRequestPackageInstalls()
 
+    /**
+     * Opens "Install unknown apps" for LinkBin itself
+     * (package:app.blacklabs.linkbin). Started from the activity without
+     * FLAG_ACTIVITY_NEW_TASK when possible, so Back returns straight to
+     * the screen that asked and its ON_RESUME re-check clears the banner;
+     * a separate task could leave the user (and the stale banner) behind.
+     */
     fun askPermission(ctx: Context) {
-        if (Build.VERSION.SDK_INT >= 26) {
-            ctx.startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + ctx.packageName)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        if (Build.VERSION.SDK_INT < 26) return
+        val intent = Intent(
+            Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+            Uri.parse("package:" + ctx.packageName)
+        )
+        var c: Context? = ctx
+        while (c is ContextWrapper && c !is Activity) c = c.baseContext
+        try {
+            if (c is Activity) c.startActivity(intent)
+            else ctx.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        } catch (_: Exception) {
+            try {
+                ctx.startActivity(
+                    Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES)
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                )
+            } catch (_: Exception) { }
         }
     }
 

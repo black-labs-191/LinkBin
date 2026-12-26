@@ -225,7 +225,7 @@ private fun QueueRow(
         shape = RoundedCornerShape(18.dp),
         color = if (focused) MaterialTheme.colorScheme.primaryContainer
         else MaterialTheme.colorScheme.surfaceContainer,
-        modifier = Modifier.fillMaxWidth().clickable { onFocus() }
+        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).clickable { onFocus() }
     ) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
             StateIcon(item)

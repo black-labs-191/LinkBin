@@ -204,6 +204,7 @@ internal fun RestoreProgressCard(progress: RestoreProgress?, status: String) {
 /** Backup and restore of EVERYTHING: links, folders, files, apps, themes and all settings. */
 @Composable
 fun BackupScreen(vm: VaultViewModel, welcome: Boolean = false) {
+    val shellBack = com.blacklabs.linkbin.ui.nav.LocalShellBack.current
     val ctx = LocalContext.current
     val prefs = vm.prefs
     var askLocal by remember { mutableStateOf<LocalBackup?>(null) }
@@ -246,7 +247,7 @@ fun BackupScreen(vm: VaultViewModel, welcome: Boolean = false) {
     }
     LaunchedEffect(vm.auth.account) { if (vm.auth.account != null && !vm.driveLoaded) withDriveToken(false) { vm.driveRefresh(it) } }
 
-    if (welcome) PageScaffold("Restore a backup?", onBack = { vm.page = null }) {
+    if (welcome) PageScaffold("Restore a backup?", onBack = { shellBack?.invoke() }) {
         val latest = recentBackups(vm.localBackups, vm.driveBackups)
         com.blacklabs.linkbin.ui.common.FeatureBanner(Icons.Rounded.Restore, "Welcome to LinkBin",
             "Choose from your five most recent backups. You can also restore later from Settings.")
@@ -276,7 +277,7 @@ fun BackupScreen(vm: VaultViewModel, welcome: Boolean = false) {
             TextButton({ openLauncher.launch(arrayOf("application/zip", "application/json", "application/octet-stream")) }, Modifier.fillMaxWidth()) { Text("Choose a backup file") }
             Button({ vm.page = null }, Modifier.fillMaxWidth()) { Text("Skip for now") }
         }
-    } else PageScaffold("Backup and restore", onBack = { vm.page = null }) {
+    } else PageScaffold("Backup and restore", onBack = { shellBack?.invoke() }) {
         var order by remember { mutableStateOf("Newest") }
         val latest = vm.localBackups.maxOfOrNull { it.time }
         com.blacklabs.linkbin.ui.common.FeatureBanner(Icons.Rounded.Backup, "${vm.localBackups.size} local backups",

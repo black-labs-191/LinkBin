@@ -58,6 +58,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
@@ -461,7 +462,9 @@ fun ShortcutSheet(
             }
 
             Column(
-                Modifier.fillMaxWidth().heightIn(max = 430.dp).verticalScroll(rememberScrollState())
+                Modifier.fillMaxWidth()
+                    .heightIn(max = minOf(430f, LocalConfiguration.current.screenHeightDp * 0.42f).dp)
+                    .verticalScroll(rememberScrollState())
             ) {
                 ShortcutSection("Your everyday seven", HomeShortcuts.defaults, selected) { toggle(it) }
                 ShortcutSection("More tools — pick any you like", HomeShortcuts.catalog.filter { !it.isDefault }, selected) { toggle(it) }

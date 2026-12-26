@@ -1,7 +1,6 @@
 package com.blacklabs.linkbin.ui.chat
 
 import android.content.Context
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
@@ -173,7 +172,14 @@ fun ChatsScreen(vm: VaultViewModel) {
         LinkSoulsProfile(vm, me!!, chats.orEmpty()) { profile = false }
         return
     }
-    BackHandler { vm.page = null }
+    val shellBack = com.blacklabs.linkbin.ui.nav.LocalShellBack.current
+    com.blacklabs.linkbin.InnerBackHandler(searching || query.isNotEmpty() || showArchived || filter != "All") {
+        when {
+            searching || query.isNotEmpty() -> { searching = false; query = "" }
+            showArchived -> showArchived = false
+            else -> filter = "All"
+        }
+    }
 
     var newChat by remember { mutableStateOf(false) }
     var newGroup by remember { mutableStateOf(false) }
@@ -193,7 +199,7 @@ fun ChatsScreen(vm: VaultViewModel) {
                     "LinkSouls",
                     if (totalUnread > 0) "$totalUnread unread · chat by Soul ID, no phone number needed"
                     else "Chat with other LinkBin users by Soul ID. No phone number needed.",
-                    onBack = { vm.page = null }
+                    onBack = { shellBack?.invoke() }
                 ) {
                     ChatMark(Modifier.size(64.dp), "LinkSouls")
                     IconButton(onClick = { searching = !searching; if (!searching) query = "" }) {

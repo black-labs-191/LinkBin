@@ -119,7 +119,15 @@ import com.blacklabs.linkbin.ui.hub.ToolsScreen
 import com.blacklabs.linkbin.ui.lock.LockScreen
 import com.blacklabs.linkbin.ui.media.ImageEditor
 import com.blacklabs.linkbin.ui.media.VideoEditor
+import com.blacklabs.linkbin.ui.nav.CloseDecision
 import com.blacklabs.linkbin.ui.nav.LinkBinBottomBar
+import com.blacklabs.linkbin.ui.nav.LocalBackScope
+import com.blacklabs.linkbin.ui.nav.LocalShellBack
+import com.blacklabs.linkbin.ui.nav.ShellBackAction
+import com.blacklabs.linkbin.ui.nav.backTarget
+import com.blacklabs.linkbin.ui.nav.interceptClose
+import com.blacklabs.linkbin.ui.nav.shellBackAction
+import com.blacklabs.linkbin.ui.nav.stackAfterNavigate
 import com.blacklabs.linkbin.ui.nav.barConfig
 import com.blacklabs.linkbin.ui.nav.barSpace
 import com.blacklabs.linkbin.ui.common.TabFrame
@@ -339,7 +347,7 @@ private fun Root(vm: VaultViewModel, activity: MainActivity) {
                         prefs.saveCustom("theme.auto.last", System.currentTimeMillis().toString())
                         prefs.saveCustom("theme.welcome", "done")
                     }
-                    androidx.compose.material3.AlertDialog(
+                    AlertDialog(
                         onDismissRequest = { choose("0") },
                         title = { Text("A fresh look every day?") },
                         text = {
@@ -545,39 +553,69 @@ private fun Shell(vm: VaultViewModel) {
     // Navigating to the page below the top (an on-screen back arrow) pops the chain;
     // closing to null clears it.
     val pageStack = remember { mutableStateListOf<Page>() }
-    LaunchedEffect(vm.page) {
+    // One Back level at a tool root: previous page in the chain, or close to the tab.
+    // Header arrows and onBack callbacks use this instead of nulling vm.page, which
+    // used to drop the whole chain straight to the tab underneath (usually Home).
+    val shellPageBack: () -> Unit = { vm.page = backTarget(pageStack) }
+    var lastTab by remember { mutableStateOf(vm.tab) }
+    var lastForward by remember { mutableStateOf(vm.overlay != null || vm.web != null || vm.wallpaperSheet) }
+    LaunchedEffect(vm.page, vm.tab, vm.overlay, vm.web, vm.wallpaperSheet) {
         val pg = vm.page
-        when {
-            pg == null -> pageStack.clear()
-            pageStack.lastOrNull() == pg -> Unit
-            pageStack.size >= 2 && pageStack[pageStack.size - 2] == pg -> pageStack.removeAt(pageStack.lastIndex)
-            else -> pageStack.add(pg)
+        val forward = vm.overlay != null || vm.web != null || vm.wallpaperSheet
+        if (pg == null) {
+            // Safety net for screens that still close with vm.page = null (e.g. the
+            // cleaner): from deeper than one page that is a Back step, so restore the
+            // previous page instead of dropping the chain. A null that arrived with a
+            // tab switch or a newly opened overlay/web view is forward navigation.
+            when (val d = interceptClose(pageStack.toList(), vm.tab != lastTab, forward && !lastForward)) {
+                is CloseDecision.Restore -> {
+                    pageStack.removeAt(pageStack.lastIndex)
+                    vm.page = d.page
+                }
+                CloseDecision.Allow -> pageStack.clear()
+            }
+        } else {
+            val next = stackAfterNavigate(pageStack.toList(), pg)
+            if (next != pageStack.toList()) { pageStack.clear(); pageStack.addAll(next) }
         }
+        lastTab = vm.tab
+        lastForward = forward
     }
 
     // Back unwinds the visible stack top-first: overlay, then page (to the previous page in
-    // the chain), then tab-local state (selection, folder depth), and only at a tab root does
-    // it fall back to Home; at Home root this handler is disabled and Back exits the app.
-    // Screens with their own inner navigation register InnerBackHandler (below); composed
-    // after this handler, theirs runs first, so inner pages pop before the tool itself closes.
-    BackHandler(
-        enabled = vm.page != null || vm.overlay != null || vm.selected.isNotEmpty() ||
-            (vm.tab == Tab.COLLECTIONS && vm.browseFolder != null) ||
-            (vm.tab == Tab.VAULT && vm.query.value.folderId != null) ||
-            (vm.tab == Tab.FILES && (vm.filesFolder != null || vm.filesKinds.isNotEmpty())) || vm.tab != Tab.HOME
-    ) {
-        when {
-            vm.overlay != null -> vm.closeOverlay()
-            vm.page != null -> vm.page = pageStack.getOrNull(pageStack.size - 2)
-            vm.selected.isNotEmpty() -> vm.clearSelection()
-            vm.tab == Tab.COLLECTIONS && vm.browseFolder != null ->
+    // the chain), then tab-local state (selection, search, folder depth), and only at a tab
+    // root does it fall back to Home; at Home root this handler is disabled and Back exits.
+    // The visible tool's inner pages register InnerBackHandler (below); composed after this
+    // handler, theirs runs first, so inner pages pop before the tool itself closes. Layers
+    // underneath (tab under a page, page under an overlay, an exiting AnimatedContent
+    // screen) are gated off through LocalBackScope so their handlers cannot steal Back.
+    val shellQuery by vm.query.collectAsStateWithLifecycle()
+    val shellAction = shellBackAction(
+        overlayOpen = vm.overlay != null,
+        pageOpen = vm.page != null,
+        selectionActive = vm.selected.isNotEmpty(),
+        tabIsHome = vm.tab == Tab.HOME,
+        collectionsFolderOpen = vm.tab == Tab.COLLECTIONS && vm.browseFolder != null,
+        vaultSearchActive = vm.tab == Tab.VAULT && shellQuery.text.isNotBlank(),
+        vaultFolderOpen = vm.tab == Tab.VAULT && shellQuery.folderId != null,
+        filesKindsActive = vm.tab == Tab.FILES && vm.filesKinds.isNotEmpty(),
+        filesFolderOpen = vm.tab == Tab.FILES && vm.filesFolder != null
+    )
+    BackHandler(enabled = shellAction != ShellBackAction.EXIT) {
+        when (shellAction) {
+            ShellBackAction.CLOSE_OVERLAY -> vm.closeOverlay()
+            ShellBackAction.POP_PAGE -> shellPageBack()
+            ShellBackAction.CLEAR_SELECTION -> vm.clearSelection()
+            ShellBackAction.COLLECTIONS_UP ->
                 vm.browseFolder = vm.folders.value.firstOrNull { it.id == vm.browseFolder }?.parentId
-            vm.tab == Tab.VAULT && vm.query.value.folderId != null ->
+            ShellBackAction.VAULT_CLEAR_SEARCH -> vm.setText("")
+            ShellBackAction.VAULT_UP ->
                 vm.filterFolder(vm.currentFolderOrNull()?.let { id -> vm.folders.value.firstOrNull { it.id == id }?.parentId })
-            vm.tab == Tab.FILES && vm.filesKinds.isNotEmpty() -> vm.filesKinds = emptySet()
-            vm.tab == Tab.FILES && vm.filesFolder != null ->
+            ShellBackAction.FILES_CLEAR_KINDS -> vm.filesKinds = emptySet()
+            ShellBackAction.FILES_UP ->
                 vm.filesFolder = vm.folders.value.firstOrNull { it.id == vm.filesFolder }?.parentId
-            else -> vm.tab = Tab.HOME
+            ShellBackAction.GO_HOME -> vm.tab = Tab.HOME
+            ShellBackAction.EXIT -> Unit
         }
     }
 
@@ -604,6 +642,10 @@ private fun Shell(vm: VaultViewModel) {
                 },
                 label = "tabs"
             ) { tab ->
+                CompositionLocalProvider(
+                    LocalBackScope provides (tab == vm.tab && vm.page == null && vm.overlay == null && vm.web == null),
+                    LocalShellBack provides shellPageBack
+                ) {
                 TabFrame(prefs, tabKey(tab)) {
                 when (tab) {
                     Tab.HOME -> HomeScreen(vm, contentPadding, actions)
@@ -617,6 +659,7 @@ private fun Shell(vm: VaultViewModel) {
                     Tab.TOOLS -> ToolsScreen(vm, contentPadding, actions)
                     Tab.OFFICE -> OfficeScreen(vm, contentPadding, actions)
                     Tab.MEDIA -> MediaScreen(vm, contentPadding, actions)
+                }
                 }
                 }
             }
@@ -647,6 +690,10 @@ private fun Shell(vm: VaultViewModel) {
             },
             label = "overlay"
         ) { o ->
+            CompositionLocalProvider(
+                LocalBackScope provides (o != null && o == vm.overlay && vm.web == null),
+                LocalShellBack provides shellPageBack
+            ) {
             val screen = when (o) {
                 is Overlay.Editor -> "Editor"
                 is Overlay.Reader -> "Reader"
@@ -671,6 +718,7 @@ private fun Shell(vm: VaultViewModel) {
                 null -> Spacer(Modifier.size(0.dp))
             }
             }
+            }
         }
         AnimatedContent(
             targetState = vm.page,
@@ -681,6 +729,10 @@ private fun Shell(vm: VaultViewModel) {
             },
             label = "pages"
         ) { pg ->
+            CompositionLocalProvider(
+                LocalBackScope provides (pg != null && pg == vm.page && vm.overlay == null && vm.web == null),
+                LocalShellBack provides shellPageBack
+            ) {
             ToolTheme(prefs, pg?.name) {
             when (pg) {
                 Page.AUTH -> AuthScreen(vm, firstRun = false)
@@ -707,11 +759,11 @@ private fun Shell(vm: VaultViewModel) {
                 Page.PASSWORDS -> com.blacklabs.linkbin.ui.vaultpass.PasswordsScreen(vm)
                 Page.HOMEEDIT -> com.blacklabs.linkbin.ui.settings.HomePageScreen(vm)
                 Page.NETWORK -> com.blacklabs.linkbin.ui.hub.NetworkScreen(vm)
-                Page.LINKSHARE -> com.blacklabs.linkbin.ui.share.LinkShareScreen(onBack = { vm.page = null })
-                Page.LINKKEYS -> com.blacklabs.linkbin.keyboard.LinkKeysSettingsScreen(onBack = { vm.page = null })
-                Page.WALLPAPERS -> com.blacklabs.linkbin.wallpapers.WallpapersScreen(onBack = { vm.page = null })
+                Page.LINKSHARE -> com.blacklabs.linkbin.ui.share.LinkShareScreen(onBack = shellPageBack)
+                Page.LINKKEYS -> com.blacklabs.linkbin.keyboard.LinkKeysSettingsScreen(onBack = shellPageBack)
+                Page.WALLPAPERS -> com.blacklabs.linkbin.wallpapers.WallpapersScreen(onBack = shellPageBack)
                 Page.LINKSOLUTION -> com.blacklabs.linkbin.ui.solution.LinkSolutionScreen(
-                    onBack = { vm.page = null },
+                    onBack = shellPageBack,
                     onOpenExistingTool = { key ->
                         when (key) {
                             "photo_editor" -> actions.editPhoto()
@@ -733,8 +785,13 @@ private fun Shell(vm: VaultViewModel) {
                 null -> Spacer(Modifier.size(0.dp))
             }
             }
+            }
         }
-        vm.web?.let { req -> ToolTheme(prefs, "Web") { com.blacklabs.linkbin.ui.web.WebScreen(vm, req) { vm.web = null } } }
+        vm.web?.let { req ->
+            CompositionLocalProvider(LocalBackScope provides true, LocalShellBack provides shellPageBack) {
+                ToolTheme(prefs, "Web") { com.blacklabs.linkbin.ui.web.WebScreen(vm, req) { vm.web = null } }
+            }
+        }
         vm.zipBusy?.let { msg ->
             androidx.compose.material3.Surface(
                 Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(12.dp),
@@ -824,7 +881,11 @@ private fun Shell(vm: VaultViewModel) {
  */
 @Composable
 fun InnerBackHandler(enabled: Boolean = true, onBack: () -> Unit) {
-    BackHandler(enabled = enabled, onBack = onBack)
+    // Gated by LocalBackScope: only the top-most visible layer may consume Back.
+    // Without this, a tab screen composed under an open page (or the exiting screen
+    // of an AnimatedContent transition) keeps its handler registered after the
+    // shell's and steals Back from the screen actually on display.
+    BackHandler(enabled = enabled && LocalBackScope.current, onBack = onBack)
 }
 
 private class AddItem(val label: String, val icon: ImageVector, val color: Color, val onClick: () -> Unit)
@@ -858,7 +919,7 @@ private fun AddSheet(vm: VaultViewModel, actions: HomeActions, onNewFolder: (Lon
     ModalBottomSheet(onDismissRequest = { close() }, sheetState = sheet) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 28.dp)) {
             Text(where, fontWeight = FontWeight.Bold, fontSize = 18.sp, modifier = Modifier.padding(start = 4.dp, bottom = 12.dp))
-            LazyVerticalGrid(GridCells.Fixed(4), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            LazyVerticalGrid(GridCells.Fixed(4), Modifier.weight(1f, fill = false), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 items(items) { a ->
                     Column(
                         Modifier.clip(RoundedCornerShape(18.dp)).clickable(onClick = a.onClick).padding(vertical = 6.dp),

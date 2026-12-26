@@ -9,6 +9,9 @@ import java.security.MessageDigest
 class Prefs(context: Context) {
     companion object { const val HOME_DEFAULT = "pinned,chips,tiles,quick,services,tools,recent" }
 
+    /** For style rotation that must reach the launcher icon / LinkKeys prefs. */
+    val appContext: Context = context.applicationContext
+
     private val sp = context.getSharedPreferences(com.blacklabs.linkbin.backup.FullBackup.preferencesName(context), Context.MODE_PRIVATE)
 
     var themeMode by mutableStateOf(sp.getString("theme", "system") ?: "system")
@@ -207,8 +210,16 @@ class Prefs(context: Context) {
     private val customMap = androidx.compose.runtime.mutableStateMapOf<String, String>().also { m ->
         sp.all.forEach { (k, v) -> if (k.startsWith("c.") && v is String) m[k] = v }
     }
-    fun hasStyleSchedules() = customMap.any { (key, value) -> key.startsWith("c.rotate.") && key.endsWith(".interval") && value != "0" }
-    fun custom(key: String, def: String): String = customMap["c.$key"] ?: def
+    fun hasStyleSchedules(): Boolean =
+        customMap.any { (key, value) -> key.startsWith("c.rotate.") && key.endsWith(".interval") && value != "0" } ||
+            sp.all.any { (key, value) -> key.startsWith("c.rotate.") && key.endsWith(".interval") && value is String && value != "0" }
+    fun custom(key: String, def: String): String {
+        // Read through to storage so a second Prefs instance (LinkKeys settings,
+        // style rotation) never serves a stale schedule; own writes still
+        // recompose through customMap.
+        val inMap = customMap["c.$key"]
+        return try { sp.getString("c.$key", null) } catch (_: ClassCastException) { null } ?: inMap ?: def
+    }
     fun saveCustom(key: String, v: String) { customMap["c.$key"] = v; sp.edit().putString("c.$key", v).apply() }
     fun clearCustom(prefix: String) {
         val keys = customMap.keys.filter { it.startsWith("c.$prefix") }

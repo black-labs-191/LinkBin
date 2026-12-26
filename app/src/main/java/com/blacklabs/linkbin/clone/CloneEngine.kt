@@ -7,12 +7,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import com.android.apksig.ApkSigner
-import com.android.apksig.ApkVerifier
 import com.blacklabs.linkbin.apps.AppInfo
 import com.blacklabs.linkbin.apps.AppScanner
 import com.blacklabs.linkbin.apps.InstallQueue
-import com.blacklabs.linkbin.apps.QState
 import com.blacklabs.linkbin.apps.SplitKind
 import com.blacklabs.linkbin.apps.classifySplit
 import com.blacklabs.linkbin.apps.splitKindLabel
@@ -20,34 +17,19 @@ import com.blacklabs.linkbin.data.Prefs
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.ByteArrayInputStream
-import java.io.ByteArrayOutputStream
 import java.io.File
-import java.io.InputStream
-import java.io.OutputStream
-import java.io.RandomAccessFile
-import java.security.KeyPair
 import java.security.KeyPairGenerator
 import java.security.KeyStore
 import java.security.PrivateKey
 import java.security.SecureRandom
-import java.security.Signature
-import java.security.cert.CertificateFactory
 import java.security.cert.X509Certificate
-import java.text.SimpleDateFormat
-import java.util.Calendar
-import java.util.Date
 import java.util.Locale
-import java.util.TimeZone
 import java.util.UUID
-import java.util.zip.CRC32
-import java.util.zip.Deflater
-import java.util.zip.DeflaterOutputStream
 import java.util.zip.ZipEntry
 import java.util.zip.ZipFile
 
@@ -67,13 +49,28 @@ data class CloneRecord(
     val labelApplied: Boolean,
     /** Built split APKs next to the base, in install order. Empty for single-APK clones. */
     val splitApkPaths: List<String> = emptyList(),
-    /** Manifest split names matching [splitApkPaths] (config.arm64_v8a, feature names, ...). */
-    val splitNames: List<String> = emptyList()
+    /**
+     * Manifest split names of the source app (config.arm64_v8a, feature
+     * names, ...). For a multi-split clone they match [splitApkPaths]; for
+     * a merged clone they record which splits were merged into the one APK.
+     */
+    val splitNames: List<String> = emptyList(),
+    /**
+     * True when base + splits were merged into the single APK at [apkPath]
+     * (the primary split-clone path; see SplitMerger). [splitApkPaths] is
+     * empty then, because there is only one file to install.
+     */
+    val merged: Boolean = false,
+    /** Merge/fallback report shown in My Clones (limits included). */
+    val mergeNote: String = ""
 ) {
     val apkFile: File get() = File(apkPath)
     /** Base first, then every split: the exact set that installs together. */
     val apkFiles: List<File> get() = listOf(apkFile) + splitApkPaths.map { File(it) }
     val splitCount: Int get() = splitApkPaths.size
+    /** Splits the source app had, whether merged into one APK or kept as a set. */
+    val sourceSplitCount: Int get() = splitNames.size
+    /** True for a clone kept as a base + splits set (the fallback path). */
     val isSplitClone: Boolean get() = splitApkPaths.isNotEmpty()
     val apkSize: Long
         get() = apkFiles.sumOf { try { it.length() } catch (_: Exception) { 0L } }
@@ -108,13 +105,24 @@ class CloneException(message: String) : Exception(message)
  * so it can hold a second login.
  *
  * Split apps (base APK + config/feature splits, the usual Play Store shape
- * for WhatsApp, Facebook, Messenger and most large apps) are cloned as a
- * whole set: the splits Android actually installed for this phone are read
- * from ApplicationInfo.splitSourceDirs, every part's manifest is renamed to
- * the clone package (split names, splitTypes/requiredSplitTypes and
- * isSplitRequired preserved), every part is re-signed with the same clone
- * key, and the set is installed atomically in one PackageInstaller session
- * through the install queue — all of it, or none of it.
+ * for WhatsApp, Facebook, Messenger and most large apps): the splits
+ * Android actually installed for this phone are read from
+ * ApplicationInfo.splitSourceDirs and MERGED into one APK as the primary
+ * path (see SplitMerger: dex renumbering, lib/assets/res union, base
+ * resources.arsc kept, split attributes stripped from the base manifest),
+ * renamed to the clone package and signed v1+v2+v3 with the clone key.
+ * Installing a re-signed split set still failed on device for some apps
+ * (WhatsApp base + 4 splits) even with every part signed the same way, so
+ * a single merged APK — which Android treats as one ordinary package — is
+ * tried first. If merging fails, or Android rejects the merged APK for a
+ * reason a split set could survive, the fallback is the whole set: every
+ * part's manifest renamed (split names, splitTypes/requiredSplitTypes and
+ * isSplitRequired preserved), every part re-signed with the same key, and
+ * the set installed atomically in one PackageInstaller session.
+ *
+ * Clone installs run their own PackageInstaller session (CloneInstaller)
+ * so Android's exact status code and status message are surfaced in the
+ * job message instead of a paraphrase.
  *
  * A clone is signed with LinkBin's clone key, not the original developer's
  * key, so apps that check their own signature (banking, some DRM, licence
@@ -163,7 +171,9 @@ object CloneEngine {
                         versionName = o.optString("version"),
                         labelApplied = o.optBoolean("labelApplied", true),
                         splitApkPaths = o.optJSONArray("splitApks").toStringList(),
-                        splitNames = o.optJSONArray("splitNames").toStringList()
+                        splitNames = o.optJSONArray("splitNames").toStringList(),
+                        merged = o.optBoolean("merged", false),
+                        mergeNote = o.optString("mergeNote")
                     )
                 )
             }
@@ -197,6 +207,8 @@ object CloneEngine {
                     .put("labelApplied", r.labelApplied)
                     .put("splitApks", JSONArray(r.splitApkPaths))
                     .put("splitNames", JSONArray(r.splitNames))
+                    .put("merged", r.merged)
+                    .put("mergeNote", r.mergeNote)
             )
         }
         prefs.saveCustom(REGISTRY_KEY, arr.toString())
@@ -304,10 +316,17 @@ object CloneEngine {
             notes.add(
                 "Split app: the base APK and its ${app.splitPaths.size} installed " +
                     "split(s)" + (splitDetail(app)?.let { " ($it)" } ?: "") +
-                    " are copied, renamed and signed together, then installed as " +
-                    "one set. Nothing is downloaded and the original is not touched. " +
-                    "On-demand feature modules that were never downloaded are not " +
-                    "included, and the clone cannot fetch them from the Play Store."
+                    " are merged into one APK (code, native libraries and assets " +
+                    "combined), renamed and signed, then installed as a single " +
+                    "app. If Android rejects the merged APK, LinkBin retries " +
+                    "with the base + splits set instead, and shows Android's " +
+                    "exact result either way. Nothing is downloaded and the " +
+                    "original is not touched. Honest limit: only the base " +
+                    "resource table can be kept when merging, so an app whose " +
+                    "splits carry their own layouts/strings may miss resources " +
+                    "in the merged clone. On-demand feature modules that were " +
+                    "never downloaded are not included, and the clone cannot " +
+                    "fetch them from the Play Store."
             )
         }
         when (app.pkg) {
@@ -373,9 +392,15 @@ object CloneEngine {
     /**
      * Builds and installs a clone in the background (survives leaving the
      * screen). [onDone] is called on the main thread with success and a
-     * message for the user. The record is saved as soon as the clone APK
-     * set is built, even if the install is then cancelled, so it can be
-     * installed later from My Clones.
+     * message for the user. The record is saved as soon as the clone is
+     * built, even if the install is then cancelled, so it can be installed
+     * later from My Clones.
+     *
+     * Split apps: merged single APK first; if merging fails, or Android
+     * rejects the merged APK for a reason a split set could survive (not
+     * user cancellation, policy block or storage), the base + splits set
+     * is built and installed instead. Both Android results are reported
+     * verbatim when that happens.
      */
     fun startClone(
         ctx: Context,
@@ -402,28 +427,92 @@ object CloneEngine {
         jobs.add(0, job)
         scope.launch {
             try {
-                val record = withContext(Dispatchers.IO) {
-                    buildCloneApks(appCtx, prefs, app, clonePackage, name, iconKey, job)
+                val prepared = withContext(Dispatchers.IO) {
+                    prepareClone(appCtx, app, clonePackage, job)
                 }
-                synchronized(lock) {
-                    save(prefs, load(prefs).filter { it.clonePackage != record.clonePackage } + record)
+                var record: CloneRecord
+                if (prepared.splitPlans.isNotEmpty()) {
+                    record = try {
+                        withContext(Dispatchers.IO) {
+                            buildMergedClone(
+                                appCtx, prefs, app, prepared, clonePackage,
+                                name, iconKey, job
+                            )
+                        }
+                    } catch (e: CloneException) {
+                        // Merging itself failed: fall back to the split set.
+                        job.message = "Merging the splits into one APK failed " +
+                            "(${e.message}). Building the base + " +
+                            "${prepared.splitPlans.size} splits set instead…"
+                        withContext(Dispatchers.IO) {
+                            buildPartSetClone(
+                                appCtx, prefs, app, prepared, clonePackage,
+                                name, iconKey, job,
+                                mergeNote = "Merging into one APK failed " +
+                                    "(${e.message}); built as a base + splits set instead."
+                            )
+                        }
+                    }
+                } else {
+                    record = withContext(Dispatchers.IO) {
+                        buildPartSetClone(
+                            appCtx, prefs, app, prepared, clonePackage,
+                            name, iconKey, job
+                        )
+                    }
                 }
+                fun saveRecord(rec: CloneRecord) = synchronized(lock) {
+                    save(prefs, load(prefs).filter { it.clonePackage != rec.clonePackage } + rec)
+                }
+                saveRecord(record)
                 job.stage = CloneStage.INSTALLING
                 job.fraction = 0.95f
-                job.message = if (record.isSplitClone) {
-                    "Waiting for install confirmation for the base + " +
-                        "${record.splitCount} splits (one install)…"
-                } else {
-                    "Waiting for install confirmation…"
+                job.message = waitingMessage(record)
+                var outcome = installCloneRecord(appCtx, record, job)
+                if (!outcome.installed && record.merged &&
+                    // Only when Android/session actually answered: a local
+                    // refusal (install permission) would fail the same way.
+                    (outcome.status != null || outcome.rawMessage != null) &&
+                    InstallResultText.splitSetFallbackWorthTrying(outcome.status)
+                ) {
+                    // Android rejected the merged APK: try the split set.
+                    // Both exact Android results end up in the final message.
+                    val mergedOutcome = outcome
+                    job.stage = CloneStage.PATCHING
+                    job.fraction = 0.5f
+                    job.message = mergedOutcome.message +
+                        "\n\nTrying the base + ${record.sourceSplitCount} splits " +
+                        "set instead…"
+                    outcome = try {
+                        val splitRecord = withContext(Dispatchers.IO) {
+                            buildPartSetClone(
+                                appCtx, prefs, app, prepared, clonePackage,
+                                name, iconKey, job,
+                                mergeNote = "The merged APK was rejected by Android " +
+                                    "(${InstallResultText.exact(mergedOutcome.status, mergedOutcome.rawMessage)}); " +
+                                    "built as a base + splits set instead."
+                            )
+                        }
+                        try { record.apkFile.delete() } catch (_: Exception) { }
+                        record = splitRecord
+                        saveRecord(record)
+                        job.stage = CloneStage.INSTALLING
+                        job.fraction = 0.95f
+                        job.message = waitingMessage(record)
+                        val splitOutcome = installCloneRecord(appCtx, record, job)
+                        splitOutcome.copy(
+                            message = "Merged APK first: ${mergedOutcome.message}" +
+                                "\n\nBase + splits set: ${splitOutcome.message}"
+                        )
+                    } catch (e: CloneException) {
+                        mergedOutcome.copy(
+                            message = mergedOutcome.message +
+                                "\n\nThe base + splits fallback could not be " +
+                                "built: ${e.message}"
+                        )
+                    }
                 }
-                val outcome = queueInstallSet(
-                    appCtx, installFilesFor(record), record.clonePackage, job
-                )
-                job.stage = when {
-                    outcome.installed -> CloneStage.DONE
-                    outcome.queued -> CloneStage.QUEUED
-                    else -> CloneStage.FAILED
-                }
+                job.stage = if (outcome.installed) CloneStage.DONE else CloneStage.FAILED
                 job.fraction = 1f
                 job.message = outcome.message
                 onDone(outcome.ok, outcome.message)
@@ -443,7 +532,7 @@ object CloneEngine {
         }
     }
 
-    /** Installs (or reinstalls) a previously built clone set through the install queue. */
+    /** Installs (or reinstalls) a previously built clone (merged APK or split set). */
     fun installExisting(
         ctx: Context,
         record: CloneRecord,
@@ -464,7 +553,9 @@ object CloneEngine {
             )
             return
         }
-        if (record.splitNames.isNotEmpty() && record.splitNames.size != record.splitCount) {
+        if (!record.merged && record.splitNames.isNotEmpty() &&
+            record.splitNames.size != record.splitCount
+        ) {
             onDone(
                 false,
                 "This clone record is damaged (its split list does not match its " +
@@ -482,11 +573,11 @@ object CloneEngine {
                 CloneJob(
                     UUID.randomUUID().toString(), record.sourcePackage,
                     record.sourceLabel, record.clonePackage, record.name,
-                    splitCount = record.splitCount
+                    splitCount = record.sourceSplitCount
                 ).also {
                     it.stage = CloneStage.INSTALLING
                     it.fraction = 0.95f
-                    it.message = "Waiting for install confirmation…"
+                    it.message = waitingMessage(record)
                     jobs.add(0, it)
                 }
             }
@@ -497,14 +588,8 @@ object CloneEngine {
         }
         scope.launch {
             try {
-                val outcome = queueInstallSet(
-                    appCtx, installFilesFor(record), record.clonePackage, job
-                )
-                job.stage = when {
-                    outcome.installed -> CloneStage.DONE
-                    outcome.queued -> CloneStage.QUEUED
-                    else -> CloneStage.FAILED
-                }
+                val outcome = installCloneRecord(appCtx, record, job)
+                job.stage = if (outcome.installed) CloneStage.DONE else CloneStage.FAILED
                 job.fraction = 1f
                 job.message = outcome.message
                 onDone(outcome.ok, outcome.message)
@@ -516,11 +601,21 @@ object CloneEngine {
         }
     }
 
+    /** "Waiting for install confirmation…" text for what is being installed. */
+    private fun waitingMessage(record: CloneRecord): String = when {
+        record.merged ->
+            "Waiting for install confirmation for the merged APK " +
+                "(base + ${record.sourceSplitCount} splits in one file)…"
+        record.isSplitClone ->
+            "Waiting for install confirmation for the base + " +
+                "${record.splitCount} splits (one install)…"
+        else -> "Waiting for install confirmation…"
+    }
+
     /**
-     * Files + display names for the install queue. A split set is named
-     * base.apk + split_*.apk so the queue groups it into one multi-APK
-     * PackageInstaller session (atomic: Android installs the whole set or
-     * none of it); a single clone keeps its friendly name.
+     * Files + display names for the install session. A split set is named
+     * base.apk + split_*.apk (atomic: Android installs the whole set or
+     * none of it); a merged or single clone keeps its friendly name.
      */
     private fun installFilesFor(record: CloneRecord): List<Pair<File, String>> {
         if (!record.isSplitClone) {
@@ -552,112 +647,79 @@ object CloneEngine {
     private data class InstallOutcome(
         val ok: Boolean,
         val installed: Boolean,
-        val queued: Boolean,
-        val message: String
+        val message: String,
+        /** Exact PackageInstaller status, when Android answered. */
+        val status: Int? = null,
+        /** Verbatim EXTRA_STATUS_MESSAGE, when Android sent one. */
+        val rawMessage: String? = null
     )
 
     /**
-     * Hands a built APK set to the shared install queue and waits for
-     * Android's confirmation. The queue writes every part into one
-     * PackageInstaller session and commits it once, so a split clone is
-     * installed atomically. Success is only reported when Android confirms
-     * and the clone package is actually present afterwards; a clone that is
-     * merely queued behind another install is reported as queued (never as
-     * installed), and the wait follows the queue item so an install started
-     * from the install sheet still reports its real result here.
+     * Installs a built clone in CloneInstaller's own PackageInstaller
+     * session (all parts in one session, so a split set is atomic) and
+     * reports Android's exact status code and status message. Success is
+     * only reported when Android confirms AND the clone package is
+     * actually present afterwards.
      */
-    private suspend fun queueInstallSet(
+    private suspend fun installCloneRecord(
         ctx: Context,
-        files: List<Pair<File, String>>,
-        clonePackage: String,
+        record: CloneRecord,
         job: CloneJob? = null
     ): InstallOutcome {
-        val setText = if (files.size > 1) {
-            "base + ${files.size - 1} splits"
-        } else {
-            "clone APK"
+        val setText = when {
+            record.merged ->
+                "one merged APK (base + ${record.sourceSplitCount} splits merged)"
+            record.isSplitClone -> "base + ${record.splitCount} splits"
+            else -> "clone APK"
         }
-        fun failed(detail: String) = InstallOutcome(
-            ok = false, installed = false, queued = false,
-            message = "Install did not finish. $detail The whole clone set " +
-                "($setText) is kept under My Clones; nothing was partially installed."
-        )
         if (!InstallQueue.canInstall(ctx)) {
             return InstallOutcome(
-                ok = false, installed = false, queued = false,
+                ok = false, installed = false,
                 message = "Clone built ($setText), but LinkBin is not allowed " +
                     "to install apps yet. Allow \"Install unknown apps\" for " +
                     "LinkBin, then install from My Clones."
             )
         }
-        val before = InstallQueue.items.map { it.id }.toSet()
-        InstallQueue.addFiles(files)
-        val item = InstallQueue.items.firstOrNull { it.id !in before }
-            ?: return failed("Could not add the clone to the install queue.")
-        // All parts must be selected: this set is exactly what the phone
-        // uses, so the queue's variant auto-selection must not drop any.
-        // (Selection is finalised when the item is parsed; the display
-        // names are chosen so auto-selection keeps every part — see
-        // CloneNames.displayNameForSplit.)
-        val deadline = System.currentTimeMillis() + 12 * 60_000L
-        var announcedQueued = false
-        while (true) {
-            when (item.state) {
-                QState.DONE -> {
-                    return if (AppScanner.isInstalled(ctx, clonePackage) == null) {
-                        failed(
-                            "Android reported success but the clone is not on " +
-                                "the phone, so it is not counted as installed. " +
-                                "Try installing it again from My Clones."
-                        )
-                    } else {
-                        InstallOutcome(
-                            ok = true, installed = true, queued = false,
-                            message = "Clone installed ($setText). Open it " +
-                                "from My Clones or your launcher."
-                        )
-                    }
-                }
-                QState.FAILED -> {
-                    val problem = item.problem
-                    val detail = when {
-                        problem != null ->
-                            "${problem.title}: ${problem.detail} ${problem.fix}"
-                        item.message.isNotBlank() -> item.message
-                        else -> "Android did not give a reason."
-                    }
-                    return failed(detail)
-                }
-                else -> Unit
-            }
-            if (item !in InstallQueue.items) {
-                return failed(
-                    "The clone was removed from the install queue before " +
-                        "Android installed it."
+        val result = CloneInstaller.install(
+            ctx,
+            installFilesFor(record).map { (file, display) -> display to file },
+            record.clonePackage
+        ) {
+            job?.message = "Tap Install in the Android window to install " +
+                "the clone ($setText)…"
+        }
+        val exact = result.exactText()
+        return when {
+            result.succeeded && AppScanner.isInstalled(ctx, record.clonePackage) != null ->
+                InstallOutcome(
+                    ok = true, installed = true,
+                    message = "Clone installed ($setText). $exact. " +
+                        "Open it from My Clones or your launcher." +
+                        if (record.mergeNote.isNotBlank()) {
+                            "\n\n${record.mergeNote}"
+                        } else {
+                            ""
+                        },
+                    status = result.status, rawMessage = result.rawMessage
+                )
+            result.succeeded -> InstallOutcome(
+                ok = false, installed = false,
+                message = "Android reported success ($exact) but the clone is " +
+                    "not on the phone, so it is not counted as installed. " +
+                    "Try installing it again from My Clones.",
+                status = result.status, rawMessage = result.rawMessage
+            )
+            else -> {
+                val hint = InstallResultText.hint(result.status, result.rawMessage)
+                InstallOutcome(
+                    ok = false, installed = false,
+                    message = "Install did not finish. $exact." +
+                        (hint?.let { " $it" } ?: "") +
+                        " The clone ($setText) is kept under My Clones; " +
+                        "nothing was partially installed.",
+                    status = result.status, rawMessage = result.rawMessage
                 )
             }
-            if (System.currentTimeMillis() > deadline) {
-                return InstallOutcome(
-                    ok = false, installed = false, queued = true,
-                    message = "Clone built ($setText) and still queued as one " +
-                        "install. Open the install sheet and tap Install; " +
-                        "it is not installed yet."
-                )
-            }
-            if (!InstallQueue.running && item.state == QState.WAITING) {
-                // Nobody else is installing: run it ourselves. If the sheet
-                // starts it first, installOne returns at once and the loop
-                // above follows the item to its real result instead of
-                // reporting a false failure.
-                InstallQueue.installOne(ctx, item)
-                continue
-            }
-            if (InstallQueue.running && item.state == QState.WAITING && !announcedQueued) {
-                announcedQueued = true
-                job?.message = "Clone built ($setText) and queued behind the " +
-                    "current install — it will report here when Android finishes."
-            }
-            delay(400)
         }
     }
 
@@ -777,20 +839,27 @@ object CloneEngine {
         }
     }
 
+    /** Everything both build paths need, validated before anything is written. */
+    private class PreparedClone(
+        val fresh: FreshApp,
+        val splitPlans: List<PartPlan>,
+        /** Base first, then splits in stable order. */
+        val parts: List<PartPlan>,
+        /** Authority/permission renames, consistent across the whole set. */
+        val renames: Map<String, String>,
+        val totalSource: Long
+    )
+
     /**
-     * Copy + patch + sign + verify every part of the set. Runs on IO.
-     * Throws [CloneException] with a clear reason and removes any partial
-     * output, so a half-built set can never be installed later by mistake.
+     * Re-reads the installed app, validates the whole split set and works
+     * out the renames. Runs on IO; writes nothing.
      */
-    private fun buildCloneApks(
+    private fun prepareClone(
         ctx: Context,
-        prefs: Prefs,
         app: AppInfo,
         clonePackage: String,
-        name: String,
-        iconKey: String,
         job: CloneJob
-    ): CloneRecord {
+    ): PreparedClone {
         job.stage = CloneStage.PATCHING
         job.message = "Checking the installed app and its splits…"
         job.fraction = 0.02f
@@ -910,9 +979,8 @@ object CloneEngine {
         val parts = listOf(
             PartPlan(fresh.base, null, "base.apk", baseInfo, fresh.versionCode)
         ) + splitPlans
-        val isSplitSet = splitPlans.isNotEmpty()
-        job.message = if (isSplitSet) {
-            "Cloning base + ${splitPlans.size} splits as one set…"
+        job.message = if (splitPlans.isNotEmpty()) {
+            "Merging base + ${splitPlans.size} splits into one APK…"
         } else {
             "Cloning the app…"
         }
@@ -933,7 +1001,187 @@ object CloneEngine {
                     "up with the same name in the clone, so it cannot be cloned safely."
             )
         }
+        return PreparedClone(fresh, splitPlans, parts, renames, totalSource)
+    }
 
+    /**
+     * Primary split path: merge base + splits into ONE APK (SplitMerger),
+     * with the base manifest renamed and its split attributes stripped,
+     * then sign v1+v2+v3 and verify. Throws [CloneException] and removes
+     * partial output on failure so startClone can fall back to the set.
+     */
+    private fun buildMergedClone(
+        ctx: Context,
+        prefs: Prefs,
+        app: AppInfo,
+        prepared: PreparedClone,
+        clonePackage: String,
+        name: String,
+        iconKey: String,
+        job: CloneJob
+    ): CloneRecord {
+        val fresh = prepared.fresh
+        val splitCount = prepared.splitPlans.size
+        val apksDir = File(ctx.filesDir, "clone/apks").apply { mkdirs() }
+        val signed = File(apksDir, "$clonePackage.apk")
+        val unsigned = File(ctx.cacheDir, "clone-unsigned-$clonePackage-merged.apk")
+        try {
+            job.stage = CloneStage.PATCHING
+            job.message = "Merging base + $splitCount splits — rewriting " +
+                "package name to $clonePackage and removing split markers…"
+            job.fraction = 0.05f
+            val patched = try {
+                AxmlPatch.patch(
+                    manifest = readManifestBytes(fresh.base, "base APK"),
+                    oldPackage = app.pkg,
+                    newPackage = clonePackage,
+                    newLabel = name,
+                    extraValueRenames = prepared.renames,
+                    expectedSplitName = "",
+                    stripSplits = true
+                )
+            } catch (e: AxmlPatch.PatchException) {
+                throw CloneException("The base APK could not be patched: ${e.message}")
+            }
+            job.stage = CloneStage.COPYING
+            val report = try {
+                SplitMerger.merge(
+                    base = fresh.base,
+                    splits = prepared.splitPlans.map { it.source },
+                    patchedManifest = patched.bytes,
+                    out = unsigned
+                ) { entryName, fraction ->
+                    job.message = "Merging base + $splitCount splits into one " +
+                        "APK — ${entryName.substringAfterLast('/')}"
+                    job.fraction = (0.05 + 0.60 * fraction).toFloat()
+                }
+            } catch (e: SplitMerger.MergeException) {
+                throw CloneException(e.message ?: "Merging the splits failed")
+            }
+            val (privateKey, certificate) = loadOrCreateKey(ctx, prefs)
+            job.stage = CloneStage.SIGNING
+            job.message = "Merged APK — signing (v1+v2+v3) and verifying…"
+            job.fraction = 0.7f
+            signAndVerify(
+                ctx, unsigned, signed, privateKey, certificate,
+                partLabel = "merged APK", clonePackage = clonePackage,
+                expectedSplitName = null, expectedVersionCode = fresh.versionCode
+            )
+            job.fraction = 0.92f
+            return CloneRecord(
+                id = UUID.randomUUID().toString(),
+                sourcePackage = app.pkg,
+                sourceLabel = fresh.label,
+                clonePackage = clonePackage,
+                name = name,
+                iconKey = iconKey,
+                createdAt = System.currentTimeMillis(),
+                apkPath = signed.absolutePath,
+                versionName = fresh.versionName,
+                labelApplied = patched.labelApplied,
+                splitApkPaths = emptyList(),
+                splitNames = prepared.splitPlans.map { it.splitName!! },
+                merged = true,
+                mergeNote = report.summary(splitCount) +
+                    " Apps that check their own signature may still refuse " +
+                    "to sign in as a clone."
+            )
+        } catch (e: Throwable) {
+            // Never leave a partial merged APK behind to install by mistake.
+            try { signed.delete() } catch (_: Exception) { }
+            throw e
+        } finally {
+            try { unsigned.delete() } catch (_: Exception) { }
+        }
+    }
+
+    /**
+     * Signs [unsigned] into [signed] v1+v2+v3 with the clone key and
+     * verifies it: apksig must verify, and the manifest must read back as
+     * [clonePackage] with [expectedSplitName] (null = no split, i.e. a
+     * base or merged APK). getPackageArchiveInfo is only a cross-check
+     * when it can read the part at all — it returns null for some split
+     * APKs (e.g. when the label resource lives in the base), which used to
+     * discard perfectly good clone sets.
+     */
+    private fun signAndVerify(
+        ctx: Context,
+        unsigned: File,
+        signed: File,
+        privateKey: PrivateKey,
+        certificate: X509Certificate,
+        partLabel: String,
+        clonePackage: String,
+        expectedSplitName: String?,
+        expectedVersionCode: Long?
+    ) {
+        try {
+            CloneSigning.sign(unsigned, signed, KEY_ALIAS, privateKey, certificate)
+        } catch (e: Exception) {
+            throw CloneException(
+                "Signing the $partLabel failed: ${e.message ?: e.javaClass.simpleName}"
+            )
+        }
+        val verification = try {
+            CloneSigning.verify(signed)
+        } catch (e: Exception) {
+            throw CloneException(
+                "The built $partLabel could not be verified " +
+                    "(${e.message ?: e.javaClass.simpleName}), so it was discarded."
+            )
+        }
+        if (!verification.verified) {
+            throw CloneException(
+                "The built $partLabel did not verify: " +
+                    (verification.firstIssue ?: "signature did not verify") +
+                    ". It was discarded."
+            )
+        }
+        val signedInfo = try {
+            AxmlPatch.inspect(readManifestBytes(signed, partLabel))
+        } catch (e: Exception) {
+            throw CloneException(
+                "The built $partLabel did not verify, so the clone was discarded."
+            )
+        }
+        val check = AppScanner.archiveInfo(ctx, signed)
+        if ((check != null && check.pkg != clonePackage) ||
+            (check != null && expectedVersionCode != null &&
+                check.versionCode != expectedVersionCode) ||
+            signedInfo.packageName != clonePackage ||
+            signedInfo.splitName != expectedSplitName
+        ) {
+            throw CloneException(
+                "The built $partLabel did not verify as $clonePackage" +
+                    (expectedSplitName?.let { " split \"$it\"" } ?: "") +
+                    ", so it was discarded."
+            )
+        }
+    }
+
+    /**
+     * Fallback / single-APK path: copy + patch + sign + verify every part
+     * (base + splits as a set, or the one APK). Runs on IO. Throws
+     * [CloneException] with a clear reason and removes any partial output,
+     * so a half-built set can never be installed later by mistake.
+     */
+    private fun buildPartSetClone(
+        ctx: Context,
+        prefs: Prefs,
+        app: AppInfo,
+        prepared: PreparedClone,
+        clonePackage: String,
+        name: String,
+        iconKey: String,
+        job: CloneJob,
+        mergeNote: String = ""
+    ): CloneRecord {
+        val fresh = prepared.fresh
+        val splitPlans = prepared.splitPlans
+        val parts = prepared.parts
+        val renames = prepared.renames
+        val totalSource = prepared.totalSource
+        val isSplitSet = splitPlans.isNotEmpty()
         val apksDir = File(ctx.filesDir, "clone/apks").apply { mkdirs() }
         val signedDir = if (isSplitSet) File(apksDir, clonePackage) else apksDir
         val signedFiles: List<File> = if (isSplitSet) {
@@ -986,89 +1234,23 @@ object CloneEngine {
                 )
 
                 job.stage = CloneStage.SIGNING
-                job.message = "$partText — signing with LinkBin's clone key…"
+                job.message = "$partText — signing with LinkBin's clone key (v1+v2+v3)…"
                 job.fraction = (0.65 + 0.25 * weightBefore).toFloat()
-                val signed = signedFiles[index]
-                if (signed.exists()) signed.delete()
                 try {
-                    ApkSigner.Builder(
-                        listOf(
-                            ApkSigner.SignerConfig.Builder(
-                                KEY_ALIAS, privateKey, listOf(certificate)
-                            ).build()
-                        )
-                    )
-                        .setInputApk(unsignedFiles[index])
-                        .setOutputApk(signed)
-                        // Sign EVERY part v1+v2+v3 with the same key. minSdk is
-                        // pinned low on purpose: apksig skips v1 (JAR) signing
-                        // when minSdk >= 24, but config-split manifests often
-                        // declare no uses-sdk, so verification/install then
-                        // expects a v1 signature and the split "did not
-                        // verify" (empty error list). v1+v2+v3 at minSdk 21
-                        // verifies on every part, base and splits alike.
-                        .setV1SigningEnabled(true)
-                        .setV2SigningEnabled(true)
-                        .setV3SigningEnabled(true)
-                        .setV4SigningEnabled(false)
-                        .setMinSdkVersion(21)
-                        .build()
-                        .sign()
-                } catch (e: Exception) {
-                    throw CloneException(
-                        "Signing the ${part.label} failed: " +
-                            (e.message ?: e.javaClass.simpleName)
+                    // Every part signed v1+v2+v3 with the same key and
+                    // verified; one bad part discards the whole set.
+                    signAndVerify(
+                        ctx, unsignedFiles[index], signedFiles[index],
+                        privateKey, certificate,
+                        partLabel = part.label, clonePackage = clonePackage,
+                        expectedSplitName = part.splitName,
+                        expectedVersionCode = part.versionCode
                     )
                 } finally {
                     try { unsignedFiles[index].delete() } catch (_: Exception) { }
                 }
-
-                // Sanity check every part: the signature must verify, and
-                // the manifest must read back as the clone package with its
-                // split name intact. One bad part discards the whole set.
-                // getPackageArchiveInfo is only a cross-check when it can
-                // read the part at all — it returns null for some split
-                // APKs (e.g. when the label resource lives in the base),
-                // which used to discard perfectly good clone sets.
-                job.message = "$partText — verifying…"
+                job.message = "$partText — verified"
                 job.fraction = (0.90 + 0.05 * (index + 1).toDouble() / parts.size).toFloat()
-                val verifyResult = try {
-                    ApkVerifier.Builder(signed).setMinCheckedPlatformVersion(21).build().verify()
-                } catch (e: Exception) {
-                    throw CloneException(
-                        "The built ${part.label} could not be verified " +
-                            "(${e.message ?: e.javaClass.simpleName}), so the " +
-                            "whole clone set was discarded."
-                    )
-                }
-                if (!verifyResult.isVerified) {
-                    val issue = (verifyResult.errors + verifyResult.warnings)
-                        .firstOrNull()?.toString() ?: "signature did not verify"
-                    throw CloneException(
-                        "The built ${part.label} did not verify: $issue. " +
-                            "The whole clone set was discarded."
-                    )
-                }
-                val signedInfo = try {
-                    AxmlPatch.inspect(readManifestBytes(signed, part.label))
-                } catch (e: Exception) {
-                    throw CloneException(
-                        "The built ${part.label} did not verify, so the clone was discarded."
-                    )
-                }
-                val check = AppScanner.archiveInfo(ctx, signed)
-                if ((check != null && check.pkg != clonePackage) ||
-                    (check != null && part.versionCode != null &&
-                        check.versionCode != part.versionCode) ||
-                    signedInfo.packageName != clonePackage ||
-                    signedInfo.splitName != part.splitName
-                ) {
-                    throw CloneException(
-                        "The built ${part.label} did not verify as $clonePackage" +
-                            (part.splitName?.let { " split \"$it\"" } ?: "") +
-                            ", so the whole clone set was discarded."
-                    )
-                }
                 weightBefore += partWeight
             }
 
@@ -1084,7 +1266,9 @@ object CloneEngine {
                 versionName = fresh.versionName,
                 labelApplied = labelApplied,
                 splitApkPaths = signedFiles.drop(1).map { it.absolutePath },
-                splitNames = splitPlans.map { it.splitName!! }
+                splitNames = splitPlans.map { it.splitName!! },
+                merged = false,
+                mergeNote = mergeNote
             )
         } catch (e: Throwable) {
             // Never leave a partial set behind to be installed by mistake.
@@ -1099,7 +1283,7 @@ object CloneEngine {
     /**
      * Rewrites one APK with its patched manifest, dropping the original
      * signature entries and Play stamp certificate. Stored entries keep
-     * their alignment (see [alignmentFor]); everything else is deflated.
+     * their alignment (see storedAlignmentFor); everything else is deflated.
      */
     private fun rewriteApk(
         source: File,
@@ -1135,14 +1319,14 @@ object CloneEngine {
         ZipFile(source).use { zip ->
             val seen = HashSet<String>()
             val kept = zip.entries().toList().filter { entry ->
-                !entry.isDirectory && !isSignatureEntry(entry.name) && seen.add(entry.name)
+                !entry.isDirectory && !isApkSignatureEntry(entry.name) && seen.add(entry.name)
             }
             if (kept.none { it.name == "AndroidManifest.xml" }) {
                 throw CloneException("This APK has no AndroidManifest.xml to patch.")
             }
             val totalBytes = kept.sumOf { maxOf(0L, it.size) }.coerceAtLeast(1L)
             var copied = 0L
-            ZipWriter(unsigned).use { writer ->
+            CloneZipWriter(unsigned).use { writer ->
                 for (entry in kept) {
                     job.message = "$partText — copying ${entry.name.substringAfterLast('/')}"
                     job.fraction = (progressStart +
@@ -1155,7 +1339,7 @@ object CloneEngine {
                         entry.method == ZipEntry.STORED ->
                             zip.getInputStream(entry).use { input ->
                                 writer.writeStored(
-                                    entry.name, input, entry.time, alignmentFor(entry.name)
+                                    entry.name, input, entry.time, storedAlignmentFor(entry.name)
                                 )
                             }
                         else ->
@@ -1167,31 +1351,6 @@ object CloneEngine {
                 }
             }
         }
-    }
-
-    private fun isSignatureEntry(name: String): Boolean {
-        val upper = name.uppercase(Locale.US)
-        if (upper == "META-INF/MANIFEST.MF" || upper == "META-INF/INDEX.LIST") return true
-        if (name == "stamp-cert-sha256") return true
-        if (!upper.startsWith("META-INF/")) return false
-        // Only direct children of META-INF are signature files; nested
-        // entries (META-INF/services/..., META-INF/versions/...) are app
-        // content and must be kept.
-        val leaf = upper.removePrefix("META-INF/")
-        if (leaf.contains('/')) return false
-        return leaf.endsWith(".SF") || leaf.endsWith(".RSA") ||
-            leaf.endsWith(".DSA") || leaf.endsWith(".EC")
-    }
-
-    /**
-     * Stored entries Android memory-maps: native libraries page-aligned
-     * (16 KB alignment also satisfies 4 KB-page phones, for
-     * extractNativeLibs=false splits on 16 KB-page devices), resources
-     * 4-byte aligned.
-     */
-    private fun alignmentFor(name: String): Int = when {
-        name.endsWith(".so", ignoreCase = true) -> 16384
-        else -> 4
     }
 
     // ---------- signing key ----------
@@ -1230,7 +1389,7 @@ object CloneEngine {
             val keyPair = KeyPairGenerator.getInstance("RSA").apply {
                 initialize(2048, SecureRandom())
             }.generateKeyPair()
-            val certificate = selfSignedCertificate(keyPair)
+            val certificate = CloneSigning.selfSignedCertificate(keyPair)
             val store = KeyStore.getInstance("PKCS12")
             store.load(null, password.toCharArray())
             store.setKeyEntry(KEY_ALIAS, keyPair.private, password.toCharArray(), arrayOf<java.security.cert.Certificate>(certificate))
@@ -1239,279 +1398,4 @@ object CloneEngine {
         }
     }
 
-    /**
-     * Builds a self-signed X.509 certificate for the clone key. Android has
-     * no public certificate-generation API, so the DER encoding is written
-     * out directly: a v1 certificate (serial, SHA256withRSA, issuer =
-     * subject, 30-year validity, public key) signed with the key itself.
-     */
-    private fun selfSignedCertificate(keyPair: KeyPair): X509Certificate {
-        val random = SecureRandom()
-        val serial = ByteArray(8)
-        do {
-            random.nextBytes(serial)
-            serial[0] = (serial[0].toInt() and 0x7F).toByte()
-        } while (serial[0].toInt() == 0)
-
-        val sha256WithRsa = derSequence(
-            der(0x06, byteArrayOf(0x2A, 0x86.toByte(), 0x48, 0x86.toByte(), 0xF7.toByte(), 0x0D, 0x01, 0x01, 0x0B)),
-            der(0x05, ByteArray(0))
-        )
-        fun rdn(oidLast: Byte, value: String): ByteArray = der(
-            0x31,
-            derSequence(
-                der(0x06, byteArrayOf(0x55, 0x04, oidLast)),
-                der(0x0C, value.toByteArray(Charsets.UTF_8))
-            )
-        )
-        val name = derSequence(rdn(0x03, "LinkBin Clone Signing"), rdn(0x0A, "LinkBin"))
-        val now = System.currentTimeMillis()
-        val validity = derSequence(
-            der(0x18, generalizedTime(Date(now - 86_400_000L))),
-            der(0x18, generalizedTime(Date(now + 30L * 365L * 86_400_000L)))
-        )
-        val tbs = derSequence(
-            der(0x02, serial),
-            sha256WithRsa,
-            name,
-            validity,
-            name,
-            keyPair.public.encoded
-        )
-        val signer = Signature.getInstance("SHA256withRSA")
-        signer.initSign(keyPair.private)
-        signer.update(tbs)
-        val signature = signer.sign()
-        val certDer = derSequence(
-            tbs,
-            sha256WithRsa,
-            der(0x03, byteArrayOf(0) + signature)
-        )
-        return CertificateFactory.getInstance("X.509")
-            .generateCertificate(ByteArrayInputStream(certDer)) as X509Certificate
-    }
-
-    private fun generalizedTime(date: Date): ByteArray {
-        val format = SimpleDateFormat("yyyyMMddHHmmss'Z'", Locale.US)
-        format.timeZone = TimeZone.getTimeZone("UTC")
-        return format.format(date).toByteArray(Charsets.US_ASCII)
-    }
-
-    private fun der(tag: Int, content: ByteArray): ByteArray {
-        val out = ByteArrayOutputStream(content.size + 8)
-        out.write(tag)
-        val len = content.size
-        when {
-            len < 0x80 -> out.write(len)
-            len < 0x100 -> { out.write(0x81); out.write(len) }
-            len < 0x10000 -> { out.write(0x82); out.write(len ushr 8); out.write(len) }
-            else -> { out.write(0x83); out.write(len ushr 16); out.write(len ushr 8); out.write(len) }
-        }
-        out.write(content)
-        return out.toByteArray()
-    }
-
-    private fun derSequence(vararg parts: ByteArray): ByteArray {
-        val content = ByteArrayOutputStream()
-        for (part in parts) content.write(part)
-        return der(0x30, content.toByteArray())
-    }
-
-    // ---------- zip writing with stored-entry alignment ----------
-
-    /**
-     * Minimal zip writer. java.util.zip cannot align stored entries, and
-     * Android memory-maps stored native libraries, so local headers are
-     * written here directly: an alignment padding extra field places stored
-     * data on the requested boundary, and crc/sizes are patched into the
-     * header after the data has streamed through.
-     */
-    private class ZipWriter(file: File) : AutoCloseable {
-        private val raf = RandomAccessFile(file, "rw").apply { setLength(0) }
-        private val central = ArrayList<CentralEntry>()
-        private var broken = false
-
-        private class CentralEntry(
-            val name: ByteArray,
-            val method: Int,
-            val dosTime: Int,
-            val dosDate: Int,
-            val crc: Long,
-            val compressedSize: Long,
-            val size: Long,
-            val localOffset: Long
-        )
-
-        fun writeStored(name: String, input: InputStream, timeMillis: Long, alignment: Int) {
-            writeEntry(name, ZipEntry.STORED, timeMillis, alignment) { out, crc ->
-                copyCounting(input, out, crc)
-            }
-        }
-
-        fun writeDeflated(name: String, input: InputStream, timeMillis: Long) {
-            writeEntry(name, ZipEntry.DEFLATED, timeMillis, 1) { out, crc ->
-                val deflater = Deflater(3, true)
-                try {
-                    val deflating = DeflaterOutputStream(out, deflater, 64 * 1024)
-                    val written = copyCounting(input, deflating, crc)
-                    deflating.finish()
-                    written
-                } finally {
-                    deflater.end()
-                }
-            }
-        }
-
-        private fun copyCounting(input: InputStream, out: OutputStream, crc: CRC32): Long {
-            val buffer = ByteArray(64 * 1024)
-            var total = 0L
-            while (true) {
-                val read = input.read(buffer)
-                if (read < 0) break
-                crc.update(buffer, 0, read)
-                out.write(buffer, 0, read)
-                total += read
-            }
-            return total
-        }
-
-        private fun writeEntry(
-            name: String,
-            method: Int,
-            timeMillis: Long,
-            alignment: Int,
-            body: (OutputStream, CRC32) -> Long
-        ) {
-            if (central.size >= 0xFFFF) throw CloneException("This APK has too many files to clone.")
-            val nameBytes = name.toByteArray(Charsets.UTF_8)
-            val (dosTime, dosDate) = dosDateTime(timeMillis)
-            val localOffset = raf.filePointer
-            var extra = ByteArray(0)
-            if (method == ZipEntry.STORED && alignment > 1) {
-                val base = localOffset + 30 + nameBytes.size
-                var extraLen = ((alignment - (base % alignment)) % alignment).toInt()
-                if (extraLen in 1..3) extraLen += alignment
-                if (extraLen >= 4) {
-                    extra = ByteArray(extraLen)
-                    // alignment padding extra field (id 0xD935, as zipalign writes)
-                    extra[0] = 0x35; extra[1] = 0xD9.toByte()
-                    extra[2] = ((extraLen - 4) and 0xFF).toByte()
-                    extra[3] = (((extraLen - 4) ushr 8) and 0xFF).toByte()
-                }
-            }
-            writeIntLE(0x04034b50)
-            writeShortLE(if (method == ZipEntry.DEFLATED) 20 else 10)
-            writeShortLE(0x0800) // UTF-8 entry names
-            writeShortLE(method)
-            writeShortLE(dosTime)
-            writeShortLE(dosDate)
-            writeIntLE(0) // crc, patched below
-            writeIntLE(0) // compressed size, patched below
-            writeIntLE(0) // size, patched below
-            writeShortLE(nameBytes.size)
-            writeShortLE(extra.size)
-            raf.write(nameBytes)
-            raf.write(extra)
-
-            val dataStart = raf.filePointer
-            val crc = CRC32()
-            val counting = CountingStream(raf)
-            val size = try {
-                body(counting, crc)
-            } catch (e: Exception) {
-                broken = true
-                throw e
-            }
-            val compressedSize = raf.filePointer - dataStart
-            if (size >= 0xFFFFFFFFL || compressedSize >= 0xFFFFFFFFL) {
-                throw CloneException("A file inside this APK is too large to clone.")
-            }
-            val end = raf.filePointer
-            raf.seek(localOffset + 14)
-            writeIntLE(crc.value.toInt())
-            writeIntLE(compressedSize.toInt())
-            writeIntLE(size.toInt())
-            raf.seek(end)
-
-            central.add(
-                CentralEntry(
-                    nameBytes, method, dosTime, dosDate,
-                    crc.value, compressedSize, size, localOffset
-                )
-            )
-        }
-
-        override fun close() {
-            if (broken) {
-                raf.close()
-                return
-            }
-            val centralStart = raf.filePointer
-            for (entry in central) {
-                writeIntLE(0x02014b50)
-                writeShortLE((3 shl 8) or 20) // made by: unix, version 2.0
-                writeShortLE(if (entry.method == ZipEntry.DEFLATED) 20 else 10)
-                writeShortLE(0x0800)
-                writeShortLE(entry.method)
-                writeShortLE(entry.dosTime)
-                writeShortLE(entry.dosDate)
-                writeIntLE(entry.crc.toInt())
-                writeIntLE(entry.compressedSize.toInt())
-                writeIntLE(entry.size.toInt())
-                writeShortLE(entry.name.size)
-                writeShortLE(0) // extra
-                writeShortLE(0) // comment
-                writeShortLE(0) // disk
-                writeShortLE(0) // internal attributes
-                writeIntLE(0x81A4 shl 16) // external attributes: regular file 0644
-                writeIntLE(entry.localOffset.toInt())
-                raf.write(entry.name)
-            }
-            val centralSize = raf.filePointer - centralStart
-            writeIntLE(0x06054b50)
-            writeShortLE(0)
-            writeShortLE(0)
-            writeShortLE(central.size)
-            writeShortLE(central.size)
-            writeIntLE(centralSize.toInt())
-            writeIntLE(centralStart.toInt())
-            writeShortLE(0)
-            raf.close()
-        }
-
-        private fun writeShortLE(v: Int) {
-            raf.write(v and 0xFF)
-            raf.write((v ushr 8) and 0xFF)
-        }
-
-        private fun writeIntLE(v: Int) {
-            raf.write(v and 0xFF)
-            raf.write((v ushr 8) and 0xFF)
-            raf.write((v ushr 16) and 0xFF)
-            raf.write((v ushr 24) and 0xFF)
-        }
-
-        private fun dosDateTime(timeMillis: Long): Pair<Int, Int> {
-            val cal = Calendar.getInstance()
-            if (timeMillis > 0) cal.timeInMillis = timeMillis
-            val year = cal.get(Calendar.YEAR).coerceIn(1980, 2107)
-            val dosDate = ((year - 1980) shl 9) or
-                ((cal.get(Calendar.MONTH) + 1) shl 5) or
-                cal.get(Calendar.DAY_OF_MONTH)
-            val dosTime = (cal.get(Calendar.HOUR_OF_DAY) shl 11) or
-                (cal.get(Calendar.MINUTE) shl 5) or
-                (cal.get(Calendar.SECOND) / 2)
-            return dosTime to dosDate
-        }
-
-        private class CountingStream(private val raf: RandomAccessFile) : OutputStream() {
-            override fun write(b: Int) {
-                raf.write(b)
-            }
-
-            override fun write(b: ByteArray, off: Int, len: Int) {
-                raf.write(b, off, len)
-            }
-        }
-    }
 }

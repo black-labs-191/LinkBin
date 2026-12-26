@@ -28,6 +28,7 @@ import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material3.ExperimentalMaterial3Api
 import com.blacklabs.linkbin.ui.common.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.lightColorScheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Slider
@@ -67,7 +68,28 @@ fun WallpaperSheet(vm: VaultViewModel, onDismiss: () -> Unit) {
             if (lum != null) prefs.saveWallpaperPhoto(lum) else vm.snack = SnackEvent("Could not use that picture")
         }
     }
-    ModalBottomSheet(onDismissRequest = onDismiss) {
+    // Always a light cream sheet, matching the Wallpapers screens.
+    val parentTypography = MaterialTheme.typography
+    val parentShapes = MaterialTheme.shapes
+    MaterialTheme(
+        colorScheme = lightColorScheme(
+            primary = Color(0xFF12857A), onPrimary = Color.White,
+            primaryContainer = Color(0xFFD6F0EC), onPrimaryContainer = Color(0xFF0A3F39),
+            secondary = Color(0xFFD9561A), onSecondary = Color.White,
+            background = Color(0xFFFBF7ED), onBackground = Color(0xFF1B2436),
+            surface = Color(0xFFFBF7ED), onSurface = Color(0xFF1B2436),
+            surfaceVariant = Color(0xFFF1EBDC), onSurfaceVariant = Color(0xFF55607A),
+            surfaceContainerLowest = Color.White, surfaceContainerLow = Color(0xFFFFFDF8),
+            surfaceContainer = Color.White, surfaceContainerHigh = Color(0xFFFAF5E9),
+            surfaceContainerHighest = Color(0xFFF3EDE0),
+            outline = Color(0xFFB9AE97), outlineVariant = Color(0xFFE7DFCE)
+        ),
+        typography = parentTypography, shapes = parentShapes
+    ) {
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        containerColor = Color(0xFFFBF7ED), contentColor = Color(0xFF1B2436)
+    ) {
         Box(Modifier.fillMaxWidth().height(92.dp).padding(horizontal = 18.dp).clip(RoundedCornerShape(20.dp)), contentAlignment = Alignment.Center) {
             Wallpapers.Background(prefs)
             androidx.compose.material3.Surface(shape = RoundedCornerShape(16.dp)) {
@@ -127,5 +149,6 @@ fun WallpaperSheet(vm: VaultViewModel, onDismiss: () -> Unit) {
             }
             Spacer(Modifier.height(16.dp))
         }
+    }
     }
 }

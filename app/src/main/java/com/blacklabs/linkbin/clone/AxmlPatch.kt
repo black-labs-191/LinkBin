@@ -85,7 +85,7 @@ import java.io.ByteArrayOutputStream
  *                                             original; a clone must not adopt
  *                                             the original's permissions or name.
  *
- * Deliberately preserved:
+ * Deliberately preserved (multi-split clone):
  *  - manifest/@split, @splitTypes, @requiredSplitTypes and
  *    application/@isSplitRequired         -> they describe which splits exist
  *                                             and which are required. The clone
@@ -96,6 +96,14 @@ import java.io.ByteArrayOutputStream
  *                                             split names are unchanged, so the
  *                                             list is still correct and split
  *                                             loading code may read it.
+ *
+ * Merged single-APK clone (stripSplits = true, see SplitMerger): the base
+ * manifest must stop claiming splits exist, or Android would demand the
+ * missing split set at install time. So manifest/@split, @splitTypes and
+ * @requiredSplitTypes, application/@isSplitRequired (typed boolean
+ * included), <uses-split> elements and the com.android.vending.splits /
+ * com.android.dynamic.apk.fused.modules meta-data are removed. Everything
+ * else above still applies.
  *  - class names (activity/@name, application/@name, meta-data/@name keys,
  *    intent action/category names)        -> the dex code still lives under the
  *                                             original names and looks these up
@@ -126,7 +134,9 @@ object AxmlPatch {
         /** application/@isSplitRequired when present. */
         val isSplitRequired: Boolean? = null,
         /** manifest/@requiredSplitTypes when present. */
-        val requiredSplitTypes: String? = null
+        val requiredSplitTypes: String? = null,
+        /** Split attributes/elements removed in stripSplits (merged) mode. */
+        val strippedSplitAttrs: List<String> = emptyList()
     )
 
     /** What [inspect] reads out of a manifest without changing it. */
@@ -169,6 +179,15 @@ object AxmlPatch {
     )
     /** Package-rename history elements; see the class doc. */
     private val DROP_ELEMENTS = setOf("original-package", "adopt-permissions")
+    /** Split meta-data removed only in stripSplits (merged) mode. */
+    private val DROP_META_DATA_SPLIT = setOf(
+        "com.android.vending.splits",
+        "com.android.dynamic.apk.fused.modules"
+    )
+    /** manifest attributes removed only in stripSplits (merged) mode. */
+    private val SPLIT_MANIFEST_ATTRIBUTES = setOf(
+        "split", "splitTypes", "requiredSplitTypes"
+    )
     /** (element, attribute) pairs whose value is a component class name. */
     private val CLASS_NAME_ATTRIBUTES = setOf(
         "application" to "name",
@@ -274,6 +293,10 @@ object AxmlPatch {
      * [expectedSplitName] when non-null is the split name this file must
      * declare ("" for the base); a mismatch means the set changed under us
      * and is refused instead of installing a mismatched set.
+     * [stripSplits] is for the merged single-APK path: split attributes,
+     * <uses-split> and split meta-data are removed from the (base) manifest
+     * so Android installs it as one ordinary APK. The expected-split check
+     * still runs against the manifest as found, before stripping.
      */
     fun patch(
         manifest: ByteArray,
@@ -281,7 +304,8 @@ object AxmlPatch {
         newPackage: String,
         newLabel: String?,
         extraValueRenames: Map<String, String> = emptyMap(),
-        expectedSplitName: String? = null
+        expectedSplitName: String? = null,
+        stripSplits: Boolean = false
     ): Result {
         if (oldPackage == newPackage) {
             throw PatchException("The clone package is the same as the original package")
@@ -305,16 +329,25 @@ object AxmlPatch {
         // mark the start chunk through its matching end chunk.
         val droppedChunks = HashSet<Int>()
         val metaDataRemoved = ArrayList<String>()
+        val strippedSplitAttrs = ArrayList<String>()
         for ((index, chunk) in chunks.withIndex()) {
             if (chunk.type != CHUNK_START_ELEMENT || index in droppedChunks) continue
             val element = elementName(manifest, strings, chunk) ?: continue
             val dropName = when {
                 element in DROP_ELEMENTS -> element
+                stripSplits && element == "uses-split" -> element
                 element == "meta-data" -> attributes(manifest, strings, chunk)
                     .firstOrNull { it.name == "name" }?.value
-                    ?.takeIf { it in DROP_META_DATA }
+                    ?.takeIf {
+                        it in DROP_META_DATA || (stripSplits && it in DROP_META_DATA_SPLIT)
+                    }
                 else -> null
             } ?: continue
+            if (stripSplits && (element == "uses-split" || dropName in DROP_META_DATA_SPLIT)) {
+                strippedSplitAttrs.add(
+                    if (element == "uses-split") "<uses-split>" else "meta-data $dropName"
+                )
+            }
             var depth = 0
             var end = -1
             for (j in index until chunks.size) {
@@ -416,10 +449,35 @@ object AxmlPatch {
                 if (element == "application" && name == "isSplitRequired") {
                     isSplitRequired = booleanValue(attr)
                 }
+                if (element == "manifest" && name == "split") rawSplit = attr.value
+                if (element == "manifest" && name == "requiredSplitTypes") {
+                    requiredSplitTypes = attr.value
+                }
+                // Attribute removals happen regardless of value type:
+                // isSplitRequired is a typed boolean with no string value.
+                val dropAttr = when {
+                    element == "manifest" &&
+                        (name == "sharedUserId" || name == "sharedUserLabel") -> true
+                    stripSplits && element == "manifest" &&
+                        name in SPLIT_MANIFEST_ATTRIBUTES -> true
+                    stripSplits && element == "application" &&
+                        name == "isSplitRequired" -> true
+                    else -> false
+                }
+                if (dropAttr) {
+                    attrPatches.getOrPut(chunk.offset) { ArrayList() }
+                        .add(attr.index to null)
+                    if (name == "sharedUserId") sharedUserIdRemoved = true
+                    if (stripSplits && name != "sharedUserId" &&
+                        name != "sharedUserLabel"
+                    ) {
+                        strippedSplitAttrs.add("$element/@$name")
+                    }
+                    continue
+                }
                 val value = attr.value ?: continue
 
                 var replacement: String? = null
-                var drop = false
                 when {
                     element == "manifest" && name == "package" -> {
                         foundPackage = value
@@ -432,11 +490,6 @@ object AxmlPatch {
                     element == "manifest" && name == "requiredSplitTypes" ->
                         requiredSplitTypes = value
                     element == "manifest" && name == "splitTypes" -> Unit // preserved as-is
-                    element == "manifest" &&
-                        (name == "sharedUserId" || name == "sharedUserLabel") -> {
-                        drop = true
-                        if (name == "sharedUserId") sharedUserIdRemoved = true
-                    }
                     name == "label" && !newLabel.isNullOrBlank() &&
                         (element == "application" || chunkIndex in launcherChunks) -> {
                         replacement = newLabel
@@ -490,9 +543,7 @@ object AxmlPatch {
                         if (replacement != null && replacement != value) metaValuesPatched++
                     }
                 }
-                if (drop) {
-                    attrPatches.getOrPut(chunk.offset) { ArrayList() }.add(attr.index to null)
-                } else if (replacement != null && replacement != value) {
+                if (replacement != null && replacement != value) {
                     attrPatches.getOrPut(chunk.offset) { ArrayList() }.add(attr.index to replacement)
                 }
             }
@@ -600,12 +651,14 @@ object AxmlPatch {
             labelApplied = labelApplied,
             authoritiesPatched = authoritiesPatched,
             sharedUserIdRemoved = sharedUserIdRemoved,
-            splitName = splitName,
+            // After stripping, the manifest declares no split at all.
+            splitName = if (stripSplits) null else splitName,
             permissionsPatched = permissionsPatched,
             metaDataRemoved = metaDataRemoved,
             metaValuesPatched = metaValuesPatched,
             isSplitRequired = isSplitRequired,
-            requiredSplitTypes = requiredSplitTypes
+            requiredSplitTypes = requiredSplitTypes,
+            strippedSplitAttrs = strippedSplitAttrs
         )
     }
 

@@ -12,7 +12,6 @@ import android.net.Uri
 import android.os.Build
 import android.provider.MediaStore
 import android.provider.OpenableColumns
-import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -244,10 +243,13 @@ fun ChatRoom(vm: VaultViewModel, chatId: String, chat: Chat?, me: ChatUser, allC
             if (chat?.channel == true) messages.takeLast(5).forEach { if (it.from != me.uid) ChatRepo.countView(chatId, it) }
         }
     }
-    BackHandler {
+    com.blacklabs.linkbin.InnerBackHandler {
         when {
             selected.isNotEmpty() -> selected = emptySet()
             searchMode -> { searchMode = false; searchQuery = "" }
+            emojiPanel -> emojiPanel = false
+            editing != null -> editing = null
+            replyTo != null -> replyTo = null
             else -> onBack()
         }
     }

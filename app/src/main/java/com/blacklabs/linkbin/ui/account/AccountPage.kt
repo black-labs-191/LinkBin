@@ -85,6 +85,7 @@ import java.io.File
 /** Account: profile, what is stored, backups, security, looks, services, sharing and help. */
 @Composable
 fun AccountScreen(vm: VaultViewModel) {
+    val shellBack = com.blacklabs.linkbin.ui.nav.LocalShellBack.current
     val prefs = vm.prefs
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -112,7 +113,7 @@ fun AccountScreen(vm: VaultViewModel) {
     }
     fun pin(target: String, label: String) { vm.pinAsk = PinAsk(target, label, 0xFF12857A) }
 
-    SettingsPage("Account", null, onBack = { vm.page = null }) {
+    SettingsPage("Account", null, onBack = { shellBack?.invoke() }) {
         // profile card
         Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(26.dp)).background(Brush.linearGradient(listOf(Color(0xFF10243E), Color(0xFF075750))))) {
             Column(Modifier.fillMaxWidth().padding(18.dp)) {
