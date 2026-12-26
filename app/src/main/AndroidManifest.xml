@@ -19,6 +19,8 @@
     <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
     <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE" tools:ignore="ScopedStorage" />
     <uses-permission android:name="android.permission.CAMERA" />
+    <!-- Voice messages in LinkSouls and voiceover in the video editor (asked only when used) -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <!-- Network tools: Wi-Fi name, nearby Wi-Fi, mobile signal and 4G/5G type (asked only when used) -->
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
     <uses-permission android:name="android.permission.CHANGE_WIFI_STATE" />
@@ -4336,5 +4338,7 @@
             android:excludeFromRecents="true"
             android:theme="@android:style/Theme.Translucent.NoTitleBar" />
 
+        <!-- LinkSouls notification Reply / Mark read actions -->
+        <receiver android:name=".chat.ChatReplyReceiver" android:exported="false" />
 </application>
 </manifest>
