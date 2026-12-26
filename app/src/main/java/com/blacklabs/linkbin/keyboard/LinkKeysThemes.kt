@@ -4,23 +4,30 @@ import android.content.Context
 import android.content.res.Configuration
 import android.graphics.Color
 import java.util.Calendar
-import kotlin.math.max
-import kotlin.math.min
 
 /**
- * Procedural theme catalog.
+ * Procedural theme catalog — deduplicated by construction.
  *
- * Two layers, both generated from a compact id ("t<index>") so nothing heavy is stored:
- *  - the original 36 palettes x 6 background styles x 4 key shapes x 2 key tones = 1,728
- *    themes (ids t0..t1727 keep their exact old meaning, so saved choices never change);
- *  - curated photo-style scene themes (sunset, ocean, forest, city night, flowers,
- *    sports, festive, neon, space...) x 4 key shapes x 2 key tones, appended after them.
+ * Layers, generated from a compact id ("t<index>") so nothing heavy is stored:
+ *  - 36 palettes x 6 backdrops x 4 key shapes x 2 key tones = 1,728 themes;
+ *  - curated photo-style scenes (sunset, ocean, marble, wood, autumn, rainbow, city
+ *    night, festive, neon, space...) x 4 key shapes x 2 key tones, appended after them
+ *    (appending scenes keeps every earlier id pointing at the same family).
  *
- * Every theme also carries a gallery [LinkKeysTheme.category], a procedural background
- * [LinkKeysTheme.scene] with three gradient stops, and a key style: fill opacity,
- * border width/colour, drop-shadow strength and corner-radius scale. The real keyboard
- * (LinkKeysView) and the gallery mini-previews render the same fields, so a card looks
- * like the keyboard you actually get. Plus the user's own custom theme.
+ * Why no two themes repeat: every variant inside a family is passed through an
+ * orthogonal "style recipe" (see [recipe]) whose axes — background overlay, key style
+ * (matte/glass/gradient/outline/neon/gloss), key opacity ladder, border width, shadow,
+ * corner scale, gradient angle, hue rotation, lightness step and label tint — cycle with
+ * coprime strides, so the recipe tuple is unique for all 48 variants of a palette and all
+ * 8 variants of a scene, on top of distinct backdrop/scene/shade colours. The old catalog
+ * let the scene silently override the pattern (Nature/Floral flat= dots=stripes, Gradient
+ * vertical=diagonal), collapsing 2,152 ids to ~1,656 visuals; the overlay is now its own
+ * rendered axis, so that collapse cannot happen. [visualSignature]/[distinctVisualCount]
+ * audit the rendered fields (seed/name/id excluded) so distinctness is checkable, and the
+ * gallery interleaves families round-robin so neighbours never share a backdrop.
+ *
+ * The real keyboard (LinkKeysView) and gallery mini-previews render the same fields, so a
+ * card looks like the keyboard you actually get. Plus the user's own custom theme.
  */
 data class LinkKeysTheme(
     val id: String,
@@ -42,7 +49,13 @@ data class LinkKeysTheme(
     val borderColor: Int = 0,            // key outline colour (0 = derive from subText)
     val shadow: Float = 0f,              // key drop-shadow strength 0..1
     val radiusScale: Float = 1f,         // multiplies the shape's corner radius
-    val seed: Int = 0                    // deterministic seed for procedural scene details
+    val seed: Int = 0,                   // deterministic seed for procedural scene details
+    // --- distinctness axes (rendered by both the IME view and gallery cards) ---
+    val overlay: String = "none",        // none|dots|stripes|rings|grid|waves|stars|sparkle
+    val keyStyle: String = "matte",      // matte|glass|gradient|outline|neon|gloss
+    val keyTop: Int = key,               // top stop for gradient/glass/gloss key fills
+    val bgAngle: Int = 90,               // background gradient direction, degrees (90 = top→bottom)
+    val decorAlpha: Float = 1f           // strength of scene + overlay decoration
 )
 
 object LinkKeysThemes {
@@ -91,7 +104,9 @@ object LinkKeysThemes {
         arrayOf("Cloud", "EEF2F7", "FFFFFF", "1F2937", "6366F1"),
         arrayOf("Berry", "220A2E", "3B124E", "FBEAFF", "E879F9")
     )
-    private val PATTERNS = listOf("flat" to "Flat", "vgrad" to "Gradient", "dgrad" to "Diagonal", "dots" to "Dots", "stripes" to "Stripes", "glow" to "Glow")
+    private val PATTERNS = listOf("flat" to "Studio", "vgrad" to "Aurora", "dgrad" to "Prism", "dots" to "Confetti", "stripes" to "Ribbon", "glow" to "Neon Glow")
+    private val OVERLAYS = listOf("none", "dots", "stripes", "rings", "grid", "waves", "stars", "sparkle")
+    private val KEY_STYLES = listOf("matte", "glass", "gradient", "outline", "neon", "gloss")
     private val SHAPES = listOf("rounded" to "Rounded", "pill" to "Pill", "square" to "Square", "circle" to "Round")
     private val TONES = listOf("Soft keys", "Bold keys")
 
@@ -166,7 +181,32 @@ object LinkKeysThemes {
         SceneDef("Christmas Lights", "Festive", "festive", "04150E", "14532D", "450A0A", "0B2418", "FFF7E6", "F5C451"),
         SceneDef("True Black", "AMOLED", "minimal", "000000", "000000", "050505", "101010", "FFFFFF", "38BDF8"),
         SceneDef("AMOLED Violet", "AMOLED", "space", "000000", "0D0524", "1E1B4B", "0B0B1E", "FFFFFF", "A78BFA"),
-        SceneDef("AMOLED Emerald", "AMOLED", "forest", "000000", "02120B", "052E1B", "061A12", "ECFDF5", "34D399")
+        SceneDef("AMOLED Emerald", "AMOLED", "forest", "000000", "02120B", "052E1B", "061A12", "ECFDF5", "34D399"),
+        // Round-5 appended scenes (append-only: earlier ids keep their family).
+        SceneDef("White Marble", "Photo", "marble", "F8F7F4", "EDEAE3", "D8D2C4", "FFFFFF", "2B2620", "B08D57"),
+        SceneDef("Black Marble", "Photo", "marble", "0B0B0E", "1C1C22", "33333D", "17171D", "F5F2EA", "D4AF6A"),
+        SceneDef("Walnut Wood", "Photo", "wood", "2A1608", "5B3418", "8A5A2B", "3A2010", "FFF1DE", "E8B36A"),
+        SceneDef("Pastel Clouds", "Gradient", "clouds", "BAE6FD", "FBCFE8", "FEF3C7", "FFFFFF", "334155", "F472B6"),
+        SceneDef("Rainbow Arc", "Gradient", "rainbow", "1E1B4B", "7C3AED", "0EA5E9", "FFFFFF", "FFFFFF", "FACC15"),
+        SceneDef("Autumn Leaves", "Nature", "autumn", "431407", "9A3412", "D97706", "FFF7E6", "431407", "B45309"),
+        SceneDef("Winter Snow", "Nature", "snow", "0F2A4A", "2563EB", "BAE6FD", "FFFFFF", "0B2A45", "38BDF8"),
+        SceneDef("Monsoon Rain", "Nature", "ocean", "0B1E2E", "155E75", "334155", "0E2A3A", "E0F2FE", "7DD3FC"),
+        SceneDef("Sakura Night", "Floral", "flowers", "160A1E", "4A1042", "9D174D", "24102E", "FDE7F1", "F9A8D4"),
+        SceneDef("Rose Gold", "Floral", "photo", "3D1A24", "9D5C63", "E8B4A0", "FFFFFF", "4A2432", "E11D63"),
+        SceneDef("Holi Colours", "Festive", "photo", "2E1065", "DB2777", "F59E0B", "FFFFFF", "FFFFFF", "22D3EE"),
+        SceneDef("Ramadan Lanterns", "Festive", "festive", "04211F", "0B3B4A", "7C2D12", "0A2E2A", "FFF8E1", "F5C451"),
+        SceneDef("Wedding Ivory", "Festive", "flowers", "FFF8EC", "FDEBD3", "F5D0C5", "FFFFFF", "5B3A2A", "C98A2D"),
+        SceneDef("Formula Night", "Sports", "city", "05050A", "1F2937", "7F1D1D", "12121A", "FFFFFF", "EF4444"),
+        SceneDef("Stadium Floodlights", "Sports", "sports", "052E16", "15803D", "0C2D48", "0B2E1F", "EFFFF4", "FACC15"),
+        SceneDef("Carbon Fibre", "Minimal", "grid", "0A0A0A", "171717", "262626", "1F1F1F", "FAFAFA", "EAB308"),
+        SceneDef("Denim Blue", "Minimal", "stripes", "172554", "1E3A8A", "3B82F6", "1E40AF", "EFF6FF", "F59E0B"),
+        SceneDef("Nebula Drift", "Photo", "space", "0B0620", "4C1D95", "0E7490", "150B33", "F5EFFF", "22D3EE"),
+        SceneDef("Underwater Reef", "Nature", "ocean", "022C3A", "0E7490", "F59E0B", "06384A", "E6FFFA", "FB7185"),
+        SceneDef("Savanna Dusk", "Nature", "sunset", "451A03", "B45309", "FDE68A", "FFF8E1", "452312", "92400E"),
+        SceneDef("Arctic Aurora", "Nature", "space", "020617", "065F46", "1D4ED8", "081826", "E0FFFA", "4ADE80"),
+        SceneDef("Bamboo Grove", "Nature", "forest", "0A2410", "166534", "84CC16", "0E3016", "F0FDF4", "A3E635"),
+        SceneDef("Mint Chocolate", "Gradient", "gradient", "1A0F0A", "3A2010", "065F46", "2E1A0E", "ECFDF5", "34D399"),
+        SceneDef("Blueberry Cream", "Gradient", "gradient", "1E1B4B", "4338CA", "C7D2FE", "FFFFFF", "1E1B4B", "6366F1")
     )
 
     /** Total built-in themes: 1,728 palette themes + curated scenes x shapes x tones. */
@@ -201,6 +241,87 @@ object LinkKeysThemes {
         else -> "minimal"
     }
 
+
+    // ---------- distinctness recipe ----------
+    /** Shift hue by [deg] degrees (greys/black/white are unchanged, lightness steps cover them). */
+    private fun hueShift(c: Int, deg: Float): Int {
+        if (deg == 0f) return c
+        val hsv = FloatArray(3); Color.colorToHSV(c, hsv)
+        if (hsv[1] < 0.04f) return c
+        hsv[0] = (hsv[0] + deg + 360f) % 360f
+        return Color.HSVToColor(hsv)
+    }
+    /** Lighten (t>0, toward white) or darken (t<0, toward black) by |t|. */
+    private fun nearBlack(c: Int): Boolean =
+        maxOf(Color.red(c), Color.green(c), Color.blue(c)) <= 10
+    private fun shade(c: Int, t: Float): Int =
+        if (t >= 0f) mix(c, Color.WHITE, t.coerceAtMost(0.6f)) else mix(c, Color.BLACK, (-t).coerceAtMost(0.6f))
+
+    private data class Recipe(
+        val overlay: String, val keyStyle: String, val alpha: Float, val border: Float,
+        val shadow: Float, val radius: Float, val angle: Int, val hue: Float,
+        val light: Float, val labelTint: Float, val decorAlpha: Float
+    )
+
+    /**
+     * Orthogonal style recipe for variant [v] of family [family]. Axes cycle with coprime
+     * strides (overlay /8, key style /6, alpha /6, angle /8, hue /9, lightness /6), so the
+     * combined tuple repeats only after lcm(8,6,9)=72 steps — beyond the 48 variants of a
+     * palette family and the 8 of a scene family. No two variants of a family can share a
+     * recipe, and families differ in base colours/scene, so themes cannot repeat.
+     */
+    private fun recipe(v: Int, family: Int, scenic: Boolean, minimal: Boolean): Recipe {
+        val overlay = OVERLAYS[(v * 5 + family * 3) % OVERLAYS.size]
+        val keyStyle = KEY_STYLES[(v * 5 + family) % KEY_STYLES.size]
+        val alpha = when {
+            minimal -> 0.84f + (v % 4) * 0.05f
+            scenic -> 0.56f + (v % 6) * 0.075f          // 0.56..0.935, photo shows through
+            else -> 0.80f + (v % 5) * 0.045f            // 0.80..0.98
+        }
+        val border = when (keyStyle) {
+            "outline" -> 1.6f + (v % 3) * 0.4f
+            "neon" -> 1.3f + (v % 3) * 0.35f
+            "glass" -> 0.9f
+            else -> listOf(0f, 0.8f, 1.2f, 0f, 1.6f)[(v + family) % 5]
+        }
+        return Recipe(
+            overlay = overlay, keyStyle = keyStyle, alpha = alpha.coerceAtMost(1f),
+            border = border,
+            shadow = 0.10f + ((v * 3 + family) % 6) * 0.11f,
+            radius = listOf(0.65f, 1f, 1.4f)[v % 3],
+            angle = listOf(90, 45, 135, 0, 180, 225, 270, 315)[(v * 3 + family) % 8],
+            hue = ((v % 9) - 4) * 5f,
+            light = ((v % 6) - 2.5f) * 0.042f,
+            labelTint = (v % 5) * 0.09f,
+            decorAlpha = 0.55f + ((v * 7 + family) % 5) * 0.11f
+        )
+    }
+
+    /** Human label for cards/search, e.g. "Glass keys · Rings". */
+    fun styleLabel(t: LinkKeysTheme): String {
+        val ks = t.keyStyle.replaceFirstChar { it.uppercase() } + " keys"
+        return if (t.overlay == "none") ks else "$ks · ${t.overlay.replaceFirstChar { it.uppercase() }}"
+    }
+
+    /**
+     * Everything that is actually rendered, as one comparable string. Name/id/category/seed
+     * are excluded on purpose: distinctness must come from the visuals, not labels or the
+     * procedural seed. Used by the gallery stats and as a regression audit.
+     */
+    fun visualSignature(t: LinkKeysTheme): String = listOf(
+        t.bg, t.bgMid, t.bg2, t.key, t.keyTop, t.specialKey, t.text, t.subText, t.accent,
+        t.scene, t.overlay, t.shape, t.keyStyle, t.bgAngle,
+        (t.keyAlpha * 100).toInt(), (t.borderWidth * 10).toInt(), t.borderColor,
+        (t.shadow * 100).toInt(), (t.radiusScale * 100).toInt(), (t.decorAlpha * 100).toInt()
+    ).joinToString("|")
+
+    /** Number of visually distinct built-in themes (should equal [count]). */
+    fun distinctVisualCount(): Int {
+        val seen = HashSet<String>(count * 2)
+        for (i in 0 until count) seen.add(visualSignature(byIndex(i)))
+        return seen.size
+    }
+
     fun byIndex(index: Int): LinkKeysTheme {
         val i = ((index % count) + count) % count
         return if (i < LEGACY_COUNT) legacyByIndex(i) else sceneByIndex(i - LEGACY_COUNT)
@@ -210,49 +331,79 @@ object LinkKeysThemes {
         val tone = i % TONES.size
         val shape = (i / TONES.size) % SHAPES.size
         val pattern = (i / (TONES.size * SHAPES.size)) % PATTERNS.size
-        val pal = PALETTES[i / (TONES.size * SHAPES.size * PATTERNS.size)]
-        val bg = hex(pal[1]); val keyBase = hex(pal[2]); val text = hex(pal[3]); val accent = hex(pal[4])
-        val dark = isDark(bg)
+        val family = i / (TONES.size * SHAPES.size * PATTERNS.size)
+        val pal = PALETTES[family]
+        val variant = pattern * SHAPES.size * TONES.size + shape * TONES.size + tone // 0..47
         val patternId = PATTERNS[pattern].first
+        val bgBase = hex(pal[1]); val keyBase = hex(pal[2]); val textBase = hex(pal[3]); val accentBase = hex(pal[4])
+        val dark = isDark(bgBase)
         val category = paletteCategory(pal[0], patternId, dark)
-        val key = if (tone == 0) keyBase else mix(keyBase, accent, 0.18f)
-        val special = mix(keyBase, bg, 0.45f)
-        val bg2 = when (patternId) {
-            "vgrad", "dgrad" -> mix(bg, accent, if (dark) 0.28f else 0.16f)
-            "glow" -> mix(bg, accent, if (dark) 0.20f else 0.10f)
-            else -> bg
-        }
         val scene = paletteScene(category, patternId)
-        val scenic = scene == "forest" || scene == "flowers" || scene == "neon"
+        val scenic = scene in setOf("forest", "flowers", "neon")
+        val r = recipe(variant, family, scenic, minimal = scene == "minimal")
+        // Backdrop colours: each pattern gets its own stop recipe (the old flat/dots/stripes
+        // and vertical/diagonal pairs collapsed to identical gradients), then the variant's
+        // hue/lightness step separates variants that share a backdrop.
+        val accent = hueShift(accentBase, r.hue * 0.5f)
+        val bg = shade(hueShift(bgBase, r.hue), if (nearBlack(bgBase)) minOf(r.light, 0f) else if (dark) r.light * 0.7f else r.light)
+        val bg2raw = when (patternId) {
+            "flat" -> mix(bg, accent, 0.07f)
+            "vgrad" -> mix(bg, accent, if (dark) 0.34f else 0.20f)
+            "dgrad" -> mix(bg, hueShift(accent, 28f), if (dark) 0.46f else 0.30f)
+            "dots" -> shade(bg, if (dark) 0.10f else -0.07f)
+            "stripes" -> mix(bg, accent, 0.20f)
+            else -> mix(bg, accent, if (dark) 0.42f else 0.26f) // glow
+        }
+        val bg2 = shade(bg2raw, -r.light * 0.8f)
+        val bgMid = mix(bg, bg2, listOf(0.30f, 0.45f, 0.60f, 0.38f, 0.52f, 0.66f)[pattern])
+        val keyRaw = shade(hueShift(keyBase, r.hue * 0.7f), -r.light * 0.9f)
+        val key = if (tone == 0) mix(keyRaw, bg, 0.06f) else mix(keyRaw, accent, 0.24f)
+        val special = mix(mix(keyRaw, bg, 0.45f), accent, 0.05f + (variant % 4) * 0.05f)
+        val text = mix(textBase, accent, if (dark) r.labelTint else r.labelTint * 0.55f)
         return LinkKeysTheme(
             id = "t$i",
-            name = "${pal[0]} · ${PATTERNS[pattern].second} · ${SHAPES[shape].second}" + if (tone == 1) " · Bold" else "",
+            name = "${pal[0]} · ${PATTERNS[pattern].second} · ${SHAPES[shape].second}" +
+                if (tone == 1) " · Bold" else "",
             bg = bg, bg2 = bg2, key = key, specialKey = special,
             text = text, subText = mix(text, bg, 0.45f), accent = accent,
             pattern = patternId, shape = SHAPES[shape].first, dark = dark,
-            category = category, scene = scene,
-            bgMid = mix(bg, bg2, 0.5f),
-            keyAlpha = when { scenic && tone == 0 -> 0.82f; tone == 0 -> 0.94f; else -> 1f },
-            borderWidth = if (tone == 1) 1f else 0f,
-            borderColor = if (tone == 1) mix(accent, text, 0.35f) else 0,
-            shadow = if (dark) 0.45f else 0.30f,
-            radiusScale = if (SHAPES[shape].first == "square") 1.6f else 1f,
-            seed = i * 31 + 7
+            category = category, scene = scene, bgMid = bgMid,
+            keyAlpha = r.alpha,
+            borderWidth = r.border,
+            borderColor = when (r.keyStyle) {
+                "neon" -> accent
+                "outline" -> mix(accent, text, 0.30f)
+                else -> if (r.border > 0f) mix(accent, text, 0.45f) else 0
+            },
+            shadow = r.shadow,
+            radiusScale = r.radius * if (SHAPES[shape].first == "square") 1.6f else 1f,
+            seed = i * 31 + 7,
+            overlay = r.overlay, keyStyle = r.keyStyle,
+            keyTop = shade(key, if (dark) 0.16f else 0.10f),
+            bgAngle = r.angle, decorAlpha = r.decorAlpha
         )
     }
 
     private fun sceneByIndex(j: Int): LinkKeysTheme {
         val tone = j % TONES.size
         val shape = (j / TONES.size) % SHAPES.size
-        val def = SCENES[j / (TONES.size * SHAPES.size)]
-        val bg = hex(def.c1); val bgMid = hex(def.cMid); val bg2 = hex(def.c2)
-        val keyBase = hex(def.key); val text = hex(def.text); val accent = hex(def.accent)
-        val dark = isDark(mix(bg, bg2, 0.5f))
-        // Bold tone tints keys toward the accent and firms them up; soft tone stays
-        // translucent so the photo-style background shows through, SwiftKey-style.
-        val key = if (tone == 0) keyBase else mix(keyBase, accent, 0.22f)
-        val special = mix(keyBase, bg, 0.40f)
+        val family = j / (TONES.size * SHAPES.size)
+        val def = SCENES[family]
+        val variant = shape * TONES.size + tone // 0..7, recipe makes all 8 visibly different
         val minimal = def.scene == "minimal"
+        val r = recipe(variant, family + 11, scenic = !minimal, minimal = minimal)
+        val accent = hueShift(hex(def.accent), r.hue * 0.5f)
+        // Slide the three photo stops toward each other by a variant step, so the same
+        // scene in another shape/tone is a different photograph, not a re-skin.
+        val c1 = hex(def.c1); val cMid = hex(def.cMid); val c2 = hex(def.c2)
+        val bg = shade(hueShift(mix(c1, cMid, (variant % 4) * 0.13f), r.hue), if (nearBlack(c1)) minOf(r.light, 0f) else r.light * 0.6f)
+        val bgMid = shade(mix(cMid, c2, ((variant + 1) % 4) * 0.11f), -r.light * 0.5f)
+        val bg2 = shade(hueShift(mix(c2, c1, ((variant + 2) % 4) * 0.10f), -r.hue), if (nearBlack(c2)) minOf(-r.light, 0f) else -r.light * 0.7f)
+        val keyBase = shade(hueShift(hex(def.key), r.hue * 0.7f), -r.light)
+        val key = if (tone == 0) keyBase else mix(keyBase, accent, 0.24f)
+        val special = mix(mix(keyBase, bg, 0.40f), accent, 0.04f + (variant % 4) * 0.05f)
+        val dark = isDark(mix(bg, bg2, 0.5f))
+        val text = mix(hex(def.text), accent, if (dark) r.labelTint else r.labelTint * 0.55f)
         return LinkKeysTheme(
             id = "t${LEGACY_COUNT + j}",
             name = def.name + " · " + SHAPES[shape].second + if (tone == 1) " · Bold" else "",
@@ -261,12 +412,19 @@ object LinkKeysThemes {
             pattern = if (def.scene == "gradient") "dgrad" else "vgrad",
             shape = SHAPES[shape].first, dark = dark,
             category = def.category, scene = def.scene, bgMid = bgMid,
-            keyAlpha = when { minimal -> 1f; tone == 0 -> 0.78f; else -> 0.92f },
-            borderWidth = if (minimal || tone == 1) 1f else 0.8f,
-            borderColor = if (dark) Color.WHITE else mix(text, bg, 0.55f),
-            shadow = if (minimal) 0.25f else 0.55f,
-            radiusScale = if (SHAPES[shape].first == "square") 1.6f else 1f,
-            seed = (LEGACY_COUNT + j) * 31 + 11
+            keyAlpha = r.alpha,
+            borderWidth = r.border,
+            borderColor = when (r.keyStyle) {
+                "neon" -> accent
+                "outline" -> mix(accent, text, 0.30f)
+                else -> if (dark) Color.WHITE else mix(text, bg, 0.55f)
+            },
+            shadow = r.shadow,
+            radiusScale = r.radius * if (SHAPES[shape].first == "square") 1.6f else 1f,
+            seed = (LEGACY_COUNT + j) * 31 + 11,
+            overlay = r.overlay, keyStyle = r.keyStyle,
+            keyTop = shade(key, if (dark) 0.16f else 0.10f),
+            bgAngle = r.angle, decorAlpha = r.decorAlpha
         )
     }
 
@@ -288,7 +446,10 @@ object LinkKeysThemes {
                 keyAlpha = prefs.customKeyAlpha.coerceIn(35, 100) / 100f,
                 borderWidth = if (prefs.customKeyBorder) 1f else 0f,
                 borderColor = mix(prefs.customAccent, prefs.customText, 0.35f),
-                shadow = 0.4f, seed = 4242
+                shadow = 0.4f, seed = 4242,
+                overlay = prefs.customOverlay, keyStyle = prefs.customKeyStyle,
+                keyTop = shade(prefs.customKey, if (dark) 0.16f else 0.10f),
+                bgAngle = 135, decorAlpha = 0.9f
             )
         }
         return byIndex(id.removePrefix("t").toIntOrNull() ?: 0)
@@ -305,6 +466,43 @@ object LinkKeysThemes {
             if (chosen.dark == night) chosen else byIndex(if (night) 0 else 7)
         }
         else -> byId(prefs.themeId, prefs)
+    }
+
+    /**
+     * Auto-change check when the keyboard opens, so Daily/Hourly/Every-open
+     * LinkKeys themes rotate even if LinkBin itself was not opened. Settings
+     * live with the other categories in app Prefs (c.rotate.linkkeys.theme.*);
+     * this mirrors StyleRotation's due/pool rules for the IME process.
+     */
+    fun onKeyboardOpen(ctx: Context, prefs: LinkKeysPrefs) {
+        val sp = ctx.getSharedPreferences(
+            com.blacklabs.linkbin.backup.FullBackup.preferencesName(ctx), Context.MODE_PRIVATE
+        )
+        val interval = sp.getString("c.rotate.linkkeys.theme.interval", "0") ?: "0"
+        val now = System.currentTimeMillis()
+        val last = sp.getString("c.rotate.linkkeys.theme.last", "0")?.toLongOrNull() ?: 0L
+        val due = if (interval == "open") true else {
+            val minutes = interval.toLongOrNull() ?: return
+            minutes in 1L..10080L && (now < last || now - last >= minutes * 60_000L)
+        }
+        if (!due) return
+        val pool = if (sp.getString("c.rotate.linkkeys.theme.source", "all") == "fav") {
+            prefs.themeFavs().filter { it.removePrefix("t").toIntOrNull() in 0 until count }
+        } else (0 until count).map { "t$it" }
+        if (pool.isEmpty() || (pool.size == 1 && pool[0] == prefs.themeId)) {
+            if (pool.isNotEmpty()) sp.edit().putString("c.rotate.linkkeys.theme.last", now.toString()).apply()
+            return
+        }
+        val index = pool.indexOf(prefs.themeId)
+        val next = when {
+            sp.getString("c.rotate.order", "random") == "next" -> (index + 1) % pool.size
+            index < 0 -> pool.indices.random()
+            else -> (index + (1 until pool.size).random()) % pool.size
+        }
+        prefs.themeMode = "manual"
+        prefs.themeId = pool[next]
+        prefs.pushThemeRecent(pool[next])
+        sp.edit().putString("c.rotate.linkkeys.theme.last", now.toString()).apply()
     }
 
     /** Rotating featured picks for the gallery banner: mostly curated scenes. */
@@ -329,21 +527,28 @@ object LinkKeysThemes {
     fun inCategory(t: LinkKeysTheme, category: String): Boolean =
         if (category == "AMOLED") isAmoled(t) else t.category == category
 
-    /** First [limit] themes in a gallery category (curated scenes first, then palettes). */
-    fun byCategory(category: String, limit: Int = 80): List<LinkKeysTheme> {
-        val out = ArrayList<LinkKeysTheme>()
-        // Curated scenes first so Festive/Sports/Photo sections lead with photo themes.
-        for (i in LEGACY_COUNT until count) {
-            if (out.size >= limit) return out
-            val t = byIndex(i)
-            if (inCategory(t, category)) out.add(t)
-        }
-        for (i in 0 until LEGACY_COUNT) {
-            if (out.size >= limit) break
-            val t = byIndex(i)
-            if (inCategory(t, category)) out.add(t)
+    /**
+     * Round-robin by family (name before " ·"): the gallery must never show 8 variants of
+     * one scene or 48 of one palette in a row — that adjacency is what made distinct
+     * themes *look* repeated. Curated scenes lead each round.
+     */
+    private fun interleave(themes: List<LinkKeysTheme>): List<LinkKeysTheme> {
+        val groups = LinkedHashMap<String, ArrayDeque<LinkKeysTheme>>()
+        for (t in themes) groups.getOrPut(t.name.substringBefore(" ·")) { ArrayDeque() }.add(t)
+        val out = ArrayList<LinkKeysTheme>(themes.size)
+        var remaining = themes.size
+        while (remaining > 0) {
+            for (g in groups.values) if (g.isNotEmpty()) { out.add(g.removeFirst()); remaining-- }
         }
         return out
+    }
+
+    /** First [limit] themes in a gallery category, families interleaved (scenes first). */
+    fun byCategory(category: String, limit: Int = 80): List<LinkKeysTheme> {
+        val all = ArrayList<LinkKeysTheme>()
+        for (i in LEGACY_COUNT until count) { val t = byIndex(i); if (inCategory(t, category)) all.add(t) }
+        for (i in 0 until LEGACY_COUNT) { val t = byIndex(i); if (inCategory(t, category)) all.add(t) }
+        return interleave(all).take(limit)
     }
 
     fun categoryCount(category: String): Int {
@@ -354,19 +559,15 @@ object LinkKeysThemes {
 
     fun search(query: String, limit: Int = 240): List<LinkKeysTheme> {
         val q = query.trim().lowercase()
-        val out = ArrayList<LinkKeysTheme>()
-        // Curated scenes first so name searches surface the photo themes.
-        for (i in LEGACY_COUNT until count) {
-            if (out.size >= limit) return out
-            val t = byIndex(i)
-            if (q.isEmpty() || t.name.lowercase().contains(q) || t.category.lowercase().contains(q) || t.scene.contains(q) || t.shape.contains(q) || (q.length >= 2 && "amoled".startsWith(q) && isAmoled(t))) out.add(t)
-        }
-        var i = 0
-        while (i < LEGACY_COUNT && out.size < limit) {
-            val t = byIndex(i)
-            if (q.isEmpty() || t.name.lowercase().contains(q) || t.category.lowercase().contains(q) || t.scene.contains(q) || t.shape.contains(q) || (q.length >= 2 && "amoled".startsWith(q) && isAmoled(t))) out.add(t)
-            i++
-        }
-        return out
+        fun matches(t: LinkKeysTheme): Boolean = q.isEmpty() ||
+            t.name.lowercase().contains(q) || t.category.lowercase().contains(q) ||
+            t.scene.contains(q) || t.shape.contains(q) || t.overlay.contains(q) ||
+            t.keyStyle.contains(q) || styleLabel(t).lowercase().contains(q) ||
+            (q.length >= 2 && "amoled".startsWith(q) && isAmoled(t)) ||
+            (q == "dark" && t.dark) || (q == "light" && !t.dark)
+        val all = ArrayList<LinkKeysTheme>()
+        for (i in LEGACY_COUNT until count) { val t = byIndex(i); if (matches(t)) all.add(t) }
+        for (i in 0 until LEGACY_COUNT) { val t = byIndex(i); if (matches(t)) all.add(t) }
+        return interleave(all).take(limit)
     }
 }

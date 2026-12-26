@@ -1,40 +1,61 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Wallpapers logo: a phone showing a sunset-over-mountains wallpaper with
-     a shuffle sparkle — home/lock wallpapers, endlessly changing. Colourful
-     tile in the LinkBin shortcut style, glyph only, no letters. Layered
-     translucent shapes give the gradient look without vector gradients. -->
+<!-- Wallpapers logo: a sunset over snow-capped mountain ranges filling a
+     rounded tile — the wallpaper itself, edge to edge. Premium violet-to-rose
+     sky, warm sun, layered peaks. Glyph only, no letters, no phone frame.
+     Layered translucent shapes give the gradient look without vector
+     gradients, matching the other LinkBin shortcut tiles. Used by the
+     Wallpapers header, the Tools tile and the home-screen shortcut. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp" android:height="108dp"
     android:viewportWidth="108" android:viewportHeight="108">
-    <!-- tile: violet base -->
+    <!-- tile: violet sky base -->
     <path android:fillColor="#FF6C47E0" android:pathData="M28,2 h52 a26,26 0 0 1 26,26 v52 a26,26 0 0 1 -26,26 h-52 a26,26 0 0 1 -26,-26 v-52 a26,26 0 0 1 26,-26 z" />
-    <!-- deep indigo shade sweeping in from the bottom-right (gradient look) -->
+    <!-- dusk shade sweeping in from the bottom-right (gradient look) -->
     <path android:fillColor="#FF2A1A6E" android:fillAlpha="0.55"
         android:pathData="M106,44 L106,80 a26,26 0 0 1 -26,26 L44,106 Q78,84 92,58 Q100,44 106,44 Z" />
-    <!-- magenta light from the top-left -->
-    <path android:fillColor="#FFE75CFF" android:fillAlpha="0.38"
+    <!-- lavender light from the top-left -->
+    <path android:fillColor="#FFC4B5FD" android:fillAlpha="0.45"
         android:pathData="M2,64 L2,28 a26,26 0 0 1 26,-26 L64,2 Q34,16 18,40 Q8,54 2,64 Z" />
-    <path android:fillColor="#FFFFFF" android:fillAlpha="0.14" android:pathData="M62,10 a30,30 0 1 0 60,0 a30,30 0 1 0 -60,0 z" />
-    <path android:fillColor="#FFFFFF" android:fillAlpha="0.10" android:pathData="M-18,100 a24,24 0 1 0 48,0 a24,24 0 1 0 -48,0 z" />
-    <!-- phone body -->
-    <path android:fillColor="#FFFFFFFF"
-        android:pathData="M40,16 h28 a8,8 0 0 1 8,8 v60 a8,8 0 0 1 -8,8 h-28 a8,8 0 0 1 -8,-8 v-60 a8,8 0 0 1 8,-8 z" />
-    <!-- wallpaper on the phone: sunset sky -->
-    <path android:fillColor="#FFF2762E"
-        android:pathData="M38,24 h32 a4,4 0 0 1 4,4 v52 a4,4 0 0 1 -4,4 h-32 a4,4 0 0 1 -4,-4 v-52 a4,4 0 0 1 4,-4 z" />
-    <path android:fillColor="#FFD6336C" android:fillAlpha="0.65"
-        android:pathData="M34,52 L74,36 L74,80 a4,4 0 0 1 -4,4 h-32 a4,4 0 0 1 -4,-4 Z" />
-    <!-- sun -->
-    <path android:fillColor="#FFFFC857" android:pathData="M60,34 a8,8 0 1 0 16,0 a8,8 0 1 0 -16,0 z" />
-    <!-- mountains -->
-    <path android:fillColor="#FF24304D" android:pathData="M34,84 L48,60 L57,72 L63,64 L74,80 L74,80 a4,4 0 0 1 -4,4 h-32 a4,4 0 0 1 -4,-4 Z" />
-    <path android:fillColor="#FF0E1E3A" android:fillAlpha="0.55" android:pathData="M34,84 L44,68 L52,78 L58,72 L74,84 Z" />
-    <!-- notch -->
-    <path android:fillColor="#FF24304D" android:pathData="M48,19.5 h12 a2,2 0 0 1 0,4 h-12 a2,2 0 0 1 0,-4 z" />
-    <!-- shuffle sparkle: a fresh wallpaper, again and again -->
-    <path android:fillColor="#FF35F1E8" android:strokeColor="#FFFFFFFF" android:strokeWidth="2.4"
-        android:strokeLineJoin="round"
-        android:pathData="M82,66 Q84.2,73.8 92,76 Q84.2,78.2 82,86 Q79.8,78.2 72,76 Q79.8,73.8 82,66 Z" />
+    <!-- warm horizon glow behind the ranges -->
+    <path android:fillColor="#FFFF8A3D" android:fillAlpha="0.30"
+        android:pathData="M8,86 a46,20 0 1 0 92,0 a46,20 0 1 0 -92,0 z" />
+    <!-- sun: soft halo, amber disc, pale core -->
+    <path android:fillColor="#FFFFC857" android:fillAlpha="0.32"
+        android:pathData="M49,38 a19,19 0 1 0 38,0 a19,19 0 1 0 -38,0 z" />
+    <path android:fillColor="#FFFFB03A"
+        android:pathData="M55.5,38 a12.5,12.5 0 1 0 25,0 a12.5,12.5 0 1 0 -25,0 z" />
+    <path android:fillColor="#FFFFD97A"
+        android:pathData="M56.5,35 a8.5,8.5 0 1 0 17,0 a8.5,8.5 0 1 0 -17,0 z" />
+    <!-- sparkle and first stars -->
     <path android:fillColor="#FFFFFFFF" android:fillAlpha="0.95"
-        android:pathData="M24,22 Q25.4,26.6 30,28 Q25.4,29.4 24,34 Q22.6,29.4 18,28 Q22.6,26.6 24,22 Z" />
+        android:pathData="M27,19 Q28.6,25.4 35,27 Q28.6,28.6 27,35 Q25.4,28.6 19,27 Q25.4,25.4 27,19 Z" />
+    <path android:fillColor="#FFFFFFFF" android:fillAlpha="0.85"
+        android:pathData="M41.1,17 a1.9,1.9 0 1 0 3.8,0 a1.9,1.9 0 1 0 -3.8,0 z" />
+    <path android:fillColor="#FFFFFFFF" android:fillAlpha="0.75"
+        android:pathData="M15.5,45 a1.5,1.5 0 1 0 3,0 a1.5,1.5 0 1 0 -3,0 z" />
+    <path android:fillColor="#FFFFFFFF" android:fillAlpha="0.80"
+        android:pathData="M90.4,20 a1.6,1.6 0 1 0 3.2,0 a1.6,1.6 0 1 0 -3.2,0 z" />
+    <!-- back range: mid-violet silhouette following the tile's bottom edge -->
+    <path android:fillColor="#FF4A2FB5" android:fillAlpha="0.92"
+        android:pathData="M2,80 L26,50 L40,65 L54,44 L70,63 L84,48 L106,74 L106,80 a26,26 0 0 1 -26,26 h-52 a26,26 0 0 1 -26,-26 Z" />
+    <!-- back-range snow caps -->
+    <path android:fillColor="#FFFFFFFF" android:fillAlpha="0.92"
+        android:pathData="M20,57.5 L26,50 L33,57.5 L29.5,54.8 L26,57.8 L22.5,54.8 Z" />
+    <path android:fillColor="#FFFFFFFF" android:fillAlpha="0.92"
+        android:pathData="M48.7,52 L54,44 L60.7,52 L57,49.2 L54,52.2 L51,49.2 Z" />
+    <path android:fillColor="#FFFFFFFF" android:fillAlpha="0.92"
+        android:pathData="M77,55.5 L84,48 L90.3,55.5 L87.2,52.8 L84,55.8 L80.8,52.8 Z" />
+    <!-- front range: deep indigo, closest to the viewer -->
+    <path android:fillColor="#FF171233"
+        android:pathData="M3,84 L20,68 L34,83 L48,62 L64,85 L78,70 L92,87 L106,78 L106,80 a26,26 0 0 1 -26,26 h-52 a26,26 0 0 1 -26,-26 Z" />
+    <!-- dusk light catching the main peak's face -->
+    <path android:fillColor="#FF8B7CFF" android:fillAlpha="0.16"
+        android:pathData="M48,62 L64,85 L53,92 L43,72 Z" />
+    <!-- front-range snow caps -->
+    <path android:fillColor="#FFFFFFFF" android:fillAlpha="0.80"
+        android:pathData="M13.1,74.5 L20,68 L26.1,74.5 L23,72.2 L20,75 L17,72.2 Z" />
+    <path android:fillColor="#FFFFFFFF"
+        android:pathData="M42.7,70 L48,62 L53.6,70 L50.8,67.4 L48,70.4 L45.2,67.4 Z" />
+    <path android:fillColor="#FFFFFFFF" android:fillAlpha="0.88"
+        android:pathData="M71.5,77 L78,70 L83.8,77 L80.9,74.6 L78,77.6 L75.1,74.6 Z" />
 </vector>

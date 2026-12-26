@@ -702,8 +702,10 @@ internal fun WhatsAppRestoreGuide(
     NumberedGuideStep(
         1, "Clone WhatsApp",
         "In Step 3 below, find WhatsApp and tap Clone. WhatsApp is a split " +
-            "app, so its base APK and installed splits are copied, renamed " +
-            "and signed together and installed as one set. The clone is a " +
+            "app, so its base APK and installed splits are merged into one " +
+            "APK, renamed and signed (if Android rejects the merged APK, " +
+            "LinkBin retries with the base + splits set and shows Android's " +
+            "exact result). The clone is a " +
             "separate app with empty chats — your original WhatsApp is not changed."
     )
     NumberedGuideStep(
@@ -914,11 +916,14 @@ internal fun HonestLimitsCard() {
             )
             LimitRow(
                 Icons.Rounded.Apps,
-                "Split apps clone as a full set; system apps are refused",
+                "Split apps are merged into one APK; system apps are refused",
                 "Apps installed as a base APK plus splits (WhatsApp, Facebook, " +
-                    "Messenger and most large Play Store apps) are cloned with " +
-                    "every split this phone uses, renamed and signed together " +
-                    "and installed in one go. System apps and Google core apps " +
+                    "Messenger and most large Play Store apps) have every split " +
+                    "this phone uses merged into a single APK, renamed and " +
+                    "signed. Only the base resource table can be kept when " +
+                    "merging, so a split-heavy app may miss some resources in " +
+                    "the clone; if Android rejects the merged APK, the base + " +
+                    "splits set is tried instead. System apps and Google core apps " +
                     "would still break as copies, so LinkBin says why and " +
                     "suggests an alternative instead of making a broken clone."
             )

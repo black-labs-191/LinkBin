@@ -5,7 +5,6 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.widget.Toast
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -27,6 +26,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
+import com.blacklabs.linkbin.ui.common.AlertDialog
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -250,7 +250,7 @@ internal fun fmtTrim(v: Double): String {
 // ---------- shared tool UI ----------
 @Composable
 internal fun ToolScaffold(tool: SolutionTool, onBack: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
-    BackHandler { onBack() }
+    com.blacklabs.linkbin.InnerBackHandler { onBack() }
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         Box(
             Modifier.fillMaxWidth()
@@ -476,22 +476,24 @@ fun LinkSolutionScreen(onBack: () -> Unit, onOpenExistingTool: (String) -> Unit)
         store.putIdList("recent", ids)
         if (tool.existingKey != null) onOpenExistingTool(tool.existingKey) else openId = tool.id
     }
+    var homeQuery by remember { mutableStateOf("") }
+    var homeCategory by remember { mutableStateOf(SolutionCategory.NETWORK) }
     val current = openId?.let { solutionTool(it) }
     if (current != null) {
         SolutionToolHost(current, onBack = { openId = null })
     } else {
-        BackHandler { onBack() }
-        SolutionHome(store, recents, onBack, ::open)
+        com.blacklabs.linkbin.InnerBackHandler(homeQuery.isNotBlank()) { homeQuery = "" }
+        SolutionHome(store, recents, onBack, ::open, homeQuery, { homeQuery = it }, homeCategory, { homeCategory = it })
     }
 }
 
 @Composable
 private fun SolutionHome(
     store: SolutionStore, recents: List<SolutionTool>,
-    onBack: () -> Unit, open: (SolutionTool) -> Unit
+    onBack: () -> Unit, open: (SolutionTool) -> Unit,
+    query: String, setQuery: (String) -> Unit,
+    category: SolutionCategory, setCategory: (SolutionCategory) -> Unit
 ) {
-    var query by remember { mutableStateOf("") }
-    var category by remember { mutableStateOf(SolutionCategory.NETWORK) }
     var sortAz by remember { mutableStateOf(false) }
     var commonOpen by remember { mutableStateOf(false) }
     var editShortcuts by remember { mutableStateOf(false) }
@@ -584,11 +586,11 @@ private fun SolutionHome(
                 }
                 Spacer(Modifier.height(14.dp))
                 OutlinedTextField(
-                    value = query, onValueChange = { query = it },
+                    value = query, onValueChange = { setQuery(it) },
                     placeholder = { Text("Search ${SolutionTools.size} tools — try \"compass\" or \"qr\"") },
                     leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
                     trailingIcon = {
-                        if (query.isNotEmpty()) IconButton(onClick = { query = "" }) {
+                        if (query.isNotEmpty()) IconButton(onClick = { setQuery("") }) {
                             Icon(Icons.Rounded.Close, contentDescription = "Clear")
                         }
                     },
@@ -615,6 +617,7 @@ private fun SolutionHome(
                             shadowElevation = 2.dp,
                             modifier = Modifier.fillMaxWidth()
                                 .border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f), RoundedCornerShape(22.dp))
+                                .clip(RoundedCornerShape(22.dp))
                                 .clickable { open(tool) }
                         ) {
                             Row(Modifier.padding(13.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -718,7 +721,7 @@ private fun SolutionHome(
                     SolutionSection("Shortcuts", "Your pinned favourites") {
                         Surface(shape = RoundedCornerShape(50),
                             color = MaterialTheme.colorScheme.primaryContainer,
-                            modifier = Modifier.clickable { editShortcuts = true }) {
+                            modifier = Modifier.clip(RoundedCornerShape(50)).clickable { editShortcuts = true }) {
                             Row(Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
                                 verticalAlignment = Alignment.CenterVertically) {
                                 Icon(Icons.Rounded.Edit, contentDescription = "Edit shortcuts",
@@ -790,7 +793,7 @@ private fun SolutionHome(
                                         Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 3.dp)
                                             .clip(RoundedCornerShape(16.dp))
                                             .background(if (sel) MaterialTheme.colorScheme.surfaceContainer else Color.Transparent)
-                                            .clickable { category = cat }.padding(vertical = 9.dp),
+                                            .clickable { setCategory(cat) }.padding(vertical = 9.dp),
                                         horizontalAlignment = Alignment.CenterHorizontally
                                     ) {
                                         Box(
@@ -912,7 +915,7 @@ private fun ShortcutEditor(current: Set<String>, onDismiss: () -> Unit, onSave: 
         onDismissRequest = onDismiss,
         title = { Text("Edit Shortcuts (${picked.size}/8)") },
         text = {
-            LazyColumn(Modifier.height(420.dp)) {
+            LazyColumn(Modifier.heightIn(max = 420.dp)) {
                 items(SolutionTools.sortedBy { it.name }, key = { it.id }) { tool ->
                     Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp))
                         .background(if (tool.id in picked) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f) else Color.Transparent)

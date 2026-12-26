@@ -56,6 +56,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -453,7 +454,9 @@ fun ShareModeCard(
 ) {
     Surface(
         shape = RoundedCornerShape(22.dp),
-        color = if (selected) tint.copy(alpha = 0.13f) else MaterialTheme.colorScheme.surfaceContainerHigh,
+        color = if (selected) tint.copy(alpha = 0.13f)
+            .compositeOver(MaterialTheme.colorScheme.surfaceContainerHigh)
+        else MaterialTheme.colorScheme.surfaceContainerHigh,
         shadowElevation = if (selected) 5.dp else 1.dp,
         modifier = modifier
             .border(
@@ -461,6 +464,7 @@ fun ShareModeCard(
                 if (selected) tint else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f),
                 RoundedCornerShape(22.dp),
             )
+            .clip(RoundedCornerShape(22.dp))
             .clickable { onClick() },
     ) {
         Column(Modifier.padding(14.dp)) {
@@ -512,7 +516,7 @@ fun ModeChip(label: String, icon: ImageVector, selected: Boolean, onClick: () ->
         shape = RoundedCornerShape(50),
         color = container,
         shadowElevation = if (selected) 5.dp else 0.dp,
-        modifier = Modifier.clickable { onClick() },
+        modifier = Modifier.clip(RoundedCornerShape(50)).clickable { onClick() },
     ) {
         Row(
             Modifier.padding(horizontal = 15.dp, vertical = 10.dp),
@@ -547,6 +551,7 @@ fun PeerRow(
     Card(
         Modifier.fillMaxWidth()
             .border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f), RoundedCornerShape(22.dp))
+            .clip(RoundedCornerShape(22.dp))
             .clickable { onClick() },
         shape = RoundedCornerShape(22.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),

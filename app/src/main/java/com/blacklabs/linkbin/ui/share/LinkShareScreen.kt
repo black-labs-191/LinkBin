@@ -14,6 +14,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -59,7 +60,8 @@ import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Smartphone
 import androidx.compose.material.icons.rounded.Wifi
 import androidx.compose.material.icons.rounded.WifiTethering
-import androidx.compose.material3.AlertDialog
+import com.blacklabs.linkbin.ui.common.AlertDialog
+import com.blacklabs.linkbin.ui.common.OnResumeEffect
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -187,8 +189,13 @@ fun LinkShareScreen(onBack: () -> Unit = {}) {
     var mode by remember { mutableStateOf(ShareMode.LAN) }
     var notice by remember { mutableStateOf<String?>(null) }
     var showApps by remember { mutableStateOf(false) }
-    com.blacklabs.linkbin.InnerBackHandler(showApps) { showApps = false }
+    com.blacklabs.linkbin.InnerBackHandler(showApps || tab != ShareTab.SEND) {
+        if (showApps) showApps = false else tab = ShareTab.SEND
+    }
     var permissionTick by remember { mutableStateOf(0) }
+    // Re-check on return from Android Settings too, not only after the in-app
+    // permission request, or the permission note stays stale after allowing it there.
+    OnResumeEffect { permissionTick++ }
 
     val transfer by engine.transfer.collectAsState()
     val incoming by engine.incoming.collectAsState()
@@ -352,7 +359,7 @@ fun LinkShareScreen(onBack: () -> Unit = {}) {
                 Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                IconButton(onClick = onBack) {
+                IconButton(onClick = { if (tab != ShareTab.SEND) tab = ShareTab.SEND else onBack() }) {
                     Icon(Icons.Rounded.ArrowBack, contentDescription = "Back")
                 }
                 LinkShareLogo(42)
@@ -368,7 +375,7 @@ fun LinkShareScreen(onBack: () -> Unit = {}) {
                     shape = RoundedCornerShape(50),
                     color = if (tab == ShareTab.HISTORY) LinkShareColors.Teal
                     else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f),
-                    modifier = Modifier.clickable { tab = ShareTab.HISTORY },
+                    modifier = Modifier.clip(RoundedCornerShape(50)).clickable { tab = ShareTab.HISTORY },
                 ) {
                     Row(
                         Modifier.padding(horizontal = 13.dp, vertical = 8.dp),
@@ -496,6 +503,7 @@ fun LinkShareScreen(onBack: () -> Unit = {}) {
                                     shadowElevation = 1.dp,
                                     modifier = Modifier.fillMaxWidth()
                                         .border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f), RoundedCornerShape(20.dp))
+                                        .clip(RoundedCornerShape(20.dp))
                                         .clickable { documentPicker.launch(arrayOf("*/*")) },
                                 ) {
                                     Row(Modifier.padding(15.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -929,6 +937,7 @@ private fun CategoryCard(
     Card(
         modifier
             .border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f), RoundedCornerShape(22.dp))
+            .clip(RoundedCornerShape(22.dp))
             .clickable { onClick() },
         shape = RoundedCornerShape(22.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
@@ -1769,7 +1778,7 @@ private fun AppsSheet(onDismiss: () -> Unit, onAdd: (List<InstalledApp>) -> Unit
                     query.isBlank() || it.label.contains(query, ignoreCase = true) ||
                         it.packageName.contains(query, ignoreCase = true)
                 }
-                LazyColumn(Modifier.height(380.dp)) {
+                LazyColumn(Modifier.heightIn(max = 380.dp)) {
                     items(filtered, key = { it.packageName }) { app ->
                         val checked = app.packageName in selected
                         Row(

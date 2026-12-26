@@ -109,7 +109,7 @@ private fun FlashlightTool(tool: SolutionTool, onBack: () -> Unit) {
         runCatching { cm.setTorchMode(camId, false) }; on = false
     }
     if (screenLight) {
-        androidx.activity.compose.BackHandler { screenLight = false }
+        com.blacklabs.linkbin.InnerBackHandler { screenLight = false }
         Box(Modifier.fillMaxSize().background(Color.White).clickable { screenLight = false },
             contentAlignment = Alignment.Center) {
             Text("Tap anywhere to turn off", color = Color.Gray)
@@ -546,7 +546,7 @@ private fun ScreenTestTool(tool: SolutionTool, onBack: () -> Unit) {
         "Green" to Color.Green, "Blue" to Color.Blue, "Grey" to Color.Gray
     )
     if (test >= 0) {
-        androidx.activity.compose.BackHandler { test = -1 }
+        com.blacklabs.linkbin.InnerBackHandler { test = -1 }
         Box(Modifier.fillMaxSize().background(colors[test].second).clickable {
             test = if (test + 1 < colors.size) test + 1 else -1
         }, contentAlignment = Alignment.BottomCenter) {

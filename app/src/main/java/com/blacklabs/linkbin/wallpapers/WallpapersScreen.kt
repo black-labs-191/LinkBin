@@ -22,10 +22,14 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
@@ -35,6 +39,8 @@ import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Architecture
@@ -67,6 +73,7 @@ import androidx.compose.material.icons.rounded.PhotoCamera
 import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.material.icons.rounded.RocketLaunch
 import androidx.compose.material.icons.rounded.Schedule
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material.icons.rounded.Smartphone
@@ -79,7 +86,10 @@ import androidx.compose.material.icons.rounded.Wifi
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.lightColorScheme
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -97,6 +107,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -106,8 +118,10 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -119,7 +133,6 @@ import com.blacklabs.linkbin.ui.common.ToolPill
 import com.blacklabs.linkbin.ui.hub.ToolCard
 import com.blacklabs.linkbin.ui.hub.ToolEmpty
 import com.blacklabs.linkbin.ui.hub.ToolGradientButton
-import com.blacklabs.linkbin.ui.hub.ToolHero
 import com.blacklabs.linkbin.ui.hub.ToolSearch
 import com.blacklabs.linkbin.ui.hub.ToolSection
 import kotlinx.coroutines.Dispatchers
@@ -172,6 +185,34 @@ private fun categoryIcon(key: String): ImageVector = when (key) {
 
 private val Accent = Color(0xFF6C47E0)
 private val Accent2 = Color(0xFFD6336C)
+
+// Light premium palette: cream paper, white cards, ink text, violet/rose accent.
+private val WpInk = Color(0xFF1B2436)
+private val WpMuted = Color(0xFF667085)
+private val WpHairline = Color(0xFFE9E0D2)
+private val WpCream = Brush.verticalGradient(
+    listOf(Color(0xFFFFFBF1), Color(0xFFFAF5EC), Color(0xFFF4EFFA))
+)
+
+/**
+ * Wallpapers is always a light cream surface — gallery, preview and auto
+ * change alike — even when the rest of LinkBin uses a dark look.
+ */
+private val WallpapersLightScheme = lightColorScheme(
+    primary = Accent, onPrimary = Color.White,
+    primaryContainer = Color(0xFFEBE4FF), onPrimaryContainer = Color(0xFF2E1065),
+    secondary = Accent2, onSecondary = Color.White,
+    secondaryContainer = Color(0xFFFFE0EA), onSecondaryContainer = Color(0xFF5C0A26),
+    tertiary = Color(0xFF0B7A75), onTertiary = Color.White,
+    tertiaryContainer = Color(0xFFD6F0EC), onTertiaryContainer = Color(0xFF0A3F39),
+    background = Color(0xFFFBF7ED), onBackground = WpInk,
+    surface = Color(0xFFFBF7ED), onSurface = WpInk,
+    surfaceVariant = Color(0xFFF1EBDC), onSurfaceVariant = Color(0xFF55607A),
+    surfaceContainerLowest = Color.White, surfaceContainerLow = Color(0xFFFFFDF8),
+    surfaceContainer = Color.White, surfaceContainerHigh = Color(0xFFFAF5E9),
+    surfaceContainerHighest = Color(0xFFF3EDE0),
+    outline = Color(0xFFB9AE97), outlineVariant = WpHairline
+)
 
 @Composable
 fun WallpapersScreen(onBack: () -> Unit = {}) {
@@ -283,42 +324,69 @@ fun WallpapersScreen(onBack: () -> Unit = {}) {
         previewBitmap = null
     }
 
-    Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
-        Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
-            // ---- header ----
+    val parentTypography = MaterialTheme.typography
+    val parentShapes = MaterialTheme.shapes
+    MaterialTheme(colorScheme = WallpapersLightScheme, typography = parentTypography, shapes = parentShapes) {
+    // Top inset with a floor: status-bar / cutout height when reported, but
+    // never less than 14dp — with hidden (immersive) bars the inset can read
+    // zero, which used to push the header against the top edge and clip the
+    // title. The header always clears the edge now.
+    val density = LocalDensity.current
+    val topInset = with(density) {
+        maxOf(
+            WindowInsets.statusBars.getTop(this),
+            WindowInsets.displayCutout.getTop(this)
+        ).toDp()
+    }
+    Box(Modifier.fillMaxSize().background(WpCream)) {
+        Column(
+            Modifier.fillMaxSize()
+                .padding(top = maxOf(topInset, 14.dp))
+                .navigationBarsPadding()
+        ) {
+            // ---- header: compact light bar, logo + title fully visible ----
             Row(
-                Modifier.fillMaxWidth().padding(start = 4.dp, end = 12.dp, top = 6.dp),
-                verticalAlignment = Alignment.CenterVertically
+                Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 Box(
-                    Modifier.size(42.dp).clip(CircleShape).clickable(onClick = onBack),
+                    Modifier.size(40.dp).shadow(3.dp, CircleShape).clip(CircleShape).background(Color.White)
+                        .border(1.dp, WpHairline, CircleShape).clickable(onClick = onBack),
                     contentAlignment = Alignment.Center
-                ) { Icon(Icons.Rounded.ArrowBack, "Back", modifier = Modifier.size(24.dp)) }
+                ) { Icon(Icons.Rounded.ArrowBack, "Back", tint = WpInk, modifier = Modifier.size(22.dp)) }
                 Image(
-                    painterResource(R.drawable.ic_wallpapers), null,
-                    Modifier.size(42.dp).clip(RoundedCornerShape(12.dp))
+                    painterResource(R.drawable.ic_wallpapers), "Wallpapers logo",
+                    Modifier.size(44.dp).shadow(4.dp, RoundedCornerShape(14.dp))
+                        .clip(RoundedCornerShape(14.dp))
                 )
-                Column(Modifier.weight(1f).padding(start = 10.dp)) {
-                    Text("Wallpapers", fontWeight = FontWeight.ExtraBold, fontSize = 20.sp, maxLines = 1)
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        "Wallpapers", color = WpInk, fontWeight = FontWeight.ExtraBold,
+                        fontSize = 21.sp, lineHeight = 25.sp, maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
                     Text(
                         "Unlimited home & lock wallpapers",
-                        fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1
+                        fontSize = 12.sp, lineHeight = 15.sp, color = WpMuted, maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
                 Box(
-                    Modifier.size(42.dp).clip(CircleShape)
-                        .background(Accent.copy(alpha = 0.14f))
+                    Modifier.size(40.dp).shadow(3.dp, CircleShape).clip(CircleShape)
+                        .background(Color(0xFFEBE4FF))
+                        .border(1.dp, Accent.copy(alpha = 0.25f), CircleShape)
                         .clickable {
                             photoPicker.launch(
                                 PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
                             )
                         },
                     contentAlignment = Alignment.Center
-                ) { Icon(Icons.Rounded.PhotoLibrary, "Use your own photo", tint = Accent, modifier = Modifier.size(22.dp)) }
-                Spacer(Modifier.width(8.dp))
+                ) { Icon(Icons.Rounded.PhotoLibrary, "Use your own photo", tint = Accent, modifier = Modifier.size(21.dp)) }
                 Box(
-                    Modifier.size(42.dp).clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                    Modifier.size(40.dp).shadow(3.dp, CircleShape).clip(CircleShape)
+                        .background(Color.White)
+                        .border(1.dp, WpHairline, CircleShape)
                         .clickable {
                             columns = if (columns == 3) 2 else 3
                             prefs.gridColumns = columns
@@ -326,24 +394,32 @@ fun WallpapersScreen(onBack: () -> Unit = {}) {
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
-                        if (columns == 3) "2" else "3",
+                        if (columns == 3) "2" else "3", color = WpInk,
                         fontWeight = FontWeight.ExtraBold, fontSize = 16.sp
                     )
                 }
             }
 
-            // ---- tabs ----
+            // ---- tabs: compact pills, scrollable with edge breathing room ----
             Row(
                 Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())
-                    .padding(horizontal = 14.dp, vertical = 10.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    .padding(start = 14.dp, end = 14.dp, top = 10.dp, bottom = 6.dp),
+                horizontalArrangement = Arrangement.spacedBy(7.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
                 WpTab.values().forEach { t ->
-                    ToolPill(tab == t, { tab = t }, label = { Text(t.label) })
+                    ToolPill(
+                        tab == t, { tab = t },
+                        label = { Text(t.label, fontSize = 13.sp, maxLines = 1) },
+                        leadingIcon = { Icon(t.icon, null, modifier = Modifier.size(15.dp)) }
+                    )
                 }
                 if (prefs.autoEnabled && tab != WpTab.AUTO) {
                     ToolPill(false, { tab = WpTab.AUTO }, label = {
-                        Text("Auto on · every ${intervalLabel(prefs.autoIntervalMinutes)}")
+                        Text(
+                            "Auto on · every ${intervalLabel(prefs.autoIntervalMinutes)}",
+                            fontSize = 13.sp, maxLines = 1
+                        )
                     })
                 }
             }
@@ -443,6 +519,7 @@ fun WallpapersScreen(onBack: () -> Unit = {}) {
             )
         }
     }
+    }
 }
 
 internal fun intervalLabel(minutes: Int): String = when {
@@ -460,6 +537,93 @@ internal fun timeLabel(epochMs: Long): String {
     val sameDay = dayFmt.format(Date(epochMs)) == dayFmt.format(Date(now))
     val timeFmt = SimpleDateFormat("h:mm a", Locale.getDefault())
     return if (sameDay) "today " + timeFmt.format(Date(epochMs)) else fmt.format(Date(epochMs))
+}
+
+/** Light premium hero: white card, ink text, soft colour wash. With
+ *  [logo] the tile is the Wallpapers logo itself; otherwise a gradient
+ *  tile with [icon]. Compact so the gallery starts high on screen. */
+@Composable
+private fun LightHero(icon: ImageVector, title: String, subtitle: String, logo: Boolean = false) {
+    Row(
+        Modifier.fillMaxWidth().shadow(5.dp, RoundedCornerShape(24.dp)).clip(RoundedCornerShape(24.dp))
+            .background(Brush.linearGradient(listOf(Color.White, Color(0xFFF6F0FF), Color(0xFFFFF3E8))))
+            .border(1.dp, WpHairline, RoundedCornerShape(24.dp))
+            .drawBehind {
+                drawCircle(Accent.copy(alpha = 0.10f), size.height * 0.85f, Offset(size.width * 0.96f, -size.height * 0.25f))
+                drawCircle(Accent2.copy(alpha = 0.08f), size.height * 0.55f, Offset(size.width * 0.82f, size.height * 1.15f))
+            }
+            .padding(horizontal = 16.dp, vertical = 13.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        if (logo) {
+            Image(
+                painterResource(R.drawable.ic_wallpapers), "Wallpapers logo",
+                Modifier.size(50.dp).shadow(4.dp, RoundedCornerShape(16.dp))
+                    .clip(RoundedCornerShape(16.dp))
+            )
+        } else {
+            Box(
+                Modifier.size(50.dp).clip(RoundedCornerShape(16.dp))
+                    .background(Brush.linearGradient(listOf(Accent, Accent2))),
+                contentAlignment = Alignment.Center
+            ) { Icon(icon, null, tint = Color.White, modifier = Modifier.size(26.dp)) }
+        }
+        Column(Modifier.weight(1f).padding(start = 13.dp)) {
+            Text(title, color = WpInk, fontSize = 18.sp, lineHeight = 22.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(subtitle, color = WpMuted, fontSize = 12.sp, lineHeight = 16.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        }
+    }
+}
+
+/** Compact light search bar for the browse header: white pill, short
+ *  placeholder that ellipsises instead of sliding under the Search action,
+ *  clear button when typing, keyboard Search key submits too. */
+@Composable
+private fun WpSearch(
+    value: String,
+    onChange: (String) -> Unit,
+    onSearch: () -> Unit
+) {
+    OutlinedTextField(
+        value = value,
+        onValueChange = onChange,
+        modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
+        singleLine = true,
+        shape = RoundedCornerShape(26.dp),
+        textStyle = androidx.compose.ui.text.TextStyle(color = WpInk, fontSize = 14.sp),
+        placeholder = {
+            Text(
+                "Search wallpapers — nature, space…",
+                color = WpMuted, fontSize = 14.sp, maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        },
+        leadingIcon = { Icon(Icons.Rounded.Search, null, tint = Accent, modifier = Modifier.size(21.dp)) },
+        trailingIcon = {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (value.isNotEmpty()) {
+                    Box(
+                        Modifier.size(30.dp).clip(CircleShape)
+                            .background(Color(0xFFF1EBDC))
+                            .clickable { onChange("") },
+                        contentAlignment = Alignment.Center
+                    ) { Icon(Icons.Rounded.Close, "Clear search", tint = WpMuted, modifier = Modifier.size(16.dp)) }
+                }
+                TextButton(onClick = onSearch) {
+                    Text("Search", color = Accent, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                }
+            }
+        },
+        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+        keyboardActions = KeyboardActions(onSearch = { onSearch() }),
+        colors = OutlinedTextFieldDefaults.colors(
+            focusedContainerColor = Color.White,
+            unfocusedContainerColor = Color.White,
+            focusedBorderColor = Accent.copy(alpha = 0.55f),
+            unfocusedBorderColor = WpHairline,
+            cursorColor = Accent
+        )
+    )
 }
 
 // ------------------------------------------------------------------ browse
@@ -502,35 +666,35 @@ private fun BrowseTab(
         columns = GridCells.Fixed(columns),
         state = gridState,
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 2.dp, bottom = 22.dp),
+        contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 4.dp, bottom = 22.dp),
         horizontalArrangement = Arrangement.spacedBy(10.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         item(span = { GridItemSpan(maxLineSpan) }) {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                ToolHero(
+            Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                LightHero(
                     Icons.Rounded.Wallpaper,
                     "Unlimited wallpapers",
                     "Family-safe categories, search and generated art — set home, lock or both, or auto-change.",
-                    Accent
+                    logo = true
                 )
-                ToolSearch(queryText, onQueryText, "Search wallpapers — nature, space, abstract, islamic…") {
-                    TextButton(onClick = onSearch) { Text("Search") }
-                }
+                WpSearch(queryText, onQueryText, onSearch)
                 Row(
-                    Modifier.horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    Modifier.horizontalScroll(rememberScrollState())
+                        .padding(vertical = 2.dp, horizontal = 2.dp),
+                    horizontalArrangement = Arrangement.spacedBy(7.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
                     WallpaperEngine.categories.forEach { cat ->
                         val selected = submittedQuery.isEmpty() && categoryKey == cat.key
                         ToolPill(
                             selected, { onCategory(cat.key) },
-                            label = { Text(cat.label) },
+                            label = { Text(cat.label, fontSize = 12.5.sp, maxLines = 1) },
                             leadingIcon = {
                                 Icon(
                                     categoryIcon(cat.key), null,
                                     tint = if (selected) MaterialTheme.colorScheme.onPrimary else Color(cat.color),
-                                    modifier = Modifier.size(16.dp)
+                                    modifier = Modifier.size(15.dp)
                                 )
                             }
                         )
@@ -560,7 +724,7 @@ private fun BrowseTab(
                         horizontalArrangement = Arrangement.Center,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        CircularProgressIndicator(Modifier.size(26.dp), strokeWidth = 3.dp)
+                        CircularProgressIndicator(Modifier.size(26.dp), color = Accent, strokeWidth = 3.dp)
                         Text("  Loading wallpapers…", fontSize = 14.sp)
                     }
                 } else if (items.isEmpty()) {
@@ -593,7 +757,7 @@ private fun BrowseTab(
                 verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 if (loadingMore) {
-                    CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 3.dp)
+                    CircularProgressIndicator(Modifier.size(24.dp), color = Accent, strokeWidth = 3.dp)
                     Text("Loading more — the feed never ends…", fontSize = 12.5.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
                 } else if (items.isNotEmpty()) {
@@ -619,7 +783,7 @@ private fun NoteBanner(text: String, action: @Composable () -> Unit) {
             .padding(start = 14.dp, end = 6.dp, top = 8.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Text(text, fontSize = 12.5.sp, lineHeight = 17.sp, modifier = Modifier.weight(1f))
+        Text(text, color = WpInk, fontSize = 12.5.sp, lineHeight = 17.sp, modifier = Modifier.weight(1f))
         action()
     }
 }
@@ -712,8 +876,9 @@ private fun WallpaperCard(
     onDelete: (() -> Unit)? = null
 ) {
     Box(
-        Modifier.aspectRatio(0.52f).clip(RoundedCornerShape(20.dp))
-            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+        Modifier.aspectRatio(0.52f).shadow(4.dp, RoundedCornerShape(22.dp)).clip(RoundedCornerShape(22.dp))
+            .background(Color(0xFFEEE8F7))
+            .border(1.dp, WpHairline, RoundedCornerShape(22.dp))
             .clickable(onClick = onClick)
     ) {
         WallpaperThumb(item, Modifier.fillMaxSize())
@@ -736,26 +901,26 @@ private fun WallpaperCard(
             )
         }
         Box(
-            Modifier.align(Alignment.TopEnd).padding(8.dp).size(34.dp).clip(CircleShape)
-                .background(Color.Black.copy(alpha = 0.38f))
+            Modifier.align(Alignment.TopEnd).padding(8.dp).size(34.dp).shadow(3.dp, CircleShape).clip(CircleShape)
+                .background(Color.White.copy(alpha = 0.94f))
                 .clickable(onClick = onFavorite),
             contentAlignment = Alignment.Center
         ) {
             Icon(
                 if (isFavorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
                 if (isFavorite) "Remove from favorites" else "Add to favorites",
-                tint = if (isFavorite) Color(0xFFFF5C7A) else Color.White,
+                tint = if (isFavorite) Color(0xFFE5486C) else WpInk,
                 modifier = Modifier.size(19.dp)
             )
         }
         if (onDelete != null) {
             Box(
-                Modifier.align(Alignment.TopStart).padding(8.dp).size(34.dp).clip(CircleShape)
-                    .background(Color.Black.copy(alpha = 0.38f))
+                Modifier.align(Alignment.TopStart).padding(8.dp).size(34.dp).shadow(3.dp, CircleShape).clip(CircleShape)
+                    .background(Color.White.copy(alpha = 0.94f))
                     .clickable(onClick = onDelete),
                 contentAlignment = Alignment.Center
             ) {
-                Icon(Icons.Rounded.Delete, "Delete download", tint = Color.White, modifier = Modifier.size(18.dp))
+                Icon(Icons.Rounded.Delete, "Delete download", tint = WpInk, modifier = Modifier.size(18.dp))
             }
         }
     }
@@ -855,7 +1020,7 @@ private fun WallpaperPreview(
         }
     }
 
-    Box(Modifier.fillMaxSize().background(Color(0xFF070B16))) {
+    Box(Modifier.fillMaxSize().background(WpCream)) {
         Column(
             Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()
                 .verticalScroll(rememberScrollState())
@@ -866,13 +1031,14 @@ private fun WallpaperPreview(
             // header
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Box(
-                    Modifier.size(42.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.10f))
+                    Modifier.size(42.dp).shadow(3.dp, CircleShape).clip(CircleShape).background(Color.White)
+                        .border(1.dp, WpHairline, CircleShape)
                         .clickable(onClick = onClose),
                     contentAlignment = Alignment.Center
-                ) { Icon(Icons.Rounded.Close, "Close preview", tint = Color.White, modifier = Modifier.size(22.dp)) }
+                ) { Icon(Icons.Rounded.Close, "Close preview", tint = WpInk, modifier = Modifier.size(22.dp)) }
                 Column(Modifier.weight(1f).padding(horizontal = 10.dp)) {
                     Text(
-                        item.title, color = Color.White, fontWeight = FontWeight.ExtraBold,
+                        item.title, color = WpInk, fontWeight = FontWeight.ExtraBold,
                         fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis
                     )
                     Text(
@@ -881,18 +1047,19 @@ private fun WallpaperPreview(
                             item.author.takeIf { it.isNotBlank() }?.let { "by $it" } ?: "",
                             item.resolutionLabel
                         ).filter { it.isNotBlank() }.joinToString(" · "),
-                        color = Color.White.copy(alpha = 0.72f), fontSize = 12.sp, maxLines = 1
+                        color = WpMuted, fontSize = 12.sp, maxLines = 1
                     )
                 }
                 Box(
-                    Modifier.size(42.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.10f))
+                    Modifier.size(42.dp).shadow(3.dp, CircleShape).clip(CircleShape).background(Color.White)
+                        .border(1.dp, WpHairline, CircleShape)
                         .clickable { onFavorite(item) },
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
                         if (isFavorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
                         "Favorite",
-                        tint = if (isFavorite) Color(0xFFFF5C7A) else Color.White,
+                        tint = if (isFavorite) Color(0xFFE5486C) else WpInk,
                         modifier = Modifier.size(22.dp)
                     )
                 }
@@ -900,7 +1067,8 @@ private fun WallpaperPreview(
 
             // home / lock mock toggle
             Row(
-                Modifier.clip(RoundedCornerShape(50)).background(Color.White.copy(alpha = 0.10f)).padding(4.dp),
+                Modifier.shadow(3.dp, RoundedCornerShape(50)).clip(RoundedCornerShape(50)).background(Color.White)
+                    .border(1.dp, WpHairline, RoundedCornerShape(50)).padding(4.dp),
                 horizontalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 MockToggle("Home screen", Icons.Rounded.Home, !mockLock) { mockLock = false }
@@ -926,14 +1094,14 @@ private fun WallpaperPreview(
             )
             Text(
                 "Pinch to zoom · drag to position",
-                color = Color.White.copy(alpha = 0.60f), fontSize = 11.5.sp
+                color = WpMuted, fontSize = 11.5.sp
             )
 
             // adjustments
             Column(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp))
-                    .background(Color.White.copy(alpha = 0.07f))
-                    .border(1.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(24.dp))
+                Modifier.fillMaxWidth().shadow(4.dp, RoundedCornerShape(24.dp)).clip(RoundedCornerShape(24.dp))
+                    .background(Color.White)
+                    .border(1.dp, WpHairline, RoundedCornerShape(24.dp))
                     .padding(horizontal = 16.dp, vertical = 10.dp)
             ) {
                 AdjustSlider("Zoom", zoom, 1f..4f) { zoom = it }
@@ -942,7 +1110,7 @@ private fun WallpaperPreview(
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                     TextButton(onClick = {
                         zoom = 1f; pan = Offset.Zero; blur = 0f; dim = 0f
-                    }) { Text("Reset crop & effects", color = Color(0xFFB8A6FF)) }
+                    }) { Text("Reset crop & effects", color = Accent, fontWeight = FontWeight.Bold) }
                 }
             }
 
@@ -971,19 +1139,21 @@ private fun WallpaperPreview(
             Text(
                 "Applied exactly as previewed, at your phone's wallpaper size. " +
                     "Blur preview needs Android 12+; the applied wallpaper is always blurred as set.",
-                color = Color.White.copy(alpha = 0.55f), fontSize = 11.sp,
+                color = WpMuted, fontSize = 11.sp,
                 textAlign = TextAlign.Center, lineHeight = 15.sp
             )
             Spacer(Modifier.height(10.dp))
         }
         if (busy != null) {
             Box(
-                Modifier.align(Alignment.Center).clip(RoundedCornerShape(20.dp))
-                    .background(Color.Black.copy(alpha = 0.72f)).padding(horizontal = 20.dp, vertical = 14.dp)
+                Modifier.align(Alignment.Center).shadow(8.dp, RoundedCornerShape(20.dp)).clip(RoundedCornerShape(20.dp))
+                    .background(Color.White)
+                    .border(1.dp, WpHairline, RoundedCornerShape(20.dp))
+                    .padding(horizontal = 20.dp, vertical = 14.dp)
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    CircularProgressIndicator(Modifier.size(22.dp), color = Color.White, strokeWidth = 3.dp)
-                    Text("  $busy", color = Color.White, fontWeight = FontWeight.Bold)
+                    CircularProgressIndicator(Modifier.size(22.dp), color = Accent, strokeWidth = 3.dp)
+                    Text("  $busy", color = WpInk, fontWeight = FontWeight.Bold)
                 }
             }
         }
@@ -994,30 +1164,37 @@ private fun WallpaperPreview(
 private fun MockToggle(label: String, icon: ImageVector, selected: Boolean, onClick: () -> Unit) {
     Row(
         Modifier.clip(RoundedCornerShape(50))
-            .background(if (selected) Accent else Color.Transparent)
+            .background(
+                if (selected) Brush.horizontalGradient(listOf(Accent, Accent2))
+                else Brush.horizontalGradient(listOf(Color.Transparent, Color.Transparent))
+            )
             .clickable(onClick = onClick)
             .padding(horizontal = 16.dp, vertical = 9.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Icon(icon, null, tint = Color.White, modifier = Modifier.size(17.dp))
-        Text("  $label", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+        Icon(icon, null, tint = if (selected) Color.White else Accent, modifier = Modifier.size(17.dp))
+        Text("  $label", color = if (selected) Color.White else WpInk, fontWeight = FontWeight.Bold, fontSize = 13.sp)
     }
 }
 
 @Composable
 private fun AdjustSlider(label: String, value: Float, range: ClosedFloatingPointRange<Float>, onChange: (Float) -> Unit) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Text(label, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 13.sp, modifier = Modifier.width(52.dp))
+        Text(label, color = WpInk, fontWeight = FontWeight.Bold, fontSize = 13.sp, modifier = Modifier.width(52.dp))
         Slider(
             value = value, onValueChange = onChange, valueRange = range,
-            modifier = Modifier.weight(1f)
+            modifier = Modifier.weight(1f),
+            colors = SliderDefaults.colors(
+                thumbColor = Accent, activeTrackColor = Accent,
+                inactiveTrackColor = Color(0xFFE4DEF2)
+            )
         )
         Text(
             when (label) {
                 "Zoom" -> String.format(Locale.US, "%.1f×", value)
                 else -> "${(value * 100).toInt()}%"
             },
-            color = Color.White.copy(alpha = 0.8f), fontSize = 12.sp, modifier = Modifier.width(44.dp),
+            color = WpMuted, fontWeight = FontWeight.Bold, fontSize = 12.sp, modifier = Modifier.width(44.dp),
             textAlign = TextAlign.End
         )
     }
@@ -1026,31 +1203,36 @@ private fun AdjustSlider(label: String, value: Float, range: ClosedFloatingPoint
 @Composable
 private fun ApplyButton(label: String, icon: ImageVector, modifier: Modifier, enabled: Boolean, onClick: () -> Unit) {
     Column(
-        modifier.clip(RoundedCornerShape(18.dp))
-            .background(Color.White.copy(alpha = if (enabled) 0.12f else 0.06f))
-            .border(1.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(18.dp))
+        modifier.shadow(3.dp, RoundedCornerShape(18.dp)).clip(RoundedCornerShape(18.dp))
+            .background(if (enabled) Color.White else Color.White.copy(alpha = 0.55f))
+            .border(1.dp, WpHairline, RoundedCornerShape(18.dp))
             .then(if (enabled) Modifier.clickable(onClick = onClick) else Modifier)
             .padding(vertical = 12.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(4.dp)
+        verticalArrangement = Arrangement.spacedBy(5.dp)
     ) {
-        Icon(icon, null, tint = Color.White, modifier = Modifier.size(22.dp))
-        Text(label, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+        Box(
+            Modifier.size(40.dp).clip(CircleShape)
+                .background(if (enabled) Color(0xFFEBE4FF) else Color(0xFFF1EBDC)),
+            contentAlignment = Alignment.Center
+        ) { Icon(icon, null, tint = if (enabled) Accent else WpMuted, modifier = Modifier.size(21.dp)) }
+        Text(label, color = if (enabled) WpInk else WpMuted, fontWeight = FontWeight.Bold, fontSize = 13.sp)
     }
 }
 
 @Composable
 private fun PreviewAction(label: String, icon: ImageVector, modifier: Modifier, onClick: () -> Unit) {
     Row(
-        modifier.clip(RoundedCornerShape(16.dp))
-            .background(Color.White.copy(alpha = 0.08f))
+        modifier.shadow(3.dp, RoundedCornerShape(16.dp)).clip(RoundedCornerShape(16.dp))
+            .background(Color.White)
+            .border(1.dp, WpHairline, RoundedCornerShape(16.dp))
             .clickable(onClick = onClick)
             .padding(vertical = 12.dp),
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Icon(icon, null, tint = Color.White, modifier = Modifier.size(18.dp))
-        Text("  $label", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+        Icon(icon, null, tint = Accent, modifier = Modifier.size(18.dp))
+        Text("  $label", color = WpInk, fontWeight = FontWeight.Bold, fontSize = 13.sp)
     }
 }
 
@@ -1078,9 +1260,10 @@ private fun PhoneMockup(
 
     Box(
         Modifier.width(268.dp).aspectRatio(9f / 19.2f)
+            .shadow(14.dp, RoundedCornerShape(38.dp))
             .clip(RoundedCornerShape(38.dp))
             .background(Color.Black)
-            .border(3.dp, Color.White.copy(alpha = 0.35f), RoundedCornerShape(38.dp))
+            .border(3.dp, Color(0xFF3A334D), RoundedCornerShape(38.dp))
             .pointerInput(item.id) {
                 detectTransformGestures { _, panChange, zoomChange, _ ->
                     onTransform(
@@ -1252,15 +1435,14 @@ private fun AutoTab(
             .padding(start = 14.dp, end = 14.dp, top = 2.dp, bottom = 26.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        ToolHero(
+        LightHero(
             Icons.Rounded.Schedule,
             if (enabled) "Auto change is ON" else "Auto change",
             if (enabled) {
                 "New wallpaper every ${intervalLabel(interval)} · next around ${timeLabel(prefs.autoNextChange())}"
             } else {
                 "A fresh home/lock wallpaper on your schedule — even when LinkBin is closed."
-            },
-            Accent
+            }
         )
 
         // master switch + status
@@ -1478,8 +1660,10 @@ private fun AutoTab(
             ) {
                 history.take(12).forEach { item ->
                     Box(
-                        Modifier.width(84.dp).aspectRatio(0.52f).clip(RoundedCornerShape(16.dp))
-                            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                        Modifier.width(84.dp).aspectRatio(0.52f).shadow(3.dp, RoundedCornerShape(16.dp))
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(Color(0xFFEEE8F7))
+                            .border(1.dp, WpHairline, RoundedCornerShape(16.dp))
                             .clickable { onPreviewApplied(item) }
                     ) {
                         WallpaperThumb(item, Modifier.fillMaxSize())
@@ -1536,7 +1720,11 @@ private fun AutoSlider(label: String, value: Float, onChange: (Float) -> Unit) {
         Slider(
             value = value, onValueChange = onChange,
             valueRange = if (label == "Dim") 0f..0.85f else 0f..1f,
-            modifier = Modifier.weight(1f)
+            modifier = Modifier.weight(1f),
+            colors = SliderDefaults.colors(
+                thumbColor = Accent, activeTrackColor = Accent,
+                inactiveTrackColor = Color(0xFFE4DEF2)
+            )
         )
         Text("${(value * 100).toInt()}%", fontSize = 12.sp, modifier = Modifier.width(42.dp), textAlign = TextAlign.End)
     }

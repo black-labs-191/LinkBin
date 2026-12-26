@@ -122,6 +122,7 @@ class LinkKeysService : InputMethodService(), LkListener {
             else -> "⏎"
         }
         maybeAutoCapitalize(info)
+        if (!restarting) LinkKeysThemes.onKeyboardOpen(this, prefs)
         refreshView()
     }
 

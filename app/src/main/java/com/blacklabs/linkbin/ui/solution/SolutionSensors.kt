@@ -90,6 +90,11 @@ internal fun rememberPermission(permission: String): Pair<Boolean, () -> Unit> {
         mutableStateOf(ContextCompat.checkSelfPermission(ctx, permission) == PackageManager.PERMISSION_GRANTED)
     }
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted = it }
+    // Allowed from Android Settings while LinkBin was backgrounded: pick it
+    // up on resume instead of keeping the "Permission needed" gate up.
+    com.blacklabs.linkbin.ui.common.OnResumeEffect {
+        granted = ContextCompat.checkSelfPermission(ctx, permission) == PackageManager.PERMISSION_GRANTED
+    }
     return granted to { launcher.launch(permission) }
 }
 

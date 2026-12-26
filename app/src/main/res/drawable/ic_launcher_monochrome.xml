@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Themed-icon monochrome layer: Android uses only the alpha channel.
+     Two interlocked chain links (the LinkBin mark), spanning ~30..78 of
+     the 108dp canvas = ~66% of the safe zone, bold enough to stay legible
+     as a flat silhouette. Replaces the old alias to the full-colour
+     basket bitmap, whose alpha collapsed into an unreadable blob. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:fillColor="#FF000000"
+        android:pathData="M45,63 a13.5,13.5 0 0,0 20.4,1.5 l8.1,-8.1 a13.5,13.5 0 0,0 -19.1,-19.1 l-4.6,4.6 l5.7,5.7 l4.6,-4.6 a5.4,5.4 0 0,1 7.6,7.6 l-8.1,8.1 a5.4,5.4 0 0,1 -7.6,0 z" />
+    <path
+        android:fillColor="#FF000000"
+        android:pathData="M63,45 a13.5,13.5 0 0,0 -20.4,-1.5 l-8.1,8.1 a13.5,13.5 0 0,0 19.1,19.1 l4.6,-4.6 l-5.7,-5.7 l-4.6,4.6 a5.4,5.4 0 0,1 -7.6,-7.6 l8.1,-8.1 a5.4,5.4 0 0,1 7.6,0 z" />
+</vector>

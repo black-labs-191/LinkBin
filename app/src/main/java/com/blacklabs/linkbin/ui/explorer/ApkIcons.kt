@@ -133,11 +133,36 @@ object ApkIcons {
         return out.takeIf { it.isFile && it.length() > 0L }
     }
 
+    /**
+     * Renders an app icon the way the launcher shows it. An adaptive icon's
+     * drawable is the full 108dp canvas; drawing it whole (the old code)
+     * shrank the artwork to the centre ~66% with the background bleeding to
+     * the edges, so APKs looked tiny next to folders. Adaptive icons are
+     * therefore rendered large and centre-cropped to the 72dp mask region,
+     * then clipped to an extra-round rect; legacy icons already fill their
+     * bounds and are only clipped.
+     */
     private fun render(drawable: Drawable): ImageBitmap {
-        val size = 160
-        val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
-        drawable.setBounds(0, 0, size, size)
-        drawable.draw(Canvas(bitmap))
-        return bitmap.asImageBitmap()
+        val size = 192
+        val adaptive = drawable is android.graphics.drawable.AdaptiveIconDrawable
+        val canvasSize = if (adaptive) size * 3 / 2 else size
+        val full = Bitmap.createBitmap(canvasSize, canvasSize, Bitmap.Config.ARGB_8888)
+        drawable.setBounds(0, 0, canvasSize, canvasSize)
+        drawable.draw(Canvas(full))
+        val cropped = if (adaptive) {
+            val inset = (canvasSize - size) / 2
+            Bitmap.createBitmap(full, inset, inset, size, size)
+        } else full
+        val out = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(out)
+        val path = android.graphics.Path().apply {
+            addRoundRect(
+                android.graphics.RectF(0f, 0f, size.toFloat(), size.toFloat()),
+                size * 0.22f, size * 0.22f, android.graphics.Path.Direction.CW
+            )
+        }
+        canvas.clipPath(path)
+        canvas.drawBitmap(cropped, 0f, 0f, android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG))
+        return out.asImageBitmap()
     }
 }

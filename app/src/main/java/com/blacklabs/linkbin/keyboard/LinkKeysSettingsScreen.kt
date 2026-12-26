@@ -142,15 +142,20 @@ private fun isActive(ctx: Context): Boolean =
 fun LinkKeysSettingsScreen(onBack: () -> Unit) {
     val ctx = LocalContext.current
     val prefs = remember { LinkKeysPrefs(ctx) }
-    var page by remember { mutableStateOf(LkPage.HOME) }
-    com.blacklabs.linkbin.InnerBackHandler(page != LkPage.HOME) { page = LkPage.HOME }
+    var pageStack by remember { mutableStateOf(listOf(LkPage.HOME)) }
+    val page = pageStack.last()
+    fun openPage(p: LkPage) { pageStack = com.blacklabs.linkbin.ui.nav.innerStackAfterOpen(pageStack, p) }
+    fun backPage() { pageStack = com.blacklabs.linkbin.ui.nav.innerStackAfterBack(pageStack) }
     var version by remember { mutableIntStateOf(0) }
     var tryTheme by remember { mutableStateOf<LinkKeysTheme?>(null) }
+    com.blacklabs.linkbin.InnerBackHandler(tryTheme != null || pageStack.size > 1) {
+        if (tryTheme != null) tryTheme = null else backPage()
+    }
     val bump: () -> Unit = { version++ }
 
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = { if (page == LkPage.HOME) onBack() else page = LkPage.HOME }) {
+            IconButton(onClick = { if (pageStack.size > 1) backPage() else onBack() }) {
                 Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
             }
             Text(
@@ -164,36 +169,42 @@ fun LinkKeysSettingsScreen(onBack: () -> Unit) {
                 fontSize = 20.sp, fontWeight = FontWeight.Bold
             )
         }
-        if (page != LkPage.HOME) {
-            LivePreview(
-                prefs, version, tryTheme,
-                onApplyTry = {
-                    tryTheme?.let { t ->
-                        prefs.themeMode = "manual"; prefs.themeId = t.id; prefs.pushThemeRecent(t.id)
-                    }
-                    tryTheme = null; version++
-                },
-                onDoneTry = { tryTheme = null }
-            )
-        }
+        // Live preview is pinned above every page (home included) and never scrolls away:
+        // every slider, toggle and theme tap is visible on the real keyboard instantly.
+        LivePreview(
+            prefs, version, tryTheme,
+            onApplyTry = {
+                tryTheme?.let { t ->
+                    prefs.themeMode = "manual"; prefs.themeId = t.id; prefs.pushThemeRecent(t.id)
+                }
+                tryTheme = null; version++
+            },
+            onDoneTry = { tryTheme = null },
+            onShuffle = {
+                prefs.themeMode = "manual"
+                prefs.themeId = "t${Random.nextInt(LinkKeysThemes.count)}"
+                prefs.pushThemeRecent(prefs.themeId); tryTheme = null; version++
+            },
+            onOpenThemes = { openPage(LkPage.THEMES) }
+        )
         Box(Modifier.fillMaxSize()) {
             when (page) {
-                LkPage.HOME -> HomePage(ctx, prefs, open = { page = it })
+                LkPage.HOME -> HomePage(ctx, prefs, open = { openPage(it) }, openThemes = { openPage(LkPage.THEMES) })
                 LkPage.LANGUAGES -> LanguagesPage(prefs, bump)
                 LkPage.TYPING -> TypingPage(prefs, bump)
                 LkPage.KEYPRESS -> KeyPressPage(prefs, bump)
-                LkPage.APPEARANCE -> AppearancePage(prefs, bump, openThemes = { page = LkPage.THEMES }, openCustom = { page = LkPage.CUSTOM_THEME })
+                LkPage.APPEARANCE -> AppearancePage(prefs, bump, openThemes = { openPage(LkPage.THEMES) }, openCustom = { openPage(LkPage.CUSTOM_THEME) })
                 LkPage.THEMES -> ThemesPage(
                     prefs, bump,
                     onTry = { tryTheme = it },
                     onApplied = { tryTheme = null },
-                    openCustom = { page = LkPage.CUSTOM_THEME }
+                    openCustom = { openPage(LkPage.CUSTOM_THEME) }
                 )
                 LkPage.CUSTOM_THEME -> CustomThemePage(ctx, prefs, bump)
                 LkPage.LAYOUT -> LayoutPage(prefs, bump)
                 LkPage.ROWS -> RowsPage(prefs, bump)
                 LkPage.CLIPBOARD -> ClipboardPage(prefs, bump)
-                LkPage.PRIVACY -> PrivacyPage(prefs, bump, openLicenses = { page = LkPage.LICENSES })
+                LkPage.PRIVACY -> PrivacyPage(prefs, bump, openLicenses = { openPage(LkPage.LICENSES) })
                 LkPage.LICENSES -> LicensesPage()
             }
         }
@@ -204,17 +215,37 @@ fun LinkKeysSettingsScreen(onBack: () -> Unit) {
 @Composable
 private fun LivePreview(
     prefs: LinkKeysPrefs, version: Int, tryTheme: LinkKeysTheme? = null,
-    onApplyTry: () -> Unit = {}, onDoneTry: () -> Unit = {}
+    onApplyTry: () -> Unit = {}, onDoneTry: () -> Unit = {},
+    onShuffle: () -> Unit = {}, onOpenThemes: () -> Unit = {}
 ) {
     val ctx = LocalContext.current
     var demo by remember { mutableStateOf("") }
     var shifted by remember { mutableStateOf(false) }
+    val shownTheme = tryTheme ?: LinkKeysThemes.active(ctx, prefs)
     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(shownTheme.name, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                Text(
+                    "${shownTheme.category} · ${LinkKeysThemes.styleLabel(shownTheme)} · ${shownTheme.shape.replaceFirstChar { it.uppercase() }} keys",
+                    fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1
+                )
+            }
+            IconButton(onClick = onShuffle) { Icon(Icons.Rounded.Shuffle, contentDescription = "Random theme") }
+            TextButton(onClick = onOpenThemes) { Text("Themes") }
+        }
+        Spacer(Modifier.height(4.dp))
         Box(
             Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
                 .background(MaterialTheme.colorScheme.surfaceVariant).padding(horizontal = 14.dp, vertical = 10.dp)
         ) {
-            Text(if (demo.isEmpty()) "Try typing here — this is your real keyboard" else demo, fontSize = 15.sp)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    if (demo.isEmpty()) "Try typing here — this is your real keyboard" else demo,
+                    fontSize = 15.sp, modifier = Modifier.weight(1f)
+                )
+                if (demo.isNotEmpty()) TextButton(onClick = { demo = "" }) { Text("Clear") }
+            }
         }
         if (tryTheme != null) {
             Spacer(Modifier.height(8.dp))
@@ -227,7 +258,8 @@ private fun LivePreview(
         }
         Spacer(Modifier.height(8.dp))
         AndroidView(
-            modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)),
+            modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp))
+                .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(18.dp)),
             factory = { c ->
                 LinkKeysView(c, object : LkListener {
                     override fun onLkKey(key: LkKey) {
@@ -279,8 +311,12 @@ private fun LivePreview(
 }
 
 @Composable
-private fun HomePage(ctx: Context, prefs: LinkKeysPrefs, open: (LkPage) -> Unit) {
+private fun HomePage(ctx: Context, prefs: LinkKeysPrefs, open: (LkPage) -> Unit, openThemes: () -> Unit = {}) {
     var tick by remember { mutableIntStateOf(0) }
+    // Returning from Android's keyboard settings updates the setup card at
+    // once; the slow poll below only covers picking LinkKeys in the input
+    // method picker, which happens without leaving this screen.
+    com.blacklabs.linkbin.ui.common.OnResumeEffect { tick++ }
     LaunchedEffect(Unit) { while (true) { delay(1500); tick++ } }
     val enabled = remember(tick) { isEnabled(ctx) }
     val active = remember(tick) { isActive(ctx) }
@@ -292,30 +328,50 @@ private fun HomePage(ctx: Context, prefs: LinkKeysPrefs, open: (LkPage) -> Unit)
     }
     LazyColumn(Modifier.fillMaxSize().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         item {
-            Column(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                Box(
-                    Modifier.size(84.dp).clip(RoundedCornerShape(24.dp)).background(Color(0xFFFFF6E8))
-                        .border(2.dp, Color(0xFFD9B98A), RoundedCornerShape(24.dp)),
-                    contentAlignment = Alignment.Center
-                ) { Icon(Icons.Rounded.Keyboard, contentDescription = null, tint = Color(0xFF4C2FBF), modifier = Modifier.size(44.dp)) }
-                Spacer(Modifier.height(12.dp))
-                Text("LinkKeys", fontSize = 34.sp, fontWeight = FontWeight.Bold)
-                Spacer(Modifier.height(6.dp))
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(
-                        Icons.Rounded.CheckCircle, contentDescription = null,
-                        tint = if (active) Color(0xFF2E7D32) else MaterialTheme.colorScheme.outline,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Spacer(Modifier.width(6.dp))
-                    Text(
-                        when {
-                            active -> "Your active keyboard"
-                            enabled -> "Enabled — now select LinkKeys as your keyboard"
-                            else -> "Not set up yet — two quick steps below"
-                        },
-                        fontSize = 15.sp
-                    )
+            Card(
+                Modifier.fillMaxWidth().padding(top = 4.dp),
+                shape = RoundedCornerShape(24.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)
+            ) {
+                Column(Modifier.padding(18.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(
+                            Modifier.size(52.dp).clip(RoundedCornerShape(16.dp))
+                                .background(MaterialTheme.colorScheme.surface),
+                            contentAlignment = Alignment.Center
+                        ) { Icon(Icons.Rounded.Keyboard, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(29.dp)) }
+                        Spacer(Modifier.width(14.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text("LinkKeys", fontSize = 24.sp, fontWeight = FontWeight.Bold)
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(
+                                    Icons.Rounded.CheckCircle, contentDescription = null,
+                                    tint = if (active) Color(0xFF2E7D32) else MaterialTheme.colorScheme.outline,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Spacer(Modifier.width(5.dp))
+                                Text(
+                                    when {
+                                        active -> "Your active keyboard"
+                                        enabled -> "Enabled — now select LinkKeys"
+                                        else -> "Not set up yet — two quick steps below"
+                                    },
+                                    fontSize = 13.5.sp
+                                )
+                            }
+                        }
+                    }
+                    Spacer(Modifier.height(12.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Button(onClick = openThemes, modifier = Modifier.weight(1f)) {
+                            Icon(Icons.Rounded.Palette, contentDescription = null, modifier = Modifier.size(17.dp))
+                            Spacer(Modifier.width(6.dp)); Text("${LinkKeysThemes.count} themes")
+                        }
+                        OutlinedButton(onClick = { open(LkPage.KEYPRESS) }, modifier = Modifier.weight(1f)) {
+                            Icon(Icons.Rounded.TouchApp, contentDescription = null, modifier = Modifier.size(17.dp))
+                            Spacer(Modifier.width(6.dp)); Text("Feel & sound")
+                        }
+                    }
                 }
             }
         }
@@ -384,7 +440,7 @@ private fun HomePage(ctx: Context, prefs: LinkKeysPrefs, open: (LkPage) -> Unit)
 @Composable
 private fun EntryCard(e: LkEntry, onClick: () -> Unit) {
     Card(
-        Modifier.fillMaxWidth().clickable { onClick() },
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).clickable { onClick() },
         shape = RoundedCornerShape(22.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f))
     ) {
@@ -405,12 +461,17 @@ private fun EntryCard(e: LkEntry, onClick: () -> Unit) {
 // ---------- shared controls ----------
 @Composable
 private fun SettingsList(content: androidx.compose.foundation.lazy.LazyListScope.() -> Unit) {
-    LazyColumn(Modifier.fillMaxSize().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(4.dp), content = content)
+    LazyColumn(Modifier.fillMaxSize().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp), content = content)
 }
 
 @Composable
 private fun ToggleRow(title: String, subtitle: String, checked: Boolean, onChange: (Boolean) -> Unit) {
-    Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp))
+            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f))
+            .clickable { onChange(!checked) }.padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
         Column(Modifier.weight(1f)) {
             Text(title, fontSize = 16.sp)
             if (subtitle.isNotEmpty()) Text(subtitle, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -424,7 +485,11 @@ private fun SliderRow(
     title: String, subtitle: String, value: Int, range: IntRange, unit: String,
     onFinished: (() -> Unit)? = null, onChange: (Int) -> Unit
 ) {
-    Column(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
+    Column(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp))
+            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f))
+            .padding(horizontal = 16.dp, vertical = 10.dp)
+    ) {
         Row {
             Column(Modifier.weight(1f)) {
                 Text(title, fontSize = 16.sp)
@@ -444,7 +509,11 @@ private fun SliderRow(
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ChoiceRow(title: String, subtitle: String, options: List<Pair<String, String>>, selected: String, onPick: (String) -> Unit) {
-    Column(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
+    Column(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp))
+            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f))
+            .padding(horizontal = 16.dp, vertical = 12.dp)
+    ) {
         Text(title, fontSize = 16.sp)
         if (subtitle.isNotEmpty()) Text(subtitle, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Spacer(Modifier.height(8.dp))
@@ -580,7 +649,7 @@ private fun KeyPressPage(prefs: LinkKeysPrefs, bump: () -> Unit) {
     var lastSoundAt by remember { mutableStateOf(0L) }
     fun soundPreview(force: Boolean = false) {
         val now = System.currentTimeMillis()
-        if (force || now - lastSoundAt > 140) {
+        if (force || now - lastSoundAt > 90) {
             lastSoundAt = now
             previewKeySound(ctx, prefs.soundPack, prefs.soundVolume)
         }
@@ -650,16 +719,17 @@ private fun KeyPressPage(prefs: LinkKeysPrefs, bump: () -> Unit) {
 @Composable
 private fun AppearancePage(prefs: LinkKeysPrefs, bump: () -> Unit, openThemes: () -> Unit, openCustom: () -> Unit) {
     val ctx = LocalContext.current
+    val appPrefs = remember { com.blacklabs.linkbin.data.Prefs(ctx) }
     val theme = LinkKeysThemes.active(ctx, prefs)
     SettingsList {
         item {
-            Card(Modifier.fillMaxWidth().clickable { openThemes() }, shape = RoundedCornerShape(22.dp)) {
+            Card(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).clickable { openThemes() }, shape = RoundedCornerShape(22.dp)) {
                 Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
                     ThemeMini(theme, Modifier.width(110.dp).aspectRatio(1.5f))
                     Spacer(Modifier.width(14.dp))
                     Column(Modifier.weight(1f)) {
                         Text("Themes", fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
-                        Text("${LinkKeysThemes.count} themes · now: ${theme.name}", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("${LinkKeysThemes.count} themes, all visually distinct · now: ${theme.name}", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     IconButton(onClick = {
                         prefs.themeMode = "manual"
@@ -671,14 +741,19 @@ private fun AppearancePage(prefs: LinkKeysPrefs, bump: () -> Unit, openThemes: (
             }
         }
         item {
+            com.blacklabs.linkbin.ui.settings.AutoChangeBar(
+                appPrefs, "linkkeys", onApplied = bump, onChanged = bump
+            )
+        }
+        item {
             ChoiceRow(
-                "Theme changes", "When should the theme change by itself?",
-                listOf("manual" to "Manual", "daily" to "Daily", "follow" to "Follow app", "random" to "Surprise me"),
+                "Theme mode", "Manual keeps your pick (auto-change above still rotates it); Follow app matches light/dark.",
+                listOf("manual" to "Manual", "follow" to "Follow app"),
                 prefs.themeMode
             ) { prefs.themeMode = it; bump() }
         }
         item {
-            Card(Modifier.fillMaxWidth().clickable { openCustom() }, shape = RoundedCornerShape(22.dp)) {
+            Card(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).clickable { openCustom() }, shape = RoundedCornerShape(22.dp)) {
                 Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Rounded.Palette, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                     Spacer(Modifier.width(12.dp))
@@ -719,19 +794,22 @@ private fun ThemeMini(theme: LinkKeysTheme, modifier: Modifier = Modifier) {
     }
     Canvas(modifier.clip(RoundedCornerShape(10.dp))) {
         val w = size.width; val h = size.height
-        val diagonal = theme.pattern == "dgrad" || theme.scene == "gradient" || theme.scene == "neon"
+        val rad = Math.toRadians(theme.bgAngle.toDouble())
+        val dx = cos(rad).toFloat(); val dy = sin(rad).toFloat()
+        val span = (kotlin.math.abs(dx) * w + kotlin.math.abs(dy) * h) / 2f
         drawRect(
-            brush = if (diagonal) Brush.linearGradient(
+            brush = Brush.linearGradient(
                 listOf(Color(theme.bg), Color(theme.bgMid), Color(theme.bg2)),
-                start = Offset(0f, 0f), end = Offset(w, h)
-            ) else Brush.verticalGradient(listOf(Color(theme.bg), Color(theme.bgMid), Color(theme.bg2)))
+                start = Offset(w / 2 - dx * span, h / 2 - dy * span),
+                end = Offset(w / 2 + dx * span, h / 2 + dy * span)
+            )
         )
         if (photo != null) {
             val scale = maxOf(w / photo.width, h / photo.height)
             val dw = (photo.width * scale).toInt(); val dh = (photo.height * scale).toInt()
             drawImage(photo, dstOffset = IntOffset(((w - dw) / 2).toInt(), ((h - dh) / 2).toInt()), dstSize = IntSize(dw, dh))
             drawRect(Color(theme.bg).copy(alpha = 0.35f))
-        } else drawMiniScene(theme, w, h)
+        } else { drawMiniScene(theme, w, h); drawMiniOverlay(theme, w, h) }
         val pad = w * 0.018f
         val gap = w * 0.012f
         val textPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
@@ -778,16 +856,28 @@ private fun ThemeMini(theme: LinkKeysTheme, modifier: Modifier = Modifier) {
                 val radius = CornerRadius(minOf(baseR, rowH / 2), minOf(baseR, rowH / 2))
                 val circleKey = theme.shape == "circle" && label.length == 1 && kind == 0
                 val fill = when (kind) { 2 -> theme.accent; 1 -> theme.specialKey; else -> theme.key }
-                val fillColor = Color(fill).copy(alpha = if (kind == 2) 0.95f else theme.keyAlpha)
+                val styleAlpha = when (theme.keyStyle) { "outline" -> 0.38f; "glass" -> 0.78f; else -> 1f }
+                val fillColor = Color(fill).copy(alpha = if (kind == 2) 0.95f else theme.keyAlpha * styleAlpha)
+                val fillBrush = if (theme.keyStyle in setOf("gradient", "gloss", "glass") && kind != 2)
+                    Brush.verticalGradient(listOf(Color(theme.keyTop).copy(alpha = fillColor.alpha), fillColor)) else null
                 if (theme.shadow > 0.02f) {
-                    val sc = Color.Black.copy(alpha = theme.shadow * 0.35f)
+                    val sc = (if (theme.keyStyle == "neon") Color(theme.accent) else Color.Black).copy(alpha = theme.shadow * 0.35f)
                     if (circleKey) drawCircle(sc, radius = rowH / 2, center = Offset(x + kw / 2, y + rowH / 2 + rowH * 0.045f))
                     else drawRoundRect(sc, topLeft = Offset(x, y + rowH * 0.045f), size = Size(kw, rowH), cornerRadius = radius)
                 }
-                if (circleKey) drawCircle(fillColor, radius = rowH / 2, center = Offset(x + kw / 2, y + rowH / 2))
-                else drawRoundRect(fillColor, topLeft = Offset(x, y), size = Size(kw, rowH), cornerRadius = radius)
+                if (circleKey) {
+                    if (fillBrush != null) drawCircle(brush = fillBrush, radius = rowH / 2, center = Offset(x + kw / 2, y + rowH / 2))
+                    else drawCircle(fillColor, radius = rowH / 2, center = Offset(x + kw / 2, y + rowH / 2))
+                } else if (fillBrush != null) {
+                    drawRoundRect(brush = fillBrush, topLeft = Offset(x, y), size = Size(kw, rowH), cornerRadius = radius)
+                } else drawRoundRect(fillColor, topLeft = Offset(x, y), size = Size(kw, rowH), cornerRadius = radius)
+                if ((theme.keyStyle == "glass" || theme.keyStyle == "gloss") && !circleKey) {
+                    drawRoundRect(Color.White.copy(alpha = if (theme.keyStyle == "gloss") 0.25f else 0.16f),
+                        topLeft = Offset(x + kw * 0.06f, y + rowH * 0.06f), size = Size(kw * 0.88f, rowH * 0.34f), cornerRadius = radius)
+                }
                 if (theme.borderWidth > 0f) {
-                    val bc = Color(if (theme.borderColor != 0) theme.borderColor else theme.subText).copy(alpha = 0.55f)
+                    val bc = Color(if (theme.borderColor != 0) theme.borderColor else theme.subText)
+                        .copy(alpha = when (theme.keyStyle) { "neon" -> 0.9f; "outline" -> 0.85f; else -> 0.55f })
                     val bw = (theme.borderWidth * w / 360f).coerceAtLeast(0.7f)
                     if (circleKey) drawCircle(bc, radius = rowH / 2 - bw / 2, center = Offset(x + kw / 2, y + rowH / 2), style = Stroke(width = bw))
                     else drawRoundRect(bc, topLeft = Offset(x, y), size = Size(kw, rowH), cornerRadius = radius, style = Stroke(width = bw))
@@ -960,7 +1050,106 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawMiniScene(theme
             var xx = -h
             while (xx < w) { drawLine(Color(theme.accent).copy(alpha = 0.12f), Offset(xx, h), Offset(xx + h, 0f), strokeWidth = h * 0.06f); xx += h * 0.26f }
         }
+        "marble" -> {
+            for (vein in 0 until 6) {
+                val path = Path(); var x = -w * 0.03f; var y = rnd.nextFloat() * h
+                path.moveTo(x, y)
+                while (x < w * 1.03f) { x += w * (0.10f + rnd.nextFloat() * 0.12f); y += (rnd.nextFloat() - 0.5f) * h * 0.22f; path.quadraticBezierTo(x - w * 0.05f, y, x, y) }
+                drawPath(path, (if (vein % 3 == 0) Color(theme.accent) else Color(theme.subText)).copy(alpha = 0.16f + rnd.nextFloat() * 0.2f),
+                    style = Stroke(width = h * (0.006f + rnd.nextFloat() * 0.012f)))
+            }
+        }
+        "wood" -> {
+            val kx = w * (0.25f + rnd.nextFloat() * 0.5f); val ky = h * 0.5f
+            for (ring in 1..12) {
+                drawOval((if (ring % 2 == 0) Color(theme.bg) else Color(theme.accent)).copy(alpha = 0.14f + (ring % 4) * 0.05f),
+                    topLeft = Offset(kx - ring * w * 0.055f, ky - ring * h * 0.11f),
+                    size = Size(ring * w * 0.11f, ring * h * 0.22f), style = Stroke(width = h * 0.02f))
+            }
+        }
+        "clouds" -> repeat(12) {
+            val cx = rnd.nextFloat() * w; val cy = rnd.nextFloat() * h
+            repeat(4) { drawCircle(Color.White.copy(alpha = 0.16f + rnd.nextFloat() * 0.28f),
+                radius = h * (0.07f + rnd.nextFloat() * 0.10f),
+                center = Offset(cx + (rnd.nextFloat() - 0.5f) * w * 0.16f, cy + (rnd.nextFloat() - 0.5f) * h * 0.10f)) }
+        }
+        "rainbow" -> {
+            val cols = listOf(Color(0xFFEF4444), Color(0xFFF97316), Color(0xFFFACC15), Color(0xFF22C55E), Color(0xFF38BDF8), Color(0xFFA78BFA))
+            cols.forEachIndexed { i, c ->
+                val r = w * 0.62f - i * h * 0.07f
+                drawArc(c.copy(alpha = 0.5f), startAngle = 180f, sweepAngle = 180f, useCenter = false,
+                    topLeft = Offset(w / 2 - r, h * 0.92f - r), size = Size(r * 2, r * 2), style = Stroke(width = h * 0.065f))
+            }
+        }
+        "autumn" -> {
+            val cols = listOf(Color(theme.accent), Color(0xFFD97706), Color(0xFFB45309), Color(0xFFF59E0B))
+            repeat(26) {
+                val cx = rnd.nextFloat() * w; val cy = rnd.nextFloat() * h; val ls = h * (0.035f + rnd.nextFloat() * 0.07f)
+                val leaf = Path().apply {
+                    moveTo(cx, cy - ls); quadraticBezierTo(cx + ls * 0.7f, cy, cx, cy + ls)
+                    quadraticBezierTo(cx - ls * 0.7f, cy, cx, cy - ls); close()
+                }
+                drawPath(leaf, cols[rnd.nextInt(cols.size)].copy(alpha = 0.25f + rnd.nextFloat() * 0.45f))
+            }
+        }
+        "snow" -> repeat(34) {
+            val cx = rnd.nextFloat() * w; val cy = rnd.nextFloat() * h; val fs = h * (0.018f + rnd.nextFloat() * 0.03f)
+            val a = Color.White.copy(alpha = 0.3f + rnd.nextFloat() * 0.6f)
+            for (arm in 0 until 3) {
+                val ang = Math.toRadians(arm * 60.0)
+                drawLine(a, Offset(cx - (cos(ang) * fs).toFloat(), cy - (sin(ang) * fs).toFloat()),
+                    Offset(cx + (cos(ang) * fs).toFloat(), cy + (sin(ang) * fs).toFloat()), strokeWidth = h * 0.008f)
+            }
+        }
+        "grid" -> {
+            var gx = 0f; while (gx < w) { drawLine(Color(theme.accent).copy(alpha = 0.14f), Offset(gx, 0f), Offset(gx, h), strokeWidth = h * 0.006f); gx += w * 0.055f }
+            var gy = 0f; while (gy < h) { drawLine(Color(theme.accent).copy(alpha = 0.14f), Offset(0f, gy), Offset(w, gy), strokeWidth = h * 0.006f); gy += h * 0.11f }
+        }
         else -> Unit
+    }
+}
+
+/** Simplified mirror of LinkKeysView's pattern overlay for gallery cards. */
+private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawMiniOverlay(theme: LinkKeysTheme, w: Float, h: Float) {
+    if (theme.overlay == "none") return
+    val rnd = Random(theme.seed * 7 + 13)
+    val ox = rnd.nextFloat() * w * 0.06f; val oy = rnd.nextFloat() * h * 0.08f
+    val a = theme.decorAlpha
+    when (theme.overlay) {
+        "dots" -> {
+            var yy = oy; while (yy < h) { var xx = ox; while (xx < w) { drawCircle(Color(theme.accent).copy(alpha = 0.22f * a), radius = h * 0.013f, center = Offset(xx, yy)); xx += w * 0.075f }; yy += h * 0.15f }
+        }
+        "stripes" -> {
+            var xx = -h + ox
+            while (xx < w) { drawLine(Color(theme.accent).copy(alpha = 0.15f * a), Offset(xx, h), Offset(xx + h, 0f), strokeWidth = h * 0.06f); xx += h * 0.26f }
+        }
+        "rings" -> repeat(8) {
+            drawCircle(Color(theme.accent).copy(alpha = (0.14f + rnd.nextFloat() * 0.2f) * a),
+                radius = h * (0.07f + rnd.nextFloat() * 0.22f),
+                center = Offset(rnd.nextFloat() * w, rnd.nextFloat() * h), style = Stroke(width = h * 0.009f))
+        }
+        "grid" -> {
+            var gx = ox; while (gx < w) { drawLine(Color(theme.text).copy(alpha = 0.11f * a), Offset(gx, 0f), Offset(gx, h), strokeWidth = h * 0.006f); gx += w * 0.06f }
+            var gy = oy; while (gy < h) { drawLine(Color(theme.text).copy(alpha = 0.11f * a), Offset(0f, gy), Offset(w, gy), strokeWidth = h * 0.006f); gy += h * 0.12f }
+        }
+        "waves" -> for (row in 0 until 6) {
+            val y = h * (0.12f + row * 0.16f)
+            val path = Path(); var x = -w * 0.05f; path.moveTo(x, y)
+            while (x < w * 1.05f) { path.quadraticBezierTo(x + w * 0.06f, y - h * 0.05f, x + w * 0.12f, y); x += w * 0.12f }
+            drawPath(path, Color(theme.accent).copy(alpha = (0.12f + row * 0.03f) * a), style = Stroke(width = h * 0.011f))
+        }
+        "stars" -> repeat(60) {
+            drawCircle(Color.White.copy(alpha = (0.15f + rnd.nextFloat() * 0.65f) * a),
+                radius = h * (0.005f + rnd.nextFloat() * 0.008f), center = Offset(rnd.nextFloat() * w, rnd.nextFloat() * h))
+        }
+        "sparkle" -> repeat(20) {
+            val cx = rnd.nextFloat() * w; val cy = rnd.nextFloat() * h; val ss = h * (0.02f + rnd.nextFloat() * 0.045f)
+            val star = Path().apply {
+                moveTo(cx, cy - ss); quadraticBezierTo(cx, cy, cx + ss, cy); quadraticBezierTo(cx, cy, cx, cy + ss)
+                quadraticBezierTo(cx, cy, cx - ss, cy); quadraticBezierTo(cx, cy, cx, cy - ss); close()
+            }
+            drawPath(star, Color(theme.accent).copy(alpha = (0.25f + rnd.nextFloat() * 0.5f) * a))
+        }
     }
 }
 
@@ -986,10 +1175,14 @@ private fun ThemeCard(
                     .clickable { onApply() }
             ) {
                 ThemeMini(theme, Modifier.fillMaxSize())
-                IconButton(onClick = onFav, modifier = Modifier.align(Alignment.TopEnd).size(30.dp)) {
+                IconButton(
+                    onClick = onFav,
+                    modifier = Modifier.align(Alignment.TopEnd).padding(4.dp).size(30.dp)
+                        .clip(CircleShape).background(Color.Black.copy(alpha = 0.32f))
+                ) {
                     Icon(
                         Icons.Rounded.Star, contentDescription = "Favorite",
-                        tint = if (fav) Color(0xFFF9A825) else Color.White.copy(alpha = 0.8f),
+                        tint = if (fav) Color(0xFFFFC107) else Color.White.copy(alpha = 0.85f),
                         modifier = Modifier.size(17.dp)
                     )
                 }
@@ -1016,7 +1209,7 @@ private fun ThemeCard(
                 Column(Modifier.weight(1f)) {
                     Text(theme.name.substringBefore(" ·"), fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
                     Text(
-                        theme.category + " · " + theme.name.substringAfter("· ", "").ifEmpty { theme.shape },
+                        theme.category + " · " + LinkKeysThemes.styleLabel(theme),
                         fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1
                     )
                 }
@@ -1066,6 +1259,11 @@ private fun ThemesPage(
     var query by remember { mutableStateOf("") }
     var category by remember { mutableStateOf<String?>(null) } // null = All (sectioned gallery)
     var showCount by remember { mutableIntStateOf(60) }
+    var favOnly by remember { mutableStateOf(false) }
+    var styleFilter by remember { mutableStateOf<String?>(null) } // keyStyle filter
+    fun filtered(list: List<LinkKeysTheme>): List<LinkKeysTheme> = list.filter {
+        (!favOnly || it.id in prefs.themeFavs()) && (styleFilter == null || it.keyStyle == styleFilter)
+    }
     val favs = prefs.themeFavs()
     val featured = remember { LinkKeysThemes.featured(6) }
     val catCounts = remember { LinkKeysThemes.CATEGORIES.associateWith { LinkKeysThemes.categoryCount(it) } }
@@ -1074,6 +1272,8 @@ private fun ThemesPage(
             prefs.themeRecents().map { LinkKeysThemes.byId(it, prefs) } +
             favs.map { LinkKeysThemes.byId(it, prefs) }).distinctBy { it.id }
     }
+    val ctx = LocalContext.current
+    val appPrefs = remember { com.blacklabs.linkbin.data.Prefs(ctx) }
     val apply: (LinkKeysTheme) -> Unit = { t ->
         prefs.themeMode = "manual"; prefs.themeId = t.id; prefs.pushThemeRecent(t.id)
         onApplied(); bump()
@@ -1094,6 +1294,11 @@ private fun ThemesPage(
             }) { Icon(Icons.Rounded.Shuffle, contentDescription = "Shuffle") }
         }
         Spacer(Modifier.height(8.dp))
+        com.blacklabs.linkbin.ui.settings.AutoChangeBar(
+            appPrefs, "linkkeys",
+            onApplied = { onApplied(); bump() }, onChanged = bump
+        )
+        Spacer(Modifier.height(8.dp))
         // Category chips, SwiftKey-gallery style.
         Row(
             Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
@@ -1108,9 +1313,44 @@ private fun ThemesPage(
                         .padding(horizontal = 16.dp, vertical = 9.dp)
                 ) {
                     Text(
-                        chip ?: "All", fontSize = 14.sp,
+                        if (chip == null) "All · ${LinkKeysThemes.count}" else "$chip · ${catCounts[chip] ?: 0}", fontSize = 14.sp,
                         fontWeight = if (sel) FontWeight.SemiBold else FontWeight.Normal,
                         color = if (sel) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface
+                    )
+                }
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+        Row(
+            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            val favSel = favOnly
+            Box(
+                Modifier.clip(RoundedCornerShape(20.dp))
+                    .background(if (favSel) Color(0xFFF9A825) else MaterialTheme.colorScheme.surfaceVariant)
+                    .clickable { favOnly = !favOnly; showCount = 60 }
+                    .padding(horizontal = 14.dp, vertical = 8.dp)
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Rounded.Star, contentDescription = null, modifier = Modifier.size(15.dp),
+                        tint = if (favSel) Color.White else MaterialTheme.colorScheme.onSurface)
+                    Spacer(Modifier.width(5.dp))
+                    Text("Favourites", fontSize = 13.5.sp, color = if (favSel) Color.White else MaterialTheme.colorScheme.onSurface)
+                }
+            }
+            for (style in listOf<String?>(null, "glass", "gradient", "outline", "neon", "gloss", "matte")) {
+                val sel = styleFilter == style
+                Box(
+                    Modifier.clip(RoundedCornerShape(20.dp))
+                        .background(if (sel) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.surfaceVariant)
+                        .clickable { styleFilter = style; showCount = 60 }
+                        .padding(horizontal = 14.dp, vertical = 8.dp)
+                ) {
+                    Text(
+                        if (style == null) "All key styles" else style.replaceFirstChar { it.uppercase() } + " keys",
+                        fontSize = 13.5.sp,
+                        color = if (sel) MaterialTheme.colorScheme.onSecondary else MaterialTheme.colorScheme.onSurface
                     )
                 }
             }
@@ -1119,7 +1359,7 @@ private fun ThemesPage(
         LazyColumn(Modifier.fillMaxSize()) {
             when {
                 query.isNotBlank() -> {
-                    val results = LinkKeysThemes.search(query, limit = 240)
+                    val results = filtered(LinkKeysThemes.search(query, limit = 600)).take(240)
                     item {
                         Text(
                             "${results.size} themes match “$query” — tap a card to apply, or Try now to preview it on the keyboard above.",
@@ -1135,7 +1375,7 @@ private fun ThemesPage(
                         item { SectionHeader("Yours", "${yours.size} themes · your creation, recents and favourites") }
                         item {
                             Card(
-                                Modifier.fillMaxWidth().padding(vertical = 5.dp).clickable { openCustom() },
+                                Modifier.fillMaxWidth().padding(vertical = 5.dp).clip(RoundedCornerShape(18.dp)).clickable { openCustom() },
                                 shape = RoundedCornerShape(18.dp),
                                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)
                             ) {
@@ -1149,11 +1389,13 @@ private fun ThemesPage(
                                 }
                             }
                         }
-                        themeRows(yours, prefs, favs, apply, onTry, onFav)
+                        themeRows(filtered(yours), prefs, favs, apply, onTry, onFav)
                     } else {
                         val total = catCounts[cat] ?: 0
-                        val shown = LinkKeysThemes.byCategory(cat, limit = showCount)
-                        item { SectionHeader(cat, "$total themes · all on this phone, no downloads") }
+                        val shown = if (favOnly || styleFilter != null)
+                            filtered(LinkKeysThemes.byCategory(cat, limit = total)).take(showCount)
+                        else LinkKeysThemes.byCategory(cat, limit = showCount)
+                        item { SectionHeader(cat, "$total themes · every one visually distinct · no downloads") }
                         themeRows(shown, prefs, favs, apply, onTry, onFav)
                         if (shown.size < total) item {
                             Box(Modifier.fillMaxWidth().padding(vertical = 10.dp), contentAlignment = Alignment.Center) {
@@ -1170,7 +1412,7 @@ private fun ThemesPage(
                     item {
                         Card(Modifier.fillMaxWidth().padding(vertical = 5.dp), shape = RoundedCornerShape(22.dp)) {
                             Column {
-                                Box(Modifier.fillMaxWidth().aspectRatio(2.05f).clickable { apply(hero) }) {
+                                Box(Modifier.fillMaxWidth().aspectRatio(2.05f).clip(RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp)).clickable { apply(hero) }) {
                                     ThemeMini(hero, Modifier.fillMaxSize())
                                     Box(
                                         Modifier.align(Alignment.TopStart).padding(12.dp)
@@ -1223,7 +1465,7 @@ private fun ThemesPage(
                     }
                     item {
                         Text(
-                            "Every theme lives on this phone — nothing to download. Theme changes (manual, daily, follow app, surprise me) are in Appearance.",
+                            "Every theme lives on this phone — nothing to download. Auto-change (daily, hourly, every open, shuffle) is at the top of this page and in Appearance.",
                             fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(vertical = 14.dp)
                         )
@@ -1272,7 +1514,9 @@ private fun CustomThemePage(ctx: Context, prefs: LinkKeysPrefs, bump: () -> Unit
                 listOf(
                     "minimal" to "Minimal", "gradient" to "Gradient", "sunset" to "Sunset", "ocean" to "Ocean",
                     "forest" to "Forest", "city" to "City night", "flowers" to "Flowers", "sports" to "Sports",
-                    "festive" to "Festive", "hearts" to "Hearts", "neon" to "Neon", "photo" to "Bokeh photo", "space" to "Space"
+                    "festive" to "Festive", "hearts" to "Hearts", "neon" to "Neon", "photo" to "Bokeh photo", "space" to "Space",
+                    "marble" to "Marble", "wood" to "Wood", "clouds" to "Clouds", "rainbow" to "Rainbow",
+                    "autumn" to "Autumn", "snow" to "Snow"
                 ),
                 prefs.customScene
             ) { prefs.customScene = it; applyCustom() }
@@ -1283,6 +1527,20 @@ private fun CustomThemePage(ctx: Context, prefs: LinkKeysPrefs, bump: () -> Unit
                 listOf("rounded" to "Rounded", "pill" to "Pill", "square" to "Square", "circle" to "Round"),
                 prefs.customShape
             ) { prefs.customShape = it; applyCustom() }
+        }
+        item {
+            ChoiceRow(
+                "Key style", "How your keys are finished",
+                listOf("matte" to "Matte", "glass" to "Glass", "gradient" to "Gradient", "outline" to "Outline", "neon" to "Neon", "gloss" to "Gloss"),
+                prefs.customKeyStyle
+            ) { prefs.customKeyStyle = it; applyCustom() }
+        }
+        item {
+            ChoiceRow(
+                "Pattern overlay", "A pattern floating over the background",
+                listOf("none" to "None", "dots" to "Dots", "stripes" to "Stripes", "rings" to "Rings", "grid" to "Grid", "waves" to "Waves", "stars" to "Stars", "sparkle" to "Sparkle"),
+                prefs.customOverlay
+            ) { prefs.customOverlay = it; applyCustom() }
         }
         item { SliderRow("Key opacity", "Lower lets the scene or photo show through the keys", prefs.customKeyAlpha, 35..100, "%") { prefs.customKeyAlpha = it; applyCustom() } }
         item { ToggleRow("Key outline", "Draw a fine border around every key", prefs.customKeyBorder) { prefs.customKeyBorder = it; applyCustom() } }
@@ -1385,7 +1643,7 @@ private fun PrivacyPage(prefs: LinkKeysPrefs, bump: () -> Unit, openLicenses: ()
             }
         }
         item {
-            Card(Modifier.fillMaxWidth().clickable { openLicenses() }, shape = RoundedCornerShape(20.dp)) {
+            Card(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).clickable { openLicenses() }, shape = RoundedCornerShape(20.dp)) {
                 Column(Modifier.padding(16.dp)) {
                     Text("Open-source licenses", fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
                     Text("Credits and legal notices", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)

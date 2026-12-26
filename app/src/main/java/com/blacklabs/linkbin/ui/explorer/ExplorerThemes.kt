@@ -1,6 +1,7 @@
 package com.blacklabs.linkbin.ui.explorer
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -283,6 +284,13 @@ fun ExplorerThemeSheet(
                 },
                 fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant
             )
+            com.blacklabs.linkbin.ui.settings.AutoChangeBar(
+                prefs, "explorer", Modifier.padding(top = 8.dp),
+                onApplied = { onPick(ExplorerThemes.byId(prefs.custom("fx.theme", "mt-graphite-0"))) },
+                onChanged = {
+                    if (prefs.custom("rotate.fx.theme.interval", "0") != "0") onMode("manual")
+                }
+            )
             OutlinedTextField(
                 value = query, onValueChange = { query = it }, singleLine = true,
                 placeholder = { Text("Search ${ExplorerThemes.all.size} themes, e.g. ocean, compact, mono") },
@@ -299,7 +307,7 @@ fun ExplorerThemeSheet(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             } else LazyVerticalGrid(
-                GridCells.Fixed(2), Modifier.fillMaxWidth().height(430.dp),
+                GridCells.Fixed(2), Modifier.fillMaxWidth().heightIn(max = 300.dp),
                 contentPadding = PaddingValues(bottom = 20.dp),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)

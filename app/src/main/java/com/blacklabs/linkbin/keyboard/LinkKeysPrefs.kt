@@ -58,6 +58,8 @@ class LinkKeysPrefs(ctx: Context) {
     var customShape: String get() = sp.getString("c_shape", "rounded") ?: "rounded"; set(v) = put("c_shape", v) // rounded|pill|square|circle
     var customKeyAlpha: Int get() = sp.getInt("c_key_alpha", 85); set(v) = put("c_key_alpha", v.coerceIn(35, 100)) // 35..100 %
     var customKeyBorder: Boolean get() = sp.getBoolean("c_key_border", true); set(v) = put("c_key_border", v)
+    var customKeyStyle: String get() = sp.getString("c_key_style", "glass") ?: "glass"; set(v) = put("c_key_style", v) // matte|glass|gradient|outline|neon|gloss
+    var customOverlay: String get() = sp.getString("c_overlay", "sparkle") ?: "sparkle"; set(v) = put("c_overlay", v) // none|dots|stripes|rings|grid|waves|stars|sparkle
     var keyBorders: Boolean get() = sp.getBoolean("borders", false); set(v) = put("borders", v)
     var fontStyle: String get() = sp.getString("font", "default") ?: "default"; set(v) = put("font", v) // default|serif|mono|condensed|rounded
 
