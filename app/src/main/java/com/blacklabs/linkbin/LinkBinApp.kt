@@ -86,6 +86,7 @@ class LinkBinApp : Application(), coil.ImageLoaderFactory {
         }
         com.blacklabs.linkbin.backup.BackupWorker.schedule(this)
         com.blacklabs.linkbin.chat.ChatWorker.schedule(this)
+        try { com.blacklabs.linkbin.wallpapers.WallpaperWorker.schedule(this) } catch (_: Throwable) { }
         auth = AuthManager(this)
         appScope.launch { IconCatalog.load(this@LinkBinApp) }
         if (prefs.autoFetch) appScope.launch { repo.fetchPending(30) }

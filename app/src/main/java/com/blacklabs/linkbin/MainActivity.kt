@@ -77,6 +77,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -275,6 +276,11 @@ private fun Root(vm: VaultViewModel, activity: MainActivity) {
         }
         // Compose the library only after playback so its first layout cannot block the clock.
         SplashScreen(5f, prefs.splashTapSkip) { prefs.saveCustom("opening.shown", "1"); showSplash = false }
+        return
+    }
+    var showTour by rememberSaveable { mutableStateOf(com.blacklabs.linkbin.ui.splash.shouldShowTour(prefs)) }
+    if (showTour) {
+        com.blacklabs.linkbin.ui.splash.TourScreen(prefs) { showTour = false }
         return
     }
     val ctx = LocalContext.current
@@ -533,17 +539,41 @@ private fun Shell(vm: VaultViewModel) {
         }
     }
 
+    // Page history: tools open other tools by replacing vm.page (LinkSolution -> Explorer,
+    // Customizations -> App icon, Settings -> Backup...). Remember the chain so Back returns
+    // to the previous page instead of dropping straight to the tab underneath (usually Home).
+    // Navigating to the page below the top (an on-screen back arrow) pops the chain;
+    // closing to null clears it.
+    val pageStack = remember { mutableStateListOf<Page>() }
+    LaunchedEffect(vm.page) {
+        val pg = vm.page
+        when {
+            pg == null -> pageStack.clear()
+            pageStack.lastOrNull() == pg -> Unit
+            pageStack.size >= 2 && pageStack[pageStack.size - 2] == pg -> pageStack.removeAt(pageStack.lastIndex)
+            else -> pageStack.add(pg)
+        }
+    }
+
+    // Back unwinds the visible stack top-first: overlay, then page (to the previous page in
+    // the chain), then tab-local state (selection, folder depth), and only at a tab root does
+    // it fall back to Home; at Home root this handler is disabled and Back exits the app.
+    // Screens with their own inner navigation register InnerBackHandler (below); composed
+    // after this handler, theirs runs first, so inner pages pop before the tool itself closes.
     BackHandler(
         enabled = vm.page != null || vm.overlay != null || vm.selected.isNotEmpty() ||
             (vm.tab == Tab.COLLECTIONS && vm.browseFolder != null) ||
+            (vm.tab == Tab.VAULT && vm.query.value.folderId != null) ||
             (vm.tab == Tab.FILES && (vm.filesFolder != null || vm.filesKinds.isNotEmpty())) || vm.tab != Tab.HOME
     ) {
         when {
-            vm.page != null -> vm.page = null
             vm.overlay != null -> vm.closeOverlay()
+            vm.page != null -> vm.page = pageStack.getOrNull(pageStack.size - 2)
             vm.selected.isNotEmpty() -> vm.clearSelection()
             vm.tab == Tab.COLLECTIONS && vm.browseFolder != null ->
                 vm.browseFolder = vm.folders.value.firstOrNull { it.id == vm.browseFolder }?.parentId
+            vm.tab == Tab.VAULT && vm.query.value.folderId != null ->
+                vm.filterFolder(vm.currentFolderOrNull()?.let { id -> vm.folders.value.firstOrNull { it.id == id }?.parentId })
             vm.tab == Tab.FILES && vm.filesKinds.isNotEmpty() -> vm.filesKinds = emptySet()
             vm.tab == Tab.FILES && vm.filesFolder != null ->
                 vm.filesFolder = vm.folders.value.firstOrNull { it.id == vm.filesFolder }?.parentId
@@ -679,6 +709,7 @@ private fun Shell(vm: VaultViewModel) {
                 Page.NETWORK -> com.blacklabs.linkbin.ui.hub.NetworkScreen(vm)
                 Page.LINKSHARE -> com.blacklabs.linkbin.ui.share.LinkShareScreen(onBack = { vm.page = null })
                 Page.LINKKEYS -> com.blacklabs.linkbin.keyboard.LinkKeysSettingsScreen(onBack = { vm.page = null })
+                Page.WALLPAPERS -> com.blacklabs.linkbin.wallpapers.WallpapersScreen(onBack = { vm.page = null })
                 Page.LINKSOLUTION -> com.blacklabs.linkbin.ui.solution.LinkSolutionScreen(
                     onBack = { vm.page = null },
                     onOpenExistingTool = { key ->
@@ -777,6 +808,23 @@ private fun Shell(vm: VaultViewModel) {
             confirmButton = { TextButton(onClick = { vm.importSummary = null }) { Text("OK") } }
         )
     }
+}
+
+/**
+ * Back handling for a tool's own inner navigation (wizard steps, sub-pages, search,
+ * selection). Register one of these inside the tool screen, enabled only while an inner
+ * page is showing:
+ *
+ *     InnerBackHandler(enabled = page != LkPage.HOME) { page = LkPage.HOME }
+ *
+ * Because tool screens compose after the shell's BackHandler, this runs first: Back pops
+ * the inner page, and only once no inner handler is enabled does the shell close the tool
+ * (returning to the previous page in its chain, or the tab underneath). Without one, Back
+ * inside a tool falls straight through to the shell and the whole tool closes.
+ */
+@Composable
+fun InnerBackHandler(enabled: Boolean = true, onBack: () -> Unit) {
+    BackHandler(enabled = enabled, onBack = onBack)
 }
 
 private class AddItem(val label: String, val icon: ImageVector, val color: Color, val onClick: () -> Unit)

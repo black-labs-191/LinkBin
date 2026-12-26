@@ -124,22 +124,12 @@ object QuickSaveNotification {
         }
         val i = Intent(context, QuickSaveActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         val pi = PendingIntent.getActivity(context, 1, i, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
-        val n = NotificationCompat.Builder(context, CHANNEL)
-            // The LinkBin chain link as a clean silhouette: this is the icon shown
-            // at the top of the status bar (Android always tints it monochrome).
+        val builder = NotificationCompat.Builder(context, CHANNEL)
+            // Standard Android layout: the chain-link small icon on the left
+            // (and in the status bar, where Android tints it monochrome),
+            // title/text in the middle, colourful logo on the right.
             .setSmallIcon(R.drawable.ic_stat_link)
-            .setColor(0xFF0B7A75.toInt())
-            .setSubText("LinkBin")
-            // The full-colour LinkBin logo beside the text.
-            .setLargeIcon(try { android.graphics.BitmapFactory.decodeResource(context.resources, R.drawable.linkbin_logo)?.let { source ->
-                val side = (minOf(source.width, source.height) * .90f).toInt().coerceAtLeast(1)
-                android.graphics.Bitmap.createBitmap(source, (source.width-side)/2, (source.height-side)/2, side, side)
-            } } catch (e: Throwable) { null })
-            .setContentTitle("Save a link to LinkBin")
-            .setContentText("Copy a link, then tap to choose a folder and save")
-            .setStyle(NotificationCompat.BigTextStyle()
-                .setBigContentTitle("Save a link to LinkBin")
-                .bigText("Copy a link anywhere, then tap here to choose a folder and save it to LinkBin."))
+            .setColor(com.blacklabs.linkbin.notify.LinkBinNotificationLayout.ACCENT)
             .setShowWhen(false)
             .setCategory(NotificationCompat.CATEGORY_SERVICE)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
@@ -147,9 +137,16 @@ object QuickSaveNotification {
             .setSilent(true)
             .setContentIntent(pi)
             .addAction(R.drawable.ic_stat_link, "Save copied link…", pi)
-            .build()
+        // Title/text, big-text expanded view and the logo as the large
+        // icon on the right — no custom layout, no second link mark.
+        com.blacklabs.linkbin.notify.LinkBinNotificationLayout.apply(
+            builder, context,
+            title = "Save a link to LinkBin",
+            text = "Copy a link, then tap to choose a folder and save",
+            bigText = "Copy a link anywhere, then tap here to choose a folder and save it to LinkBin."
+        )
         try {
-            nm.notify(ID, n)
+            nm.notify(ID, builder.build())
         } catch (e: SecurityException) {
             // notification permission not granted
         }
