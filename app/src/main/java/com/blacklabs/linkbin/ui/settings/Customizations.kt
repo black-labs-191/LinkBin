@@ -121,6 +121,7 @@ fun CustomizationsScreen(vm: VaultViewModel) {
     if (rotate) RotationDialog(prefs) { rotate = false }
     var iconPacks by remember { mutableStateOf(false) }
     var showStyles by remember { mutableStateOf(false) }
+    var showShortcuts by remember { mutableStateOf(false) }
     if (showStyles) TileBubblePicker(prefs) { showStyles = false }
     if (iconPacks) com.blacklabs.linkbin.ui.common.PackPicker(prefs) { iconPacks = false }
     var settingsAsk by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
@@ -146,6 +147,34 @@ fun CustomizationsScreen(vm: VaultViewModel) {
         }
         return
     }
+    if (showShortcuts) {
+        val ctx2 = androidx.compose.ui.platform.LocalContext.current
+        val five = listOf(
+            Triple("tab:CLONE", "AppClone", 0xFF7B2FF7L),
+            Triple("page:PASSWORDS", "Passwords", 0xFF6C47E0L),
+            Triple("page:NETWORK", "Speed test", 0xFF00A8A8L),
+            Triple("page:FILEMANAGER", "File explorer", 0xFF0BA5C4L),
+            Triple("page:CLEANER", "Cleaner", 0xFF2E9E5BL)
+        )
+        AlertDialog(
+            onDismissRequest = { showShortcuts = false },
+            title = { Text("Add shortcuts to your home screen") },
+            text = { Column {
+                Text("Your launcher will ask you to confirm each one.")
+                five.forEach { (target, label, color) ->
+                    TextButton(onClick = {
+                        val ok = com.blacklabs.linkbin.services.HomeShortcuts.pin(ctx2, target, label, color)
+                        vm.say(if (ok) "$label shortcut sent to your home screen" else "Your launcher does not allow shortcuts")
+                    }) { Text("Add $label") }
+                }
+            } },
+            confirmButton = { TextButton(onClick = {
+                five.forEach { (target, label, color) -> com.blacklabs.linkbin.services.HomeShortcuts.pin(ctx2, target, label, color) }
+                showShortcuts = false
+            }) { Text("Add all") } },
+            dismissButton = { TextButton(onClick = { showShortcuts = false }) { Text("Later") } }
+        )
+    }
     SettingsPage("Customizations", "Make every part of LinkBin your own", onBack = { vm.page = null }, preview = {         Box(Modifier.fillMaxWidth().height(118.dp).clip(RoundedCornerShape(22.dp))) {
             ThemeBackground(LocalLook.current)
             BarPreview(prefs.barConfig(), barTabsFrom(prefs.navTabs), Modifier.fillMaxSize().padding(bottom = 8.dp))
@@ -169,7 +198,7 @@ fun CustomizationsScreen(vm: VaultViewModel) {
         }
         Group("Icon & home screen") {
             HubRow(Icons.Rounded.Apps, "App icon", "${com.blacklabs.linkbin.ui.settings.AppIcons.shapes.size} shapes × ${com.blacklabs.linkbin.ui.settings.AppIcons.colors.size} colours for the LinkBin icon", { pin("page:ICONS", "App icon") }) { vm.page = Page.ICONS }
-            HubRow(Icons.Rounded.AddToHomeScreen, "Home-screen shortcuts", "Hold any row here, any tool or any service to put it on your home screen") { vm.say("Hold a row, a tool or a service, then tap Add") }
+            HubRow(Icons.Rounded.AddToHomeScreen, "Add shortcuts", "AppClone, Passwords, Speed test, File explorer and Cleaner on your home screen") { showShortcuts = true }
             HubRow(Icons.Rounded.Dashboard, "Widgets", "Add the LinkBin widgets from your home screen's widget list") { vm.say("Long-press your home screen → Widgets → LinkBin") }
         }
         Group("Settings page") {

@@ -195,6 +195,8 @@ class MainActivity : FragmentActivity() {
             "com.blacklabs.linkbin.OPEN_CLONE" -> vm.openTarget("tab:CLONE")
             "com.blacklabs.linkbin.OPEN_PASSWORDS" -> vm.openTarget("page:PASSWORDS")
             "com.blacklabs.linkbin.OPEN_SPEED" -> vm.openTarget("page:NETWORK")
+            "com.blacklabs.linkbin.OPEN_EXPLORER" -> vm.openTarget("page:FILEMANAGER")
+            "com.blacklabs.linkbin.OPEN_CLEANER" -> vm.openTarget("page:CLEANER")
             "com.blacklabs.datashelf.OPEN", com.blacklabs.linkbin.services.HomeShortcuts.ACTION -> intent.getStringExtra(com.blacklabs.linkbin.services.HomeShortcuts.EXTRA)?.let { vm.openTarget(it) }
             Intent.ACTION_VIEW -> {
                 val uri = intent.data ?: return
@@ -702,7 +704,8 @@ private fun Shell(vm: VaultViewModel) {
         )
     }
     // First run: offer home-screen shortcuts for the five everyday features.
-    var shortcutOffer by remember { mutableStateOf(prefs.onboarded && prefs.custom("shortcuts.offered", "") != "1") }
+    var shortcutDismissed by remember { mutableStateOf(prefs.custom("shortcuts.offered", "") == "1") }
+    val shortcutOffer = prefs.onboarded && !shortcutDismissed
     if (shortcutOffer && vm.page == null && vm.overlay == null) {
         val five = listOf(
             Triple("tab:CLONE", "AppClone", 0xFF7B2FF7L),
@@ -712,7 +715,7 @@ private fun Shell(vm: VaultViewModel) {
             Triple("page:CLEANER", "Cleaner", 0xFF2E9E5BL)
         )
         AlertDialog(
-            onDismissRequest = { prefs.saveCustom("shortcuts.offered", "1"); shortcutOffer = false },
+            onDismissRequest = { prefs.saveCustom("shortcuts.offered", "1"); shortcutDismissed = true },
             title = { Text("Add shortcuts to your home screen?") },
             text = {
                 Column {
@@ -725,7 +728,13 @@ private fun Shell(vm: VaultViewModel) {
                     }
                 }
             },
-            confirmButton = { TextButton(onClick = { prefs.saveCustom("shortcuts.offered", "1"); shortcutOffer = false }) { Text("Done") } }
+            confirmButton = { TextButton(onClick = {
+                var sent = 0
+                five.forEach { (target, label, color) -> if (com.blacklabs.linkbin.services.HomeShortcuts.pin(ctx, target, label, color)) sent++ }
+                vm.say(if (sent > 0) "Confirm each shortcut on your home screen" else "Your launcher does not allow shortcuts")
+                prefs.saveCustom("shortcuts.offered", "1"); shortcutDismissed = true
+            }) { Text("Add all") } },
+            dismissButton = { TextButton(onClick = { prefs.saveCustom("shortcuts.offered", "1"); shortcutDismissed = true }) { Text("Later") } }
         )
     }
     vm.pinAsk?.let { p ->

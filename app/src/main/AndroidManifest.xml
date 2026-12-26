@@ -34,7 +34,7 @@
 
     <application
         android:requestLegacyExternalStorage="true"
-        android:name=".LinkBinApp"
+        android:name="com.blacklabs.linkbin.LinkBinApp"
         android:allowBackup="false"
         android:icon="@mipmap/ic_launcher"
         android:label="@string/app_name"
@@ -42,11 +42,11 @@
         android:usesCleartextTraffic="true"
         android:theme="@style/Theme.LinkBin">
 
-        <activity android:name=".backup.RestoreActivity" android:process=":restore"
+        <activity android:name="com.blacklabs.linkbin.backup.RestoreActivity" android:process=":restore"
             android:exported="false" android:taskAffinity="" android:excludeFromRecents="true"
             android:theme="@android:style/Theme.Material.Light.NoActionBar" />
         <activity
-            android:name=".MainActivity"
+            android:name="com.blacklabs.linkbin.MainActivity"
             android:exported="true"
             android:launchMode="singleTask"
             android:windowSoftInputMode="adjustResize"
@@ -97,12 +97,12 @@
         </activity>
         <!-- Existing pinned shortcuts target the original component. -->
         <activity-alias android:name="com.blacklabs.datashelf.MainActivity"
-            android:targetActivity=".MainActivity" android:exported="true" />
+            android:targetActivity="com.blacklabs.linkbin.MainActivity" android:exported="true" />
 
         <!-- App icon choices (Settings → Customizations → App icon). Exactly one is enabled. -->
         <activity-alias
             android:name="${launcherNamespace}.IconSystemCream"
-            android:targetActivity=".MainActivity"
+            android:targetActivity="com.blacklabs.linkbin.MainActivity"
             android:enabled="true"
             android:exported="true"
             android:icon="@mipmap/ic_lb_system_cream"
@@ -117,7 +117,7 @@
         </activity-alias>
         <activity-alias
             android:name="${launcherNamespace}.IconCircleCream"
-            android:targetActivity=".MainActivity"
+            android:targetActivity="com.blacklabs.linkbin.MainActivity"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_lb_circle_cream"
@@ -132,7 +132,7 @@
         </activity-alias>
         <activity-alias
             android:name="${launcherNamespace}.IconRoundedCream"
-            android:targetActivity=".MainActivity"
+            android:targetActivity="com.blacklabs.linkbin.MainActivity"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_lb_rounded_cream"
@@ -147,7 +147,7 @@
         </activity-alias>
         <activity-alias
             android:name="${launcherNamespace}.IconSoftCream"
-            android:targetActivity=".MainActivity"
+            android:targetActivity="com.blacklabs.linkbin.MainActivity"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_lb_soft_cream"
@@ -162,7 +162,7 @@
         </activity-alias>
         <activity-alias
             android:name="${launcherNamespace}.IconSquircleCream"
-            android:targetActivity=".MainActivity"
+            android:targetActivity="com.blacklabs.linkbin.MainActivity"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_lb_squircle_cream"
@@ -177,7 +177,7 @@
         </activity-alias>
         <activity-alias
             android:name="${launcherNamespace}.IconTeardropCream"
-            android:targetActivity=".MainActivity"
+            android:targetActivity="com.blacklabs.linkbin.MainActivity"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_lb_teardrop_cream"
@@ -192,7 +192,7 @@
         </activity-alias>
         <activity-alias
             android:name="${launcherNamespace}.IconLeafCream"
-            android:targetActivity=".MainActivity"
+            android:targetActivity="com.blacklabs.linkbin.MainActivity"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_lb_leaf_cream"
@@ -207,7 +207,7 @@
         </activity-alias>
         <activity-alias
             android:name="${launcherNamespace}.IconPebbleCream"
-            android:targetActivity=".MainActivity"
+            android:targetActivity="com.blacklabs.linkbin.MainActivity"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_lb_pebble_cream"
@@ -222,7 +222,7 @@
         </activity-alias>
         <activity-alias
             android:name="${launcherNamespace}.IconSquareCream"
-            android:targetActivity=".MainActivity"
+            android:targetActivity="com.blacklabs.linkbin.MainActivity"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_lb_square_cream"
@@ -237,7 +237,7 @@
         </activity-alias>
         <activity-alias
             android:name="${launcherNamespace}.IconHexagonCream"
-            android:targetActivity=".MainActivity"
+            android:targetActivity="com.blacklabs.linkbin.MainActivity"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_lb_hexagon_cream"
@@ -252,7 +252,7 @@
         </activity-alias>
         <activity-alias
             android:name="${launcherNamespace}.IconOctagonCream"
-            android:targetActivity=".MainActivity"
+            android:targetActivity="com.blacklabs.linkbin.MainActivity"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_lb_octagon_cream"
@@ -267,7 +267,7 @@
         </activity-alias>
         <activity-alias
             android:name="${launcherNamespace}.IconShieldCream"
-            android:targetActivity=".MainActivity"
+            android:targetActivity="com.blacklabs.linkbin.MainActivity"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_lb_shield_cream"
@@ -282,7 +282,7 @@
         </activity-alias>
         <activity-alias
             android:name="${launcherNamespace}.IconFlowerCream"
-            android:targetActivity=".MainActivity"
+            android:targetActivity="com.blacklabs.linkbin.MainActivity"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_lb_flower_cream"
@@ -297,7 +297,7 @@
         </activity-alias>
         <activity-alias
             android:name="${launcherNamespace}.IconCloverCream"
-            android:targetActivity=".MainActivity"
+            android:targetActivity="com.blacklabs.linkbin.MainActivity"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_lb_clover_cream"
@@ -312,7 +312,7 @@
         </activity-alias>
         <activity-alias
             android:name="${launcherNamespace}.IconPillCream"
-            android:targetActivity=".MainActivity"
+            android:targetActivity="com.blacklabs.linkbin.MainActivity"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_lb_pill_cream"
@@ -327,7 +327,7 @@
         </activity-alias>
         <activity-alias
             android:name="${launcherNamespace}.IconArchCream"
-            android:targetActivity=".MainActivity"
+            android:targetActivity="com.blacklabs.linkbin.MainActivity"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_lb_arch_cream"
@@ -342,7 +342,7 @@
         </activity-alias>
         <activity-alias
             android:name="${launcherNamespace}.IconSystemWhite"
-            android:targetActivity=".MainActivity"
+            android:targetActivity="com.blacklabs.linkbin.MainActivity"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_lb_system_white"
@@ -357,7 +357,7 @@
         </activity-alias>
         <activity-alias
             android:name="${launcherNamespace}.IconCircleWhite"
-            android:targetActivity=".MainActivity"
+            android:targetActivity="com.blacklabs.linkbin.MainActivity"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_lb_circle_white"
@@ -372,7 +372,7 @@
         </activity-alias>
         <activity-alias
             android:name="${launcherNamespace}.IconRoundedWhite"
-            android:targetActivity=".MainActivity"
+            android:targetActivity="com.blacklabs.linkbin.MainActivity"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_lb_rounded_white"
@@ -387,7 +387,7 @@
         </activity-alias>
         <activity-alias
             android:name="${launcherNamespace}.IconSoftWhite"
-            android:targetActivity=".MainActivity"
+            android:targetActivity="com.blacklabs.linkbin.MainActivity"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_lb_soft_white"
@@ -402,7 +402,7 @@
         </activity-alias>
         <activity-alias
             android:name="${launcherNamespace}.IconSquircleWhite"
-            android:targetActivity=".MainActivity"
+            android:targetActivity="com.blacklabs.linkbin.MainActivity"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_lb_squircle_white"
@@ -417,7 +417,7 @@
         </activity-alias>
         <activity-alias
             android:name="${launcherNamespace}.IconTeardropWhite"
-            android:targetActivity=".MainActivity"
+            android:targetActivity="com.blacklabs.linkbin.MainActivity"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_lb_teardrop_white"
@@ -432,7 +432,7 @@
         </activity-alias>
         <activity-alias
             android:name="${launcherNamespace}.IconLeafWhite"
-            android:targetActivity=".MainActivity"
+            android:targetActivity="com.blacklabs.linkbin.MainActivity"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_lb_leaf_white"
@@ -447,7 +447,7 @@
         </activity-alias>
         <activity-alias
             android:name="${launcherNamespace}.IconPebbleWhite"
-            android:targetActivity=".MainActivity"
+            android:targetActivity="com.blacklabs.linkbin.MainActivity"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_lb_pebble_white"
@@ -462,7 +462,7 @@
         </activity-alias>
         <activity-alias
             android:name="${launcherNamespace}.IconSquareWhite"
-            android:targetActivity=".MainActivity"
+            android:targetActivity="com.blacklabs.linkbin.MainActivity"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_lb_square_white"
@@ -477,7 +477,7 @@
         </activity-alias>
         <activity-alias
             android:name="${launcherNamespace}.IconHexagonWhite"
-            android:targetActivity=".MainActivity"
+            android:targetActivity="com.blacklabs.linkbin.MainActivity"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_lb_hexagon_white"
@@ -492,7 +492,7 @@
         </activity-alias>
         <activity-alias
             android:name="${launcherNamespace}.IconOctagonWhite"
-            android:targetActivity=".MainActivity"
+            android:targetActivity="com.blacklabs.linkbin.MainActivity"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_lb_octagon_white"
@@ -507,7 +507,7 @@
         </activity-alias>
         <activity-alias
             android:name="${launcherNamespace}.IconShieldWhite"
-            android:targetActivity=".MainActivity"
+            android:targetActivity="com.blacklabs.linkbin.MainActivity"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_lb_shield_white"
@@ -522,7 +522,7 @@
         </activity-alias>
         <activity-alias
             android:name="${launcherNamespace}.IconFlowerWhite"
-            android:targetActivity=".MainActivity"
+            android:targetActivity="com.blacklabs.linkbin.MainActivity"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_lb_flower_white"
@@ -537,7 +537,7 @@
         </activity-alias>
         <activity-alias
             android:name="${launcherNamespace}.IconCloverWhite"
-            android:targetActivity=".MainActivity"
+            android:targetActivity="com.blacklabs.linkbin.MainActivity"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_lb_clover_white"
@@ -552,7 +552,7 @@
         </activity-alias>
         <activity-alias
             android:name="${launcherNamespace}.IconPillWhite"
-            android:targetActivity=".MainActivity"
+            android:targetActivity="com.blacklabs.linkbin.MainActivity"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_lb_pill_white"
@@ -567,7 +567,7 @@
         </activity-alias>
         <activity-alias
             android:name="${launcherNamespace}.IconArchWhite"
-            android:targetActivity=".MainActivity"
+            android:targetActivity="com.blacklabs.linkbin.MainActivity"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_lb_arch_white"
@@ -582,7 +582,7 @@
         </activity-alias>
         <activity-alias
             android:name="${launcherNamespace}.IconSystemTeal"
-            android:targetActivity=".MainActivity"
+            android:targetActivity="com.blacklabs.linkbin.MainActivity"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_lb_system_teal"
@@ -597,7 +597,7 @@
         </activity-alias>
         <activity-alias
             android:name="${launcherNamespace}.IconCircleTeal"
-            android:targetActivity=".MainActivity"
+            android:targetActivity="com.blacklabs.linkbin.MainActivity"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_lb_circle_teal"
@@ -612,7 +612,7 @@
         </activity-alias>
         <activity-alias
             android:name="${launcherNamespace}.IconRoundedTeal"
-            android:targetActivity=".MainActivity"
+            android:targetActivity="com.blacklabs.linkbin.MainActivity"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_lb_rounded_teal"
@@ -627,7 +627,7 @@
         </activity-alias>
         <activity-alias
             android:name="${launcherNamespace}.IconSoftTeal"
-            android:targetActivity=".MainActivity"
+            android:targetActivity="com.blacklabs.linkbin.MainActivity"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_lb_soft_teal"
@@ -642,7 +642,7 @@
         </activity-alias>
         <activity-alias
             android:name="${launcherNamespace}.IconSquircleTeal"
-            android:targetActivity=".MainActivity"
+            android:targetActivity="com.blacklabs.linkbin.MainActivity"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_lb_squircle_teal"
@@ -657,7 +657,7 @@
         </activity-alias>
         <activity-alias
             android:name="${launcherNamespace}.IconTeardropTeal"
-            android:targetActivity=".MainActivity"
+            android:targetActivity="com.blacklabs.linkbin.MainActivity"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_lb_teardrop_teal"
@@ -672,7 +672,7 @@
         </activity-alias>
         <activity-alias
             android:name="${launcherNamespace}.IconLeafTeal"
-            android:targetActivity=".MainActivity"
+            android:targetActivity="com.blacklabs.linkbin.MainActivity"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_lb_leaf_teal"
@@ -687,7 +687,7 @@
         </activity-alias>
         <activity-alias
             android:name="${launcherNamespace}.IconPebbleTeal"
-            android:targetActivity=".MainActivity"
+            android:targetActivity="com.blacklabs.linkbin.MainActivity"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_lb_pebble_teal"
@@ -702,7 +702,7 @@
         </activity-alias>
         <activity-alias
             android:name="${launcherNamespace}.IconSquareTeal"
-            android:targetActivity=".MainActivity"
+            android:targetActivity="com.blacklabs.linkbin.MainActivity"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_lb_square_teal"
@@ -717,7 +717,7 @@
         </activity-alias>
         <activity-alias
             android:name="${launcherNamespace}.IconHexagonTeal"
-            android:targetActivity=".MainActivity"
+            android:targetActivity="com.blacklabs.linkbin.MainActivity"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_lb_hexagon_teal"
@@ -732,7 +732,7 @@
         </activity-alias>
         <activity-alias
             android:name="${launcherNamespace}.IconOctagonTeal"
-            android:targetActivity=".MainActivity"
+            android:targetActivity="com.blacklabs.linkbin.MainActivity"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_lb_octagon_teal"
@@ -747,7 +747,7 @@
         </activity-alias>
         <activity-alias
             android:name="${launcherNamespace}.IconShieldTeal"
-            android:targetActivity=".MainActivity"
+            android:targetActivity="com.blacklabs.linkbin.MainActivity"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_lb_shield_teal"
@@ -762,7 +762,7 @@
         </activity-alias>
         <activity-alias
             android:name="${launcherNamespace}.IconFlowerTeal"
-            android:targetActivity=".MainActivity"
+            android:targetActivity="com.blacklabs.linkbin.MainActivity"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_lb_flower_teal"
@@ -777,7 +777,7 @@
         </activity-alias>
         <activity-alias
             android:name="${launcherNamespace}.IconCloverTeal"
-            android:targetActivity=".MainActivity"
+            android:targetActivity="com.blacklabs.linkbin.MainActivity"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_lb_clover_teal"
@@ -792,7 +792,7 @@
         </activity-alias>
         <activity-alias
             android:name="${launcherNamespace}.IconPillTeal"
-            android:targetActivity=".MainActivity"
+            android:targetActivity="com.blacklabs.linkbin.MainActivity"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_lb_pill_teal"
@@ -807,7 +807,7 @@
         </activity-alias>
         <activity-alias
             android:name="${launcherNamespace}.IconArchTeal"
-            android:targetActivity=".MainActivity"
+            android:targetActivity="com.blacklabs.linkbin.MainActivity"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_lb_arch_teal"
@@ -822,7 +822,7 @@
         </activity-alias>
         <activity-alias
             android:name="${launcherNamespace}.IconSystemNight"
-            android:targetActivity=".MainActivity"
+            android:targetActivity="com.blacklabs.linkbin.MainActivity"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_lb_system_night"
@@ -837,7 +837,7 @@
         </activity-alias>
         <activity-alias
             android:name="${launcherNamespace}.IconCircleNight"
-            android:targetActivity=".MainActivity"
+            android:targetActivity="com.blacklabs.linkbin.MainActivity"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_lb_circle_night"
@@ -852,7 +852,7 @@
         </activity-alias>
         <activity-alias
             android:name="${launcherNamespace}.IconRoundedNight"
-            android:targetActivity=".MainActivity"
+            android:targetActivity="com.blacklabs.linkbin.MainActivity"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_lb_rounded_night"
@@ -867,7 +867,7 @@
         </activity-alias>
         <activity-alias
             android:name="${launcherNamespace}.IconSoftNight"
-            android:targetActivity=".MainActivity"
+            android:targetActivity="com.blacklabs.linkbin.MainActivity"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_lb_soft_night"
@@ -882,7 +882,7 @@
         </activity-alias>
         <activity-alias
             android:name="${launcherNamespace}.IconSquircleNight"
-            android:targetActivity=".MainActivity"
+            android:targetActivity="com.blacklabs.linkbin.MainActivity"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_lb_squircle_night"
@@ -897,7 +897,7 @@
         </activity-alias>
         <activity-alias
             android:name="${launcherNamespace}.IconTeardropNight"
-            android:targetActivity=".MainActivity"
+            android:targetActivity="com.blacklabs.linkbin.MainActivity"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_lb_teardrop_night"
@@ -912,7 +912,7 @@
         </activity-alias>
         <activity-alias
             android:name="${launcherNamespace}.IconLeafNight"
-            android:targetActivity=".MainActivity"
+            android:targetActivity="com.blacklabs.linkbin.MainActivity"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_lb_leaf_night"
@@ -927,7 +927,7 @@
         </activity-alias>
         <activity-alias
             android:name="${launcherNamespace}.IconPebbleNight"
-            android:targetActivity=".MainActivity"
+            android:targetActivity="com.blacklabs.linkbin.MainActivity"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_lb_pebble_night"
@@ -942,7 +942,7 @@
         </activity-alias>
         <activity-alias
             android:name="${launcherNamespace}.IconSquareNight"
-            android:targetActivity=".MainActivity"
+            android:targetActivity="com.blacklabs.linkbin.MainActivity"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_lb_square_night"
@@ -957,7 +957,7 @@
         </activity-alias>
         <activity-alias
             android:name="${launcherNamespace}.IconHexagonNight"
-            android:targetActivity=".MainActivity"
+            android:targetActivity="com.blacklabs.linkbin.MainActivity"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_lb_hexagon_night"
@@ -972,7 +972,7 @@
         </activity-alias>
         <activity-alias
             android:name="${launcherNamespace}.IconOctagonNight"
-            android:targetActivity=".MainActivity"
+            android:targetActivity="com.blacklabs.linkbin.MainActivity"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_lb_octagon_night"
@@ -987,7 +987,7 @@
         </activity-alias>
         <activity-alias
             android:name="${launcherNamespace}.IconShieldNight"
-            android:targetActivity=".MainActivity"
+            android:targetActivity="com.blacklabs.linkbin.MainActivity"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_lb_shield_night"
@@ -1002,7 +1002,7 @@
         </activity-alias>
         <activity-alias
             android:name="${launcherNamespace}.IconFlowerNight"
-            android:targetActivity=".MainActivity"
+            android:targetActivity="com.blacklabs.linkbin.MainActivity"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_lb_flower_night"
@@ -1017,7 +1017,7 @@
         </activity-alias>
         <activity-alias
             android:name="${launcherNamespace}.IconCloverNight"
-            android:targetActivity=".MainActivity"
+            android:targetActivity="com.blacklabs.linkbin.MainActivity"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_lb_clover_night"
@@ -1032,7 +1032,7 @@
         </activity-alias>
         <activity-alias
             android:name="${launcherNamespace}.IconPillNight"
-            android:targetActivity=".MainActivity"
+            android:targetActivity="com.blacklabs.linkbin.MainActivity"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_lb_pill_night"
@@ -1047,7 +1047,7 @@
         </activity-alias>
         <activity-alias
             android:name="${launcherNamespace}.IconArchNight"
-            android:targetActivity=".MainActivity"
+            android:targetActivity="com.blacklabs.linkbin.MainActivity"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_lb_arch_night"
@@ -1062,7 +1062,7 @@
         </activity-alias>
         <activity-alias
             android:name="${launcherNamespace}.IconSystemSunset"
-            android:targetActivity=".MainActivity"
+            android:targetActivity="com.blacklabs.linkbin.MainActivity"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_lb_system_sunset"
@@ -1077,7 +1077,7 @@
         </activity-alias>
         <activity-alias
             android:name="${launcherNamespace}.IconCircleSunset"
-            android:targetActivity=".MainActivity"
+            android:targetActivity="com.blacklabs.linkbin.MainActivity"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_lb_circle_sunset"
@@ -1092,7 +1092,7 @@
         </activity-alias>
         <activity-alias
             android:name="${launcherNamespace}.IconRoundedSunset"
-            android:targetActivity=".MainActivity"
+            android:targetActivity="com.blacklabs.linkbin.MainActivity"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_lb_rounded_sunset"
@@ -1107,7 +1107,7 @@
         </activity-alias>
         <activity-alias
             android:name="${launcherNamespace}.IconSoftSunset"
-            android:targetActivity=".MainActivity"
+            android:targetActivity="com.blacklabs.linkbin.MainActivity"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_lb_soft_sunset"
@@ -1122,7 +1122,7 @@
         </activity-alias>
         <activity-alias
             android:name="${launcherNamespace}.IconSquircleSunset"
-            android:targetActivity=".MainActivity"
+            android:targetActivity="com.blacklabs.linkbin.MainActivity"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_lb_squircle_sunset"
@@ -1137,7 +1137,7 @@
         </activity-alias>
         <activity-alias
             android:name="${launcherNamespace}.IconTeardropSunset"
-            android:targetActivity=".MainActivity"
+            android:targetActivity="com.blacklabs.linkbin.MainActivity"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_lb_teardrop_sunset"
@@ -1152,7 +1152,7 @@
         </activity-alias>
         <activity-alias
             android:name="${launcherNamespace}.IconLeafSunset"
-            android:targetActivity=".MainActivity"
+            android:targetActivity="com.blacklabs.linkbin.MainActivity"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_lb_leaf_sunset"
@@ -1167,7 +1167,7 @@
         </activity-alias>
         <activity-alias
             android:name="${launcherNamespace}.IconPebbleSunset"
-            android:targetActivity=".MainActivity"
+            android:targetActivity="com.blacklabs.linkbin.MainActivity"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_lb_pebble_sunset"
@@ -1182,7 +1182,7 @@
         </activity-alias>
         <activity-alias
             android:name="${launcherNamespace}.IconSquareSunset"
-            android:targetActivity=".MainActivity"
+            android:targetActivity="com.blacklabs.linkbin.MainActivity"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_lb_square_sunset"
@@ -1197,7 +1197,7 @@
         </activity-alias>
         <activity-alias
             android:name="${launcherNamespace}.IconHexagonSunset"
-            android:targetActivity=".MainActivity"
+            android:targetActivity="com.blacklabs.linkbin.MainActivity"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_lb_hexagon_sunset"
@@ -1212,7 +1212,7 @@
         </activity-alias>
         <activity-alias
             android:name="${launcherNamespace}.IconOctagonSunset"
-            android:targetActivity=".MainActivity"
+            android:targetActivity="com.blacklabs.linkbin.MainActivity"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_lb_octagon_sunset"
@@ -1227,7 +1227,7 @@
         </activity-alias>
         <activity-alias
             android:name="${launcherNamespace}.IconShieldSunset"
-            android:targetActivity=".MainActivity"
+            android:targetActivity="com.blacklabs.linkbin.MainActivity"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_lb_shield_sunset"
@@ -1242,7 +1242,7 @@
         </activity-alias>
         <activity-alias
             android:name="${launcherNamespace}.IconFlowerSunset"
-            android:targetActivity=".MainActivity"
+            android:targetActivity="com.blacklabs.linkbin.MainActivity"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_lb_flower_sunset"
@@ -1257,7 +1257,7 @@
         </activity-alias>
         <activity-alias
             android:name="${launcherNamespace}.IconCloverSunset"
-            android:targetActivity=".MainActivity"
+            android:targetActivity="com.blacklabs.linkbin.MainActivity"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_lb_clover_sunset"
@@ -1272,7 +1272,7 @@
         </activity-alias>
         <activity-alias
             android:name="${launcherNamespace}.IconPillSunset"
-            android:targetActivity=".MainActivity"
+            android:targetActivity="com.blacklabs.linkbin.MainActivity"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_lb_pill_sunset"
@@ -1287,7 +1287,7 @@
         </activity-alias>
         <activity-alias
             android:name="${launcherNamespace}.IconArchSunset"
-            android:targetActivity=".MainActivity"
+            android:targetActivity="com.blacklabs.linkbin.MainActivity"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_lb_arch_sunset"
@@ -1302,7 +1302,7 @@
         </activity-alias>
         <activity-alias
             android:name="${launcherNamespace}.IconSystemRose"
-            android:targetActivity=".MainActivity"
+            android:targetActivity="com.blacklabs.linkbin.MainActivity"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_lb_system_rose"
@@ -1317,7 +1317,7 @@
         </activity-alias>
         <activity-alias
             android:name="${launcherNamespace}.IconCircleRose"
-            android:targetActivity=".MainActivity"
+            android:targetActivity="com.blacklabs.linkbin.MainActivity"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_lb_circle_rose"
@@ -1332,7 +1332,7 @@
         </activity-alias>
         <activity-alias
             android:name="${launcherNamespace}.IconRoundedRose"
-            android:targetActivity=".MainActivity"
+            android:targetActivity="com.blacklabs.linkbin.MainActivity"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_lb_rounded_rose"
@@ -1347,7 +1347,7 @@
         </activity-alias>
         <activity-alias
             android:name="${launcherNamespace}.IconSoftRose"
-            android:targetActivity=".MainActivity"
+            android:targetActivity="com.blacklabs.linkbin.MainActivity"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_lb_soft_rose"
@@ -1362,7 +1362,7 @@
         </activity-alias>
         <activity-alias
             android:name="${launcherNamespace}.IconSquircleRose"
-            android:targetActivity=".MainActivity"
+            android:targetActivity="com.blacklabs.linkbin.MainActivity"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_lb_squircle_rose"
@@ -1377,7 +1377,7 @@
         </activity-alias>
         <activity-alias
             android:name="${launcherNamespace}.IconTeardropRose"
-            android:targetActivity=".MainActivity"
+            android:targetActivity="com.blacklabs.linkbin.MainActivity"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_lb_teardrop_rose"
@@ -1392,7 +1392,7 @@
         </activity-alias>
         <activity-alias
             android:name="${launcherNamespace}.IconLeafRose"
-            android:targetActivity=".MainActivity"
+            android:targetActivity="com.blacklabs.linkbin.MainActivity"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_lb_leaf_rose"
@@ -1407,7 +1407,7 @@
         </activity-alias>
         <activity-alias
             android:name="${launcherNamespace}.IconPebbleRose"
-            android:targetActivity=".MainActivity"
+            android:targetActivity="com.blacklabs.linkbin.MainActivity"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_lb_pebble_rose"
@@ -1422,7 +1422,7 @@
         </activity-alias>
         <activity-alias
             android:name="${launcherNamespace}.IconSquareRose"
-            android:targetActivity=".MainActivity"
+            android:targetActivity="com.blacklabs.linkbin.MainActivity"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_lb_square_rose"
@@ -1437,7 +1437,7 @@
         </activity-alias>
         <activity-alias
             android:name="${launcherNamespace}.IconHexagonRose"
-            android:targetActivity=".MainActivity"
+            android:targetActivity="com.blacklabs.linkbin.MainActivity"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_lb_hexagon_rose"
@@ -1452,7 +1452,7 @@
         </activity-alias>
         <activity-alias
             android:name="${launcherNamespace}.IconOctagonRose"
-            android:targetActivity=".MainActivity"
+            android:targetActivity="com.blacklabs.linkbin.MainActivity"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_lb_octagon_rose"
@@ -1467,7 +1467,7 @@
         </activity-alias>
         <activity-alias
             android:name="${launcherNamespace}.IconShieldRose"
-            android:targetActivity=".MainActivity"
+            android:targetActivity="com.blacklabs.linkbin.MainActivity"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_lb_shield_rose"
@@ -1482,7 +1482,7 @@
         </activity-alias>
         <activity-alias
             android:name="${launcherNamespace}.IconFlowerRose"
-            android:targetActivity=".MainActivity"
+            android:targetActivity="com.blacklabs.linkbin.MainActivity"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_lb_flower_rose"
@@ -1497,7 +1497,7 @@
         </activity-alias>
         <activity-alias
             android:name="${launcherNamespace}.IconCloverRose"
-            android:targetActivity=".MainActivity"
+            android:targetActivity="com.blacklabs.linkbin.MainActivity"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_lb_clover_rose"
@@ -1512,7 +1512,7 @@
         </activity-alias>
         <activity-alias
             android:name="${launcherNamespace}.IconPillRose"
-            android:targetActivity=".MainActivity"
+            android:targetActivity="com.blacklabs.linkbin.MainActivity"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_lb_pill_rose"
@@ -1527,7 +1527,7 @@
         </activity-alias>
         <activity-alias
             android:name="${launcherNamespace}.IconArchRose"
-            android:targetActivity=".MainActivity"
+            android:targetActivity="com.blacklabs.linkbin.MainActivity"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_lb_arch_rose"
@@ -1542,7 +1542,7 @@
         </activity-alias>
         <activity-alias
             android:name="${launcherNamespace}.IconSystemBerry"
-            android:targetActivity=".MainActivity"
+            android:targetActivity="com.blacklabs.linkbin.MainActivity"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_lb_system_berry"
@@ -1557,7 +1557,7 @@
         </activity-alias>
         <activity-alias
             android:name="${launcherNamespace}.IconCircleBerry"
-            android:targetActivity=".MainActivity"
+            android:targetActivity="com.blacklabs.linkbin.MainActivity"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_lb_circle_berry"
@@ -1572,7 +1572,7 @@
         </activity-alias>
         <activity-alias
             android:name="${launcherNamespace}.IconRoundedBerry"
-            android:targetActivity=".MainActivity"
+            android:targetActivity="com.blacklabs.linkbin.MainActivity"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_lb_rounded_berry"
@@ -1587,7 +1587,7 @@
         </activity-alias>
         <activity-alias
             android:name="${launcherNamespace}.IconSoftBerry"
-            android:targetActivity=".MainActivity"
+            android:targetActivity="com.blacklabs.linkbin.MainActivity"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_lb_soft_berry"
@@ -1602,7 +1602,7 @@
         </activity-alias>
         <activity-alias
             android:name="${launcherNamespace}.IconSquircleBerry"
-            android:targetActivity=".MainActivity"
+            android:targetActivity="com.blacklabs.linkbin.MainActivity"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_lb_squircle_berry"
@@ -1617,7 +1617,7 @@
         </activity-alias>
         <activity-alias
             android:name="${launcherNamespace}.IconTeardropBerry"
-            android:targetActivity=".MainActivity"
+            android:targetActivity="com.blacklabs.linkbin.MainActivity"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_lb_teardrop_berry"
@@ -1632,7 +1632,7 @@
         </activity-alias>
         <activity-alias
             android:name="${launcherNamespace}.IconLeafBerry"
-            android:targetActivity=".MainActivity"
+            android:targetActivity="com.blacklabs.linkbin.MainActivity"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_lb_leaf_berry"
@@ -1647,7 +1647,7 @@
         </activity-alias>
         <activity-alias
             android:name="${launcherNamespace}.IconPebbleBerry"
-            android:targetActivity=".MainActivity"
+            android:targetActivity="com.blacklabs.linkbin.MainActivity"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_lb_pebble_berry"
@@ -1662,7 +1662,7 @@
         </activity-alias>
         <activity-alias
             android:name="${launcherNamespace}.IconSquareBerry"
-            android:targetActivity=".MainActivity"
+            android:targetActivity="com.blacklabs.linkbin.MainActivity"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_lb_square_berry"
@@ -1677,7 +1677,7 @@
         </activity-alias>
         <activity-alias
             android:name="${launcherNamespace}.IconHexagonBerry"
-            android:targetActivity=".MainActivity"
+            android:targetActivity="com.blacklabs.linkbin.MainActivity"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_lb_hexagon_berry"
@@ -1692,7 +1692,7 @@
         </activity-alias>
         <activity-alias
             android:name="${launcherNamespace}.IconOctagonBerry"
-            android:targetActivity=".MainActivity"
+            android:targetActivity="com.blacklabs.linkbin.MainActivity"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_lb_octagon_berry"
@@ -1707,7 +1707,7 @@
         </activity-alias>
         <activity-alias
             android:name="${launcherNamespace}.IconShieldBerry"
-            android:targetActivity=".MainActivity"
+            android:targetActivity="com.blacklabs.linkbin.MainActivity"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_lb_shield_berry"
@@ -1722,7 +1722,7 @@
         </activity-alias>
         <activity-alias
             android:name="${launcherNamespace}.IconFlowerBerry"
-            android:targetActivity=".MainActivity"
+            android:targetActivity="com.blacklabs.linkbin.MainActivity"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_lb_flower_berry"
@@ -1737,7 +1737,7 @@
         </activity-alias>
         <activity-alias
             android:name="${launcherNamespace}.IconCloverBerry"
-            android:targetActivity=".MainActivity"
+            android:targetActivity="com.blacklabs.linkbin.MainActivity"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_lb_clover_berry"
@@ -1752,7 +1752,7 @@
         </activity-alias>
         <activity-alias
             android:name="${launcherNamespace}.IconPillBerry"
-            android:targetActivity=".MainActivity"
+            android:targetActivity="com.blacklabs.linkbin.MainActivity"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_lb_pill_berry"
@@ -1767,7 +1767,7 @@
         </activity-alias>
         <activity-alias
             android:name="${launcherNamespace}.IconArchBerry"
-            android:targetActivity=".MainActivity"
+            android:targetActivity="com.blacklabs.linkbin.MainActivity"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_lb_arch_berry"
@@ -1782,7 +1782,7 @@
         </activity-alias>
         <activity-alias
             android:name="${launcherNamespace}.IconSystemPurple"
-            android:targetActivity=".MainActivity"
+            android:targetActivity="com.blacklabs.linkbin.MainActivity"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_lb_system_purple"
@@ -1797,7 +1797,7 @@
         </activity-alias>
         <activity-alias
             android:name="${launcherNamespace}.IconCirclePurple"
-            android:targetActivity=".MainActivity"
+            android:targetActivity="com.blacklabs.linkbin.MainActivity"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_lb_circle_purple"
@@ -1812,7 +1812,7 @@
         </activity-alias>
         <activity-alias
             android:name="${launcherNamespace}.IconRoundedPurple"
-            android:targetActivity=".MainActivity"
+            android:targetActivity="com.blacklabs.linkbin.MainActivity"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_lb_rounded_purple"
@@ -1827,7 +1827,7 @@
         </activity-alias>
         <activity-alias
             android:name="${launcherNamespace}.IconSoftPurple"
-            android:targetActivity=".MainActivity"
+            android:targetActivity="com.blacklabs.linkbin.MainActivity"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_lb_soft_purple"
@@ -1842,7 +1842,7 @@
         </activity-alias>
         <activity-alias
             android:name="${launcherNamespace}.IconSquirclePurple"
-            android:targetActivity=".MainActivity"
+            android:targetActivity="com.blacklabs.linkbin.MainActivity"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_lb_squircle_purple"
@@ -1857,7 +1857,7 @@
         </activity-alias>
         <activity-alias
             android:name="${launcherNamespace}.IconTeardropPurple"
-            android:targetActivity=".MainActivity"
+            android:targetActivity="com.blacklabs.linkbin.MainActivity"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_lb_teardrop_purple"
@@ -1872,7 +1872,7 @@
         </activity-alias>
         <activity-alias
             android:name="${launcherNamespace}.IconLeafPurple"
-            android:targetActivity=".MainActivity"
+            android:targetActivity="com.blacklabs.linkbin.MainActivity"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_lb_leaf_purple"
@@ -1887,7 +1887,7 @@
         </activity-alias>
         <activity-alias
             android:name="${launcherNamespace}.IconPebblePurple"
-            android:targetActivity=".MainActivity"
+            android:targetActivity="com.blacklabs.linkbin.MainActivity"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_lb_pebble_purple"
@@ -1902,7 +1902,7 @@
         </activity-alias>
         <activity-alias
             android:name="${launcherNamespace}.IconSquarePurple"
-            android:targetActivity=".MainActivity"
+            android:targetActivity="com.blacklabs.linkbin.MainActivity"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_lb_square_purple"
@@ -1917,7 +1917,7 @@
         </activity-alias>
         <activity-alias
             android:name="${launcherNamespace}.IconHexagonPurple"
-            android:targetActivity=".MainActivity"
+            android:targetActivity="com.blacklabs.linkbin.MainActivity"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_lb_hexagon_purple"
@@ -1932,7 +1932,7 @@
         </activity-alias>
         <activity-alias
             android:name="${launcherNamespace}.IconOctagonPurple"
-            android:targetActivity=".MainActivity"
+            android:targetActivity="com.blacklabs.linkbin.MainActivity"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_lb_octagon_purple"
@@ -1947,7 +1947,7 @@
         </activity-alias>
         <activity-alias
             android:name="${launcherNamespace}.IconShieldPurple"
-            android:targetActivity=".MainActivity"
+            android:targetActivity="com.blacklabs.linkbin.MainActivity"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_lb_shield_purple"
@@ -1962,7 +1962,7 @@
         </activity-alias>
         <activity-alias
             android:name="${launcherNamespace}.IconFlowerPurple"
-            android:targetActivity=".MainActivity"
+            android:targetActivity="com.blacklabs.linkbin.MainActivity"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_lb_flower_purple"
@@ -1977,7 +1977,7 @@
         </activity-alias>
         <activity-alias
             android:name="${launcherNamespace}.IconCloverPurple"
-            android:targetActivity=".MainActivity"
+            android:targetActivity="com.blacklabs.linkbin.MainActivity"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_lb_clover_purple"
@@ -1992,7 +1992,7 @@
         </activity-alias>
         <activity-alias
             android:name="${launcherNamespace}.IconPillPurple"
-            android:targetActivity=".MainActivity"
+            android:targetActivity="com.blacklabs.linkbin.MainActivity"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_lb_pill_purple"
@@ -2007,7 +2007,7 @@
         </activity-alias>
         <activity-alias
             android:name="${launcherNamespace}.IconArchPurple"
-            android:targetActivity=".MainActivity"
+            android:targetActivity="com.blacklabs.linkbin.MainActivity"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_lb_arch_purple"
@@ -2022,7 +2022,7 @@
         </activity-alias>
         <activity-alias
             android:name="${launcherNamespace}.IconSystemLavender"
-            android:targetActivity=".MainActivity"
+            android:targetActivity="com.blacklabs.linkbin.MainActivity"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_lb_system_lavender"
@@ -2037,7 +2037,7 @@
         </activity-alias>
         <activity-alias
             android:name="${launcherNamespace}.IconCircleLavender"
-            android:targetActivity=".MainActivity"
+            android:targetActivity="com.blacklabs.linkbin.MainActivity"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_lb_circle_lavender"
@@ -2052,7 +2052,7 @@
         </activity-alias>
         <activity-alias
             android:name="${launcherNamespace}.IconRoundedLavender"
-            android:targetActivity=".MainActivity"
+            android:targetActivity="com.blacklabs.linkbin.MainActivity"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_lb_rounded_lavender"
@@ -2067,7 +2067,7 @@
         </activity-alias>
         <activity-alias
             android:name="${launcherNamespace}.IconSoftLavender"
-            android:targetActivity=".MainActivity"
+            android:targetActivity="com.blacklabs.linkbin.MainActivity"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_lb_soft_lavender"
@@ -2082,7 +2082,7 @@
         </activity-alias>
         <activity-alias
             android:name="${launcherNamespace}.IconSquircleLavender"
-            android:targetActivity=".MainActivity"
+            android:targetActivity="com.blacklabs.linkbin.MainActivity"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_lb_squircle_lavender"
@@ -2097,7 +2097,7 @@
         </activity-alias>
         <activity-alias
             android:name="${launcherNamespace}.IconTeardropLavender"
-            android:targetActivity=".MainActivity"
+            android:targetActivity="com.blacklabs.linkbin.MainActivity"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_lb_teardrop_lavender"
@@ -2112,7 +2112,7 @@
         </activity-alias>
         <activity-alias
             android:name="${launcherNamespace}.IconLeafLavender"
-            android:targetActivity=".MainActivity"
+            android:targetActivity="com.blacklabs.linkbin.MainActivity"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_lb_leaf_lavender"
@@ -2127,7 +2127,7 @@
         </activity-alias>
         <activity-alias
             android:name="${launcherNamespace}.IconPebbleLavender"
-            android:targetActivity=".MainActivity"
+            android:targetActivity="com.blacklabs.linkbin.MainActivity"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_lb_pebble_lavender"
@@ -2142,7 +2142,7 @@
         </activity-alias>
         <activity-alias
             android:name="${launcherNamespace}.IconSquareLavender"
-            android:targetActivity=".MainActivity"
+            android:targetActivity="com.blacklabs.linkbin.MainActivity"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_lb_square_lavender"
@@ -2157,7 +2157,7 @@
         </activity-alias>
         <activity-alias
             android:name="${launcherNamespace}.IconHexagonLavender"
-            android:targetActivity=".MainActivity"
+            android:targetActivity="com.blacklabs.linkbin.MainActivity"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_lb_hexagon_lavender"
@@ -2172,7 +2172,7 @@
         </activity-alias>
         <activity-alias
             android:name="${launcherNamespace}.IconOctagonLavender"
-            android:targetActivity=".MainActivity"
+            android:targetActivity="com.blacklabs.linkbin.MainActivity"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_lb_octagon_lavender"
@@ -2187,7 +2187,7 @@
         </activity-alias>
         <activity-alias
             android:name="${launcherNamespace}.IconShieldLavender"
-            android:targetActivity=".MainActivity"
+            android:targetActivity="com.blacklabs.linkbin.MainActivity"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_lb_shield_lavender"
@@ -2202,7 +2202,7 @@
         </activity-alias>
         <activity-alias
             android:name="${launcherNamespace}.IconFlowerLavender"
-            android:targetActivity=".MainActivity"
+            android:targetActivity="com.blacklabs.linkbin.MainActivity"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_lb_flower_lavender"
@@ -2217,7 +2217,7 @@
         </activity-alias>
         <activity-alias
             android:name="${launcherNamespace}.IconCloverLavender"
-            android:targetActivity=".MainActivity"
+            android:targetActivity="com.blacklabs.linkbin.MainActivity"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_lb_clover_lavender"
@@ -2232,7 +2232,7 @@
         </activity-alias>
         <activity-alias
             android:name="${launcherNamespace}.IconPillLavender"
-            android:targetActivity=".MainActivity"
+            android:targetActivity="com.blacklabs.linkbin.MainActivity"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_lb_pill_lavender"
@@ -2247,7 +2247,7 @@
         </activity-alias>
         <activity-alias
             android:name="${launcherNamespace}.IconArchLavender"
-            android:targetActivity=".MainActivity"
+            android:targetActivity="com.blacklabs.linkbin.MainActivity"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_lb_arch_lavender"
@@ -2262,7 +2262,7 @@
         </activity-alias>
         <activity-alias
             android:name="${launcherNamespace}.IconSystemOcean"
-            android:targetActivity=".MainActivity"
+            android:targetActivity="com.blacklabs.linkbin.MainActivity"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_lb_system_ocean"
@@ -2277,7 +2277,7 @@
         </activity-alias>
         <activity-alias
             android:name="${launcherNamespace}.IconCircleOcean"
-            android:targetActivity=".MainActivity"
+            android:targetActivity="com.blacklabs.linkbin.MainActivity"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_lb_circle_ocean"
@@ -2292,7 +2292,7 @@
         </activity-alias>
         <activity-alias
             android:name="${launcherNamespace}.IconRoundedOcean"
-            android:targetActivity=".MainActivity"
+            android:targetActivity="com.blacklabs.linkbin.MainActivity"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_lb_rounded_ocean"
@@ -2307,7 +2307,7 @@
         </activity-alias>
         <activity-alias
             android:name="${launcherNamespace}.IconSoftOcean"
-            android:targetActivity=".MainActivity"
+            android:targetActivity="com.blacklabs.linkbin.MainActivity"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_lb_soft_ocean"
@@ -2322,7 +2322,7 @@
         </activity-alias>
         <activity-alias
             android:name="${launcherNamespace}.IconSquircleOcean"
-            android:targetActivity=".MainActivity"
+            android:targetActivity="com.blacklabs.linkbin.MainActivity"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_lb_squircle_ocean"
@@ -2337,7 +2337,7 @@
         </activity-alias>
         <activity-alias
             android:name="${launcherNamespace}.IconTeardropOcean"
-            android:targetActivity=".MainActivity"
+            android:targetActivity="com.blacklabs.linkbin.MainActivity"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_lb_teardrop_ocean"
@@ -2352,7 +2352,7 @@
         </activity-alias>
         <activity-alias
             android:name="${launcherNamespace}.IconLeafOcean"
-            android:targetActivity=".MainActivity"
+            android:targetActivity="com.blacklabs.linkbin.MainActivity"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_lb_leaf_ocean"
@@ -2367,7 +2367,7 @@
         </activity-alias>
         <activity-alias
             android:name="${launcherNamespace}.IconPebbleOcean"
-            android:targetActivity=".MainActivity"
+            android:targetActivity="com.blacklabs.linkbin.MainActivity"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_lb_pebble_ocean"
@@ -2382,7 +2382,7 @@
         </activity-alias>
         <activity-alias
             android:name="${launcherNamespace}.IconSquareOcean"
-            android:targetActivity=".MainActivity"
+            android:targetActivity="com.blacklabs.linkbin.MainActivity"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_lb_square_ocean"
@@ -2397,7 +2397,7 @@
         </activity-alias>
         <activity-alias
             android:name="${launcherNamespace}.IconHexagonOcean"
-            android:targetActivity=".MainActivity"
+            android:targetActivity="com.blacklabs.linkbin.MainActivity"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_lb_hexagon_ocean"
@@ -2412,7 +2412,7 @@
         </activity-alias>
         <activity-alias
             android:name="${launcherNamespace}.IconOctagonOcean"
-            android:targetActivity=".MainActivity"
+            android:targetActivity="com.blacklabs.linkbin.MainActivity"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_lb_octagon_ocean"
@@ -2427,7 +2427,7 @@
         </activity-alias>
         <activity-alias
             android:name="${launcherNamespace}.IconShieldOcean"
-            android:targetActivity=".MainActivity"
+            android:targetActivity="com.blacklabs.linkbin.MainActivity"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_lb_shield_ocean"
@@ -2442,7 +2442,7 @@
         </activity-alias>
         <activity-alias
             android:name="${launcherNamespace}.IconFlowerOcean"
-            android:targetActivity=".MainActivity"
+            android:targetActivity="com.blacklabs.linkbin.MainActivity"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_lb_flower_ocean"
@@ -2457,7 +2457,7 @@
         </activity-alias>
         <activity-alias
             android:name="${launcherNamespace}.IconCloverOcean"
-            android:targetActivity=".MainActivity"
+            android:targetActivity="com.blacklabs.linkbin.MainActivity"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_lb_clover_ocean"
@@ -2472,7 +2472,7 @@
         </activity-alias>
         <activity-alias
             android:name="${launcherNamespace}.IconPillOcean"
-            android:targetActivity=".MainActivity"
+            android:targetActivity="com.blacklabs.linkbin.MainActivity"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_lb_pill_ocean"
@@ -2487,7 +2487,7 @@
         </activity-alias>
         <activity-alias
             android:name="${launcherNamespace}.IconArchOcean"
-            android:targetActivity=".MainActivity"
+            android:targetActivity="com.blacklabs.linkbin.MainActivity"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_lb_arch_ocean"
@@ -2502,7 +2502,7 @@
         </activity-alias>
         <activity-alias
             android:name="${launcherNamespace}.IconSystemSky"
-            android:targetActivity=".MainActivity"
+            android:targetActivity="com.blacklabs.linkbin.MainActivity"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_lb_system_sky"
@@ -2517,7 +2517,7 @@
         </activity-alias>
         <activity-alias
             android:name="${launcherNamespace}.IconCircleSky"
-            android:targetActivity=".MainActivity"
+            android:targetActivity="com.blacklabs.linkbin.MainActivity"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_lb_circle_sky"
@@ -2532,7 +2532,7 @@
         </activity-alias>
         <activity-alias
             android:name="${launcherNamespace}.IconRoundedSky"
-            android:targetActivity=".MainActivity"
+            android:targetActivity="com.blacklabs.linkbin.MainActivity"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_lb_rounded_sky"
@@ -2547,7 +2547,7 @@
         </activity-alias>
         <activity-alias
             android:name="${launcherNamespace}.IconSoftSky"
-            android:targetActivity=".MainActivity"
+            android:targetActivity="com.blacklabs.linkbin.MainActivity"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_lb_soft_sky"
@@ -2562,7 +2562,7 @@
         </activity-alias>
         <activity-alias
             android:name="${launcherNamespace}.IconSquircleSky"
-            android:targetActivity=".MainActivity"
+            android:targetActivity="com.blacklabs.linkbin.MainActivity"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_lb_squircle_sky"
@@ -2577,7 +2577,7 @@
         </activity-alias>
         <activity-alias
             android:name="${launcherNamespace}.IconTeardropSky"
-            android:targetActivity=".MainActivity"
+            android:targetActivity="com.blacklabs.linkbin.MainActivity"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_lb_teardrop_sky"
@@ -2592,7 +2592,7 @@
         </activity-alias>
         <activity-alias
             android:name="${launcherNamespace}.IconLeafSky"
-            android:targetActivity=".MainActivity"
+            android:targetActivity="com.blacklabs.linkbin.MainActivity"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_lb_leaf_sky"
@@ -2607,7 +2607,7 @@
         </activity-alias>
         <activity-alias
             android:name="${launcherNamespace}.IconPebbleSky"
-            android:targetActivity=".MainActivity"
+            android:targetActivity="com.blacklabs.linkbin.MainActivity"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_lb_pebble_sky"
@@ -2622,7 +2622,7 @@
         </activity-alias>
         <activity-alias
             android:name="${launcherNamespace}.IconSquareSky"
-            android:targetActivity=".MainActivity"
+            android:targetActivity="com.blacklabs.linkbin.MainActivity"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_lb_square_sky"
@@ -2637,7 +2637,7 @@
         </activity-alias>
         <activity-alias
             android:name="${launcherNamespace}.IconHexagonSky"
-            android:targetActivity=".MainActivity"
+            android:targetActivity="com.blacklabs.linkbin.MainActivity"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_lb_hexagon_sky"
@@ -2652,7 +2652,7 @@
         </activity-alias>
         <activity-alias
             android:name="${launcherNamespace}.IconOctagonSky"
-            android:targetActivity=".MainActivity"
+            android:targetActivity="com.blacklabs.linkbin.MainActivity"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_lb_octagon_sky"
@@ -2667,7 +2667,7 @@
         </activity-alias>
         <activity-alias
             android:name="${launcherNamespace}.IconShieldSky"
-            android:targetActivity=".MainActivity"
+            android:targetActivity="com.blacklabs.linkbin.MainActivity"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_lb_shield_sky"
@@ -2682,7 +2682,7 @@
         </activity-alias>
         <activity-alias
             android:name="${launcherNamespace}.IconFlowerSky"
-            android:targetActivity=".MainActivity"
+            android:targetActivity="com.blacklabs.linkbin.MainActivity"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_lb_flower_sky"
@@ -2697,7 +2697,7 @@
         </activity-alias>
         <activity-alias
             android:name="${launcherNamespace}.IconCloverSky"
-            android:targetActivity=".MainActivity"
+            android:targetActivity="com.blacklabs.linkbin.MainActivity"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_lb_clover_sky"
@@ -2712,7 +2712,7 @@
         </activity-alias>
         <activity-alias
             android:name="${launcherNamespace}.IconPillSky"
-            android:targetActivity=".MainActivity"
+            android:targetActivity="com.blacklabs.linkbin.MainActivity"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_lb_pill_sky"
@@ -2727,7 +2727,7 @@
         </activity-alias>
         <activity-alias
             android:name="${launcherNamespace}.IconArchSky"
-            android:targetActivity=".MainActivity"
+            android:targetActivity="com.blacklabs.linkbin.MainActivity"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_lb_arch_sky"
@@ -2742,7 +2742,7 @@
         </activity-alias>
         <activity-alias
             android:name="${launcherNamespace}.IconSystemMint"
-            android:targetActivity=".MainActivity"
+            android:targetActivity="com.blacklabs.linkbin.MainActivity"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_lb_system_mint"
@@ -2757,7 +2757,7 @@
         </activity-alias>
         <activity-alias
             android:name="${launcherNamespace}.IconCircleMint"
-            android:targetActivity=".MainActivity"
+            android:targetActivity="com.blacklabs.linkbin.MainActivity"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_lb_circle_mint"
@@ -2772,7 +2772,7 @@
         </activity-alias>
         <activity-alias
             android:name="${launcherNamespace}.IconRoundedMint"
-            android:targetActivity=".MainActivity"
+            android:targetActivity="com.blacklabs.linkbin.MainActivity"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_lb_rounded_mint"
@@ -2787,7 +2787,7 @@
         </activity-alias>
         <activity-alias
             android:name="${launcherNamespace}.IconSoftMint"
-            android:targetActivity=".MainActivity"
+            android:targetActivity="com.blacklabs.linkbin.MainActivity"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_lb_soft_mint"
@@ -2802,7 +2802,7 @@
         </activity-alias>
         <activity-alias
             android:name="${launcherNamespace}.IconSquircleMint"
-            android:targetActivity=".MainActivity"
+            android:targetActivity="com.blacklabs.linkbin.MainActivity"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_lb_squircle_mint"
@@ -2817,7 +2817,7 @@
         </activity-alias>
         <activity-alias
             android:name="${launcherNamespace}.IconTeardropMint"
-            android:targetActivity=".MainActivity"
+            android:targetActivity="com.blacklabs.linkbin.MainActivity"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_lb_teardrop_mint"
@@ -2832,7 +2832,7 @@
         </activity-alias>
         <activity-alias
             android:name="${launcherNamespace}.IconLeafMint"
-            android:targetActivity=".MainActivity"
+            android:targetActivity="com.blacklabs.linkbin.MainActivity"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_lb_leaf_mint"
@@ -2847,7 +2847,7 @@
         </activity-alias>
         <activity-alias
             android:name="${launcherNamespace}.IconPebbleMint"
-            android:targetActivity=".MainActivity"
+            android:targetActivity="com.blacklabs.linkbin.MainActivity"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_lb_pebble_mint"
@@ -2862,7 +2862,7 @@
         </activity-alias>
         <activity-alias
             android:name="${launcherNamespace}.IconSquareMint"
-            android:targetActivity=".MainActivity"
+            android:targetActivity="com.blacklabs.linkbin.MainActivity"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_lb_square_mint"
@@ -2877,7 +2877,7 @@
         </activity-alias>
         <activity-alias
             android:name="${launcherNamespace}.IconHexagonMint"
-            android:targetActivity=".MainActivity"
+            android:targetActivity="com.blacklabs.linkbin.MainActivity"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_lb_hexagon_mint"
@@ -2892,7 +2892,7 @@
         </activity-alias>
         <activity-alias
             android:name="${launcherNamespace}.IconOctagonMint"
-            android:targetActivity=".MainActivity"
+            android:targetActivity="com.blacklabs.linkbin.MainActivity"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_lb_octagon_mint"
@@ -2907,7 +2907,7 @@
         </activity-alias>
         <activity-alias
             android:name="${launcherNamespace}.IconShieldMint"
-            android:targetActivity=".MainActivity"
+            android:targetActivity="com.blacklabs.linkbin.MainActivity"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_lb_shield_mint"
@@ -2922,7 +2922,7 @@
         </activity-alias>
         <activity-alias
             android:name="${launcherNamespace}.IconFlowerMint"
-            android:targetActivity=".MainActivity"
+            android:targetActivity="com.blacklabs.linkbin.MainActivity"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_lb_flower_mint"
@@ -2937,7 +2937,7 @@
         </activity-alias>
         <activity-alias
             android:name="${launcherNamespace}.IconCloverMint"
-            android:targetActivity=".MainActivity"
+            android:targetActivity="com.blacklabs.linkbin.MainActivity"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_lb_clover_mint"
@@ -2952,7 +2952,7 @@
         </activity-alias>
         <activity-alias
             android:name="${launcherNamespace}.IconPillMint"
-            android:targetActivity=".MainActivity"
+            android:targetActivity="com.blacklabs.linkbin.MainActivity"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_lb_pill_mint"
@@ -2967,7 +2967,7 @@
         </activity-alias>
         <activity-alias
             android:name="${launcherNamespace}.IconArchMint"
-            android:targetActivity=".MainActivity"
+            android:targetActivity="com.blacklabs.linkbin.MainActivity"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_lb_arch_mint"
@@ -2982,7 +2982,7 @@
         </activity-alias>
         <activity-alias
             android:name="${launcherNamespace}.IconSystemForest"
-            android:targetActivity=".MainActivity"
+            android:targetActivity="com.blacklabs.linkbin.MainActivity"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_lb_system_forest"
@@ -2997,7 +2997,7 @@
         </activity-alias>
         <activity-alias
             android:name="${launcherNamespace}.IconCircleForest"
-            android:targetActivity=".MainActivity"
+            android:targetActivity="com.blacklabs.linkbin.MainActivity"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_lb_circle_forest"
@@ -3012,7 +3012,7 @@
         </activity-alias>
         <activity-alias
             android:name="${launcherNamespace}.IconRoundedForest"
-            android:targetActivity=".MainActivity"
+            android:targetActivity="com.blacklabs.linkbin.MainActivity"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_lb_rounded_forest"
@@ -3027,7 +3027,7 @@
         </activity-alias>
         <activity-alias
             android:name="${launcherNamespace}.IconSoftForest"
-            android:targetActivity=".MainActivity"
+            android:targetActivity="com.blacklabs.linkbin.MainActivity"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_lb_soft_forest"
@@ -3042,7 +3042,7 @@
         </activity-alias>
         <activity-alias
             android:name="${launcherNamespace}.IconSquircleForest"
-            android:targetActivity=".MainActivity"
+            android:targetActivity="com.blacklabs.linkbin.MainActivity"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_lb_squircle_forest"
@@ -3057,7 +3057,7 @@
         </activity-alias>
         <activity-alias
             android:name="${launcherNamespace}.IconTeardropForest"
-            android:targetActivity=".MainActivity"
+            android:targetActivity="com.blacklabs.linkbin.MainActivity"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_lb_teardrop_forest"
@@ -3072,7 +3072,7 @@
         </activity-alias>
         <activity-alias
             android:name="${launcherNamespace}.IconLeafForest"
-            android:targetActivity=".MainActivity"
+            android:targetActivity="com.blacklabs.linkbin.MainActivity"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_lb_leaf_forest"
@@ -3087,7 +3087,7 @@
         </activity-alias>
         <activity-alias
             android:name="${launcherNamespace}.IconPebbleForest"
-            android:targetActivity=".MainActivity"
+            android:targetActivity="com.blacklabs.linkbin.MainActivity"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_lb_pebble_forest"
@@ -3102,7 +3102,7 @@
         </activity-alias>
         <activity-alias
             android:name="${launcherNamespace}.IconSquareForest"
-            android:targetActivity=".MainActivity"
+            android:targetActivity="com.blacklabs.linkbin.MainActivity"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_lb_square_forest"
@@ -3117,7 +3117,7 @@
         </activity-alias>
         <activity-alias
             android:name="${launcherNamespace}.IconHexagonForest"
-            android:targetActivity=".MainActivity"
+            android:targetActivity="com.blacklabs.linkbin.MainActivity"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_lb_hexagon_forest"
@@ -3132,7 +3132,7 @@
         </activity-alias>
         <activity-alias
             android:name="${launcherNamespace}.IconOctagonForest"
-            android:targetActivity=".MainActivity"
+            android:targetActivity="com.blacklabs.linkbin.MainActivity"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_lb_octagon_forest"
@@ -3147,7 +3147,7 @@
         </activity-alias>
         <activity-alias
             android:name="${launcherNamespace}.IconShieldForest"
-            android:targetActivity=".MainActivity"
+            android:targetActivity="com.blacklabs.linkbin.MainActivity"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_lb_shield_forest"
@@ -3162,7 +3162,7 @@
         </activity-alias>
         <activity-alias
             android:name="${launcherNamespace}.IconFlowerForest"
-            android:targetActivity=".MainActivity"
+            android:targetActivity="com.blacklabs.linkbin.MainActivity"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_lb_flower_forest"
@@ -3177,7 +3177,7 @@
         </activity-alias>
         <activity-alias
             android:name="${launcherNamespace}.IconCloverForest"
-            android:targetActivity=".MainActivity"
+            android:targetActivity="com.blacklabs.linkbin.MainActivity"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_lb_clover_forest"
@@ -3192,7 +3192,7 @@
         </activity-alias>
         <activity-alias
             android:name="${launcherNamespace}.IconPillForest"
-            android:targetActivity=".MainActivity"
+            android:targetActivity="com.blacklabs.linkbin.MainActivity"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_lb_pill_forest"
@@ -3207,7 +3207,7 @@
         </activity-alias>
         <activity-alias
             android:name="${launcherNamespace}.IconArchForest"
-            android:targetActivity=".MainActivity"
+            android:targetActivity="com.blacklabs.linkbin.MainActivity"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_lb_arch_forest"
@@ -3222,7 +3222,7 @@
         </activity-alias>
         <activity-alias
             android:name="${launcherNamespace}.IconSystemGold"
-            android:targetActivity=".MainActivity"
+            android:targetActivity="com.blacklabs.linkbin.MainActivity"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_lb_system_gold"
@@ -3237,7 +3237,7 @@
         </activity-alias>
         <activity-alias
             android:name="${launcherNamespace}.IconCircleGold"
-            android:targetActivity=".MainActivity"
+            android:targetActivity="com.blacklabs.linkbin.MainActivity"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_lb_circle_gold"
@@ -3252,7 +3252,7 @@
         </activity-alias>
         <activity-alias
             android:name="${launcherNamespace}.IconRoundedGold"
-            android:targetActivity=".MainActivity"
+            android:targetActivity="com.blacklabs.linkbin.MainActivity"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_lb_rounded_gold"
@@ -3267,7 +3267,7 @@
         </activity-alias>
         <activity-alias
             android:name="${launcherNamespace}.IconSoftGold"
-            android:targetActivity=".MainActivity"
+            android:targetActivity="com.blacklabs.linkbin.MainActivity"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_lb_soft_gold"
@@ -3282,7 +3282,7 @@
         </activity-alias>
         <activity-alias
             android:name="${launcherNamespace}.IconSquircleGold"
-            android:targetActivity=".MainActivity"
+            android:targetActivity="com.blacklabs.linkbin.MainActivity"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_lb_squircle_gold"
@@ -3297,7 +3297,7 @@
         </activity-alias>
         <activity-alias
             android:name="${launcherNamespace}.IconTeardropGold"
-            android:targetActivity=".MainActivity"
+            android:targetActivity="com.blacklabs.linkbin.MainActivity"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_lb_teardrop_gold"
@@ -3312,7 +3312,7 @@
         </activity-alias>
         <activity-alias
             android:name="${launcherNamespace}.IconLeafGold"
-            android:targetActivity=".MainActivity"
+            android:targetActivity="com.blacklabs.linkbin.MainActivity"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_lb_leaf_gold"
@@ -3327,7 +3327,7 @@
         </activity-alias>
         <activity-alias
             android:name="${launcherNamespace}.IconPebbleGold"
-            android:targetActivity=".MainActivity"
+            android:targetActivity="com.blacklabs.linkbin.MainActivity"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_lb_pebble_gold"
@@ -3342,7 +3342,7 @@
         </activity-alias>
         <activity-alias
             android:name="${launcherNamespace}.IconSquareGold"
-            android:targetActivity=".MainActivity"
+            android:targetActivity="com.blacklabs.linkbin.MainActivity"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_lb_square_gold"
@@ -3357,7 +3357,7 @@
         </activity-alias>
         <activity-alias
             android:name="${launcherNamespace}.IconHexagonGold"
-            android:targetActivity=".MainActivity"
+            android:targetActivity="com.blacklabs.linkbin.MainActivity"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_lb_hexagon_gold"
@@ -3372,7 +3372,7 @@
         </activity-alias>
         <activity-alias
             android:name="${launcherNamespace}.IconOctagonGold"
-            android:targetActivity=".MainActivity"
+            android:targetActivity="com.blacklabs.linkbin.MainActivity"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_lb_octagon_gold"
@@ -3387,7 +3387,7 @@
         </activity-alias>
         <activity-alias
             android:name="${launcherNamespace}.IconShieldGold"
-            android:targetActivity=".MainActivity"
+            android:targetActivity="com.blacklabs.linkbin.MainActivity"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_lb_shield_gold"
@@ -3402,7 +3402,7 @@
         </activity-alias>
         <activity-alias
             android:name="${launcherNamespace}.IconFlowerGold"
-            android:targetActivity=".MainActivity"
+            android:targetActivity="com.blacklabs.linkbin.MainActivity"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_lb_flower_gold"
@@ -3417,7 +3417,7 @@
         </activity-alias>
         <activity-alias
             android:name="${launcherNamespace}.IconCloverGold"
-            android:targetActivity=".MainActivity"
+            android:targetActivity="com.blacklabs.linkbin.MainActivity"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_lb_clover_gold"
@@ -3432,7 +3432,7 @@
         </activity-alias>
         <activity-alias
             android:name="${launcherNamespace}.IconPillGold"
-            android:targetActivity=".MainActivity"
+            android:targetActivity="com.blacklabs.linkbin.MainActivity"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_lb_pill_gold"
@@ -3447,7 +3447,7 @@
         </activity-alias>
         <activity-alias
             android:name="${launcherNamespace}.IconArchGold"
-            android:targetActivity=".MainActivity"
+            android:targetActivity="com.blacklabs.linkbin.MainActivity"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_lb_arch_gold"
@@ -3462,7 +3462,7 @@
         </activity-alias>
         <activity-alias
             android:name="${launcherNamespace}.IconSystemCoral"
-            android:targetActivity=".MainActivity"
+            android:targetActivity="com.blacklabs.linkbin.MainActivity"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_lb_system_coral"
@@ -3477,7 +3477,7 @@
         </activity-alias>
         <activity-alias
             android:name="${launcherNamespace}.IconCircleCoral"
-            android:targetActivity=".MainActivity"
+            android:targetActivity="com.blacklabs.linkbin.MainActivity"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_lb_circle_coral"
@@ -3492,7 +3492,7 @@
         </activity-alias>
         <activity-alias
             android:name="${launcherNamespace}.IconRoundedCoral"
-            android:targetActivity=".MainActivity"
+            android:targetActivity="com.blacklabs.linkbin.MainActivity"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_lb_rounded_coral"
@@ -3507,7 +3507,7 @@
         </activity-alias>
         <activity-alias
             android:name="${launcherNamespace}.IconSoftCoral"
-            android:targetActivity=".MainActivity"
+            android:targetActivity="com.blacklabs.linkbin.MainActivity"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_lb_soft_coral"
@@ -3522,7 +3522,7 @@
         </activity-alias>
         <activity-alias
             android:name="${launcherNamespace}.IconSquircleCoral"
-            android:targetActivity=".MainActivity"
+            android:targetActivity="com.blacklabs.linkbin.MainActivity"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_lb_squircle_coral"
@@ -3537,7 +3537,7 @@
         </activity-alias>
         <activity-alias
             android:name="${launcherNamespace}.IconTeardropCoral"
-            android:targetActivity=".MainActivity"
+            android:targetActivity="com.blacklabs.linkbin.MainActivity"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_lb_teardrop_coral"
@@ -3552,7 +3552,7 @@
         </activity-alias>
         <activity-alias
             android:name="${launcherNamespace}.IconLeafCoral"
-            android:targetActivity=".MainActivity"
+            android:targetActivity="com.blacklabs.linkbin.MainActivity"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_lb_leaf_coral"
@@ -3567,7 +3567,7 @@
         </activity-alias>
         <activity-alias
             android:name="${launcherNamespace}.IconPebbleCoral"
-            android:targetActivity=".MainActivity"
+            android:targetActivity="com.blacklabs.linkbin.MainActivity"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_lb_pebble_coral"
@@ -3582,7 +3582,7 @@
         </activity-alias>
         <activity-alias
             android:name="${launcherNamespace}.IconSquareCoral"
-            android:targetActivity=".MainActivity"
+            android:targetActivity="com.blacklabs.linkbin.MainActivity"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_lb_square_coral"
@@ -3597,7 +3597,7 @@
         </activity-alias>
         <activity-alias
             android:name="${launcherNamespace}.IconHexagonCoral"
-            android:targetActivity=".MainActivity"
+            android:targetActivity="com.blacklabs.linkbin.MainActivity"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_lb_hexagon_coral"
@@ -3612,7 +3612,7 @@
         </activity-alias>
         <activity-alias
             android:name="${launcherNamespace}.IconOctagonCoral"
-            android:targetActivity=".MainActivity"
+            android:targetActivity="com.blacklabs.linkbin.MainActivity"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_lb_octagon_coral"
@@ -3627,7 +3627,7 @@
         </activity-alias>
         <activity-alias
             android:name="${launcherNamespace}.IconShieldCoral"
-            android:targetActivity=".MainActivity"
+            android:targetActivity="com.blacklabs.linkbin.MainActivity"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_lb_shield_coral"
@@ -3642,7 +3642,7 @@
         </activity-alias>
         <activity-alias
             android:name="${launcherNamespace}.IconFlowerCoral"
-            android:targetActivity=".MainActivity"
+            android:targetActivity="com.blacklabs.linkbin.MainActivity"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_lb_flower_coral"
@@ -3657,7 +3657,7 @@
         </activity-alias>
         <activity-alias
             android:name="${launcherNamespace}.IconCloverCoral"
-            android:targetActivity=".MainActivity"
+            android:targetActivity="com.blacklabs.linkbin.MainActivity"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_lb_clover_coral"
@@ -3672,7 +3672,7 @@
         </activity-alias>
         <activity-alias
             android:name="${launcherNamespace}.IconPillCoral"
-            android:targetActivity=".MainActivity"
+            android:targetActivity="com.blacklabs.linkbin.MainActivity"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_lb_pill_coral"
@@ -3687,7 +3687,7 @@
         </activity-alias>
         <activity-alias
             android:name="${launcherNamespace}.IconArchCoral"
-            android:targetActivity=".MainActivity"
+            android:targetActivity="com.blacklabs.linkbin.MainActivity"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_lb_arch_coral"
@@ -3702,7 +3702,7 @@
         </activity-alias>
         <activity-alias
             android:name="${launcherNamespace}.IconSystemGraphite"
-            android:targetActivity=".MainActivity"
+            android:targetActivity="com.blacklabs.linkbin.MainActivity"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_lb_system_graphite"
@@ -3717,7 +3717,7 @@
         </activity-alias>
         <activity-alias
             android:name="${launcherNamespace}.IconCircleGraphite"
-            android:targetActivity=".MainActivity"
+            android:targetActivity="com.blacklabs.linkbin.MainActivity"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_lb_circle_graphite"
@@ -3732,7 +3732,7 @@
         </activity-alias>
         <activity-alias
             android:name="${launcherNamespace}.IconRoundedGraphite"
-            android:targetActivity=".MainActivity"
+            android:targetActivity="com.blacklabs.linkbin.MainActivity"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_lb_rounded_graphite"
@@ -3747,7 +3747,7 @@
         </activity-alias>
         <activity-alias
             android:name="${launcherNamespace}.IconSoftGraphite"
-            android:targetActivity=".MainActivity"
+            android:targetActivity="com.blacklabs.linkbin.MainActivity"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_lb_soft_graphite"
@@ -3762,7 +3762,7 @@
         </activity-alias>
         <activity-alias
             android:name="${launcherNamespace}.IconSquircleGraphite"
-            android:targetActivity=".MainActivity"
+            android:targetActivity="com.blacklabs.linkbin.MainActivity"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_lb_squircle_graphite"
@@ -3777,7 +3777,7 @@
         </activity-alias>
         <activity-alias
             android:name="${launcherNamespace}.IconTeardropGraphite"
-            android:targetActivity=".MainActivity"
+            android:targetActivity="com.blacklabs.linkbin.MainActivity"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_lb_teardrop_graphite"
@@ -3792,7 +3792,7 @@
         </activity-alias>
         <activity-alias
             android:name="${launcherNamespace}.IconLeafGraphite"
-            android:targetActivity=".MainActivity"
+            android:targetActivity="com.blacklabs.linkbin.MainActivity"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_lb_leaf_graphite"
@@ -3807,7 +3807,7 @@
         </activity-alias>
         <activity-alias
             android:name="${launcherNamespace}.IconPebbleGraphite"
-            android:targetActivity=".MainActivity"
+            android:targetActivity="com.blacklabs.linkbin.MainActivity"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_lb_pebble_graphite"
@@ -3822,7 +3822,7 @@
         </activity-alias>
         <activity-alias
             android:name="${launcherNamespace}.IconSquareGraphite"
-            android:targetActivity=".MainActivity"
+            android:targetActivity="com.blacklabs.linkbin.MainActivity"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_lb_square_graphite"
@@ -3837,7 +3837,7 @@
         </activity-alias>
         <activity-alias
             android:name="${launcherNamespace}.IconHexagonGraphite"
-            android:targetActivity=".MainActivity"
+            android:targetActivity="com.blacklabs.linkbin.MainActivity"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_lb_hexagon_graphite"
@@ -3852,7 +3852,7 @@
         </activity-alias>
         <activity-alias
             android:name="${launcherNamespace}.IconOctagonGraphite"
-            android:targetActivity=".MainActivity"
+            android:targetActivity="com.blacklabs.linkbin.MainActivity"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_lb_octagon_graphite"
@@ -3867,7 +3867,7 @@
         </activity-alias>
         <activity-alias
             android:name="${launcherNamespace}.IconShieldGraphite"
-            android:targetActivity=".MainActivity"
+            android:targetActivity="com.blacklabs.linkbin.MainActivity"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_lb_shield_graphite"
@@ -3882,7 +3882,7 @@
         </activity-alias>
         <activity-alias
             android:name="${launcherNamespace}.IconFlowerGraphite"
-            android:targetActivity=".MainActivity"
+            android:targetActivity="com.blacklabs.linkbin.MainActivity"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_lb_flower_graphite"
@@ -3897,7 +3897,7 @@
         </activity-alias>
         <activity-alias
             android:name="${launcherNamespace}.IconCloverGraphite"
-            android:targetActivity=".MainActivity"
+            android:targetActivity="com.blacklabs.linkbin.MainActivity"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_lb_clover_graphite"
@@ -3912,7 +3912,7 @@
         </activity-alias>
         <activity-alias
             android:name="${launcherNamespace}.IconPillGraphite"
-            android:targetActivity=".MainActivity"
+            android:targetActivity="com.blacklabs.linkbin.MainActivity"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_lb_pill_graphite"
@@ -3927,7 +3927,7 @@
         </activity-alias>
         <activity-alias
             android:name="${launcherNamespace}.IconArchGraphite"
-            android:targetActivity=".MainActivity"
+            android:targetActivity="com.blacklabs.linkbin.MainActivity"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_lb_arch_graphite"
@@ -3942,7 +3942,7 @@
         </activity-alias>
         <activity-alias
             android:name="${launcherNamespace}.IconSystemBlack"
-            android:targetActivity=".MainActivity"
+            android:targetActivity="com.blacklabs.linkbin.MainActivity"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_lb_system_black"
@@ -3957,7 +3957,7 @@
         </activity-alias>
         <activity-alias
             android:name="${launcherNamespace}.IconCircleBlack"
-            android:targetActivity=".MainActivity"
+            android:targetActivity="com.blacklabs.linkbin.MainActivity"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_lb_circle_black"
@@ -3972,7 +3972,7 @@
         </activity-alias>
         <activity-alias
             android:name="${launcherNamespace}.IconRoundedBlack"
-            android:targetActivity=".MainActivity"
+            android:targetActivity="com.blacklabs.linkbin.MainActivity"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_lb_rounded_black"
@@ -3987,7 +3987,7 @@
         </activity-alias>
         <activity-alias
             android:name="${launcherNamespace}.IconSoftBlack"
-            android:targetActivity=".MainActivity"
+            android:targetActivity="com.blacklabs.linkbin.MainActivity"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_lb_soft_black"
@@ -4002,7 +4002,7 @@
         </activity-alias>
         <activity-alias
             android:name="${launcherNamespace}.IconSquircleBlack"
-            android:targetActivity=".MainActivity"
+            android:targetActivity="com.blacklabs.linkbin.MainActivity"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_lb_squircle_black"
@@ -4017,7 +4017,7 @@
         </activity-alias>
         <activity-alias
             android:name="${launcherNamespace}.IconTeardropBlack"
-            android:targetActivity=".MainActivity"
+            android:targetActivity="com.blacklabs.linkbin.MainActivity"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_lb_teardrop_black"
@@ -4032,7 +4032,7 @@
         </activity-alias>
         <activity-alias
             android:name="${launcherNamespace}.IconLeafBlack"
-            android:targetActivity=".MainActivity"
+            android:targetActivity="com.blacklabs.linkbin.MainActivity"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_lb_leaf_black"
@@ -4047,7 +4047,7 @@
         </activity-alias>
         <activity-alias
             android:name="${launcherNamespace}.IconPebbleBlack"
-            android:targetActivity=".MainActivity"
+            android:targetActivity="com.blacklabs.linkbin.MainActivity"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_lb_pebble_black"
@@ -4062,7 +4062,7 @@
         </activity-alias>
         <activity-alias
             android:name="${launcherNamespace}.IconSquareBlack"
-            android:targetActivity=".MainActivity"
+            android:targetActivity="com.blacklabs.linkbin.MainActivity"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_lb_square_black"
@@ -4077,7 +4077,7 @@
         </activity-alias>
         <activity-alias
             android:name="${launcherNamespace}.IconHexagonBlack"
-            android:targetActivity=".MainActivity"
+            android:targetActivity="com.blacklabs.linkbin.MainActivity"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_lb_hexagon_black"
@@ -4092,7 +4092,7 @@
         </activity-alias>
         <activity-alias
             android:name="${launcherNamespace}.IconOctagonBlack"
-            android:targetActivity=".MainActivity"
+            android:targetActivity="com.blacklabs.linkbin.MainActivity"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_lb_octagon_black"
@@ -4107,7 +4107,7 @@
         </activity-alias>
         <activity-alias
             android:name="${launcherNamespace}.IconShieldBlack"
-            android:targetActivity=".MainActivity"
+            android:targetActivity="com.blacklabs.linkbin.MainActivity"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_lb_shield_black"
@@ -4122,7 +4122,7 @@
         </activity-alias>
         <activity-alias
             android:name="${launcherNamespace}.IconFlowerBlack"
-            android:targetActivity=".MainActivity"
+            android:targetActivity="com.blacklabs.linkbin.MainActivity"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_lb_flower_black"
@@ -4137,7 +4137,7 @@
         </activity-alias>
         <activity-alias
             android:name="${launcherNamespace}.IconCloverBlack"
-            android:targetActivity=".MainActivity"
+            android:targetActivity="com.blacklabs.linkbin.MainActivity"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_lb_clover_black"
@@ -4152,7 +4152,7 @@
         </activity-alias>
         <activity-alias
             android:name="${launcherNamespace}.IconPillBlack"
-            android:targetActivity=".MainActivity"
+            android:targetActivity="com.blacklabs.linkbin.MainActivity"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_lb_pill_black"
@@ -4167,7 +4167,7 @@
         </activity-alias>
         <activity-alias
             android:name="${launcherNamespace}.IconArchBlack"
-            android:targetActivity=".MainActivity"
+            android:targetActivity="com.blacklabs.linkbin.MainActivity"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_lb_arch_black"
@@ -4182,7 +4182,7 @@
         </activity-alias>
         <activity-alias
             android:name="${launcherNamespace}.IconNone"
-            android:targetActivity=".MainActivity"
+            android:targetActivity="com.blacklabs.linkbin.MainActivity"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_lb_none"
@@ -4197,7 +4197,7 @@
         </activity-alias>
         <activity-alias
             android:name="${launcherNamespace}.IconNonelight"
-            android:targetActivity=".MainActivity"
+            android:targetActivity="com.blacklabs.linkbin.MainActivity"
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_lb_nonelight"
@@ -4269,11 +4269,11 @@
         </receiver>
 
         <receiver
-            android:name=".apps.InstallReceiver"
+            android:name="com.blacklabs.linkbin.apps.InstallReceiver"
             android:exported="false" />
 
         <activity
-            android:name=".ShareReceiverActivity"
+            android:name="com.blacklabs.linkbin.ShareReceiverActivity"
             android:exported="true"
             android:excludeFromRecents="true"
             android:noHistory="true"
@@ -4293,7 +4293,7 @@
         </activity>
 
         <activity
-            android:name=".QuickSaveActivity"
+            android:name="com.blacklabs.linkbin.QuickSaveActivity"
             android:exported="false"
             android:excludeFromRecents="true"
             android:noHistory="true"
@@ -4333,12 +4333,12 @@
             <meta-data android:name="android.autofill" android:resource="@xml/autofill_service" />
         </service>
         <activity
-            android:name=".vaultpass.AutofillAuthActivity"
+            android:name="com.blacklabs.linkbin.vaultpass.AutofillAuthActivity"
             android:exported="false"
             android:excludeFromRecents="true"
             android:theme="@android:style/Theme.Translucent.NoTitleBar" />
 
         <!-- LinkSouls notification Reply / Mark read actions -->
-        <receiver android:name=".chat.ChatReplyReceiver" android:exported="false" />
+        <receiver android:name="com.blacklabs.linkbin.chat.ChatReplyReceiver" android:exported="false" />
 </application>
 </manifest>

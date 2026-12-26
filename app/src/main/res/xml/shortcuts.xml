@@ -1,58 +1,23 @@
 <?xml version="1.0" encoding="utf-8"?>
 <shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
-    <shortcut
-        android:shortcutId="save_clipboard"
-        android:enabled="true"
-        android:icon="@drawable/ic_shortcut_save"
-        android:shortcutShortLabel="@string/shortcut_save_short"
-        android:shortcutLongLabel="@string/shortcut_save_long">
-        <intent
-            android:action="android.intent.action.VIEW"
-            android:targetPackage="app.blacklabs.linkbin"
-            android:targetClass="com.blacklabs.linkbin.QuickSaveActivity" />
+    <shortcut android:shortcutId="appclone" android:enabled="true" android:icon="@drawable/ic_linkbin_mark"
+        android:shortcutShortLabel="@string/shortcut_clone_short" android:shortcutLongLabel="@string/shortcut_clone_long">
+        <intent android:action="com.blacklabs.linkbin.OPEN_CLONE" android:targetPackage="app.blacklabs.linkbin" android:targetClass="com.blacklabs.linkbin.MainActivity" />
     </shortcut>
-    <shortcut
-        android:shortcutId="add_link"
-        android:enabled="true"
-        android:icon="@drawable/ic_shortcut_add"
-        android:shortcutShortLabel="@string/shortcut_add_short"
-        android:shortcutLongLabel="@string/shortcut_add_long">
-        <intent
-            android:action="com.blacklabs.linkbin.ADD"
-            android:targetPackage="app.blacklabs.linkbin"
-            android:targetClass="com.blacklabs.linkbin.MainActivity" />
+    <shortcut android:shortcutId="passwords" android:enabled="true" android:icon="@drawable/ic_ww_key"
+        android:shortcutShortLabel="@string/shortcut_passwords_short" android:shortcutLongLabel="@string/shortcut_passwords_long">
+        <intent android:action="com.blacklabs.linkbin.OPEN_PASSWORDS" android:targetPackage="app.blacklabs.linkbin" android:targetClass="com.blacklabs.linkbin.MainActivity" />
     </shortcut>
-    <shortcut
-        android:shortcutId="appclone"
-        android:enabled="true"
-        android:icon="@drawable/ic_linkbin_mark"
-        android:shortcutShortLabel="@string/shortcut_clone_short"
-        android:shortcutLongLabel="@string/shortcut_clone_long">
-        <intent
-            android:action="com.blacklabs.linkbin.OPEN_CLONE"
-            android:targetPackage="app.blacklabs.linkbin"
-            android:targetClass="com.blacklabs.linkbin.MainActivity" />
+    <shortcut android:shortcutId="speed_test" android:enabled="true" android:icon="@drawable/ic_tile"
+        android:shortcutShortLabel="@string/shortcut_speed_short" android:shortcutLongLabel="@string/shortcut_speed_long">
+        <intent android:action="com.blacklabs.linkbin.OPEN_SPEED" android:targetPackage="app.blacklabs.linkbin" android:targetClass="com.blacklabs.linkbin.MainActivity" />
     </shortcut>
-    <shortcut
-        android:shortcutId="passwords"
-        android:enabled="true"
-        android:icon="@drawable/ic_ww_key"
-        android:shortcutShortLabel="@string/shortcut_passwords_short"
-        android:shortcutLongLabel="@string/shortcut_passwords_long">
-        <intent
-            android:action="com.blacklabs.linkbin.OPEN_PASSWORDS"
-            android:targetPackage="app.blacklabs.linkbin"
-            android:targetClass="com.blacklabs.linkbin.MainActivity" />
+    <shortcut android:shortcutId="explorer" android:enabled="true" android:icon="@drawable/ic_ww_folder"
+        android:shortcutShortLabel="@string/shortcut_explorer_short" android:shortcutLongLabel="@string/shortcut_explorer_long">
+        <intent android:action="com.blacklabs.linkbin.OPEN_EXPLORER" android:targetPackage="app.blacklabs.linkbin" android:targetClass="com.blacklabs.linkbin.MainActivity" />
     </shortcut>
-    <shortcut
-        android:shortcutId="speed_test"
-        android:enabled="true"
-        android:icon="@drawable/ic_tile"
-        android:shortcutShortLabel="@string/shortcut_speed_short"
-        android:shortcutLongLabel="@string/shortcut_speed_long">
-        <intent
-            android:action="com.blacklabs.linkbin.OPEN_SPEED"
-            android:targetPackage="app.blacklabs.linkbin"
-            android:targetClass="com.blacklabs.linkbin.MainActivity" />
+    <shortcut android:shortcutId="cleaner" android:enabled="true" android:icon="@drawable/ic_ww_clean"
+        android:shortcutShortLabel="@string/shortcut_cleaner_short" android:shortcutLongLabel="@string/shortcut_cleaner_long">
+        <intent android:action="com.blacklabs.linkbin.OPEN_CLEANER" android:targetPackage="app.blacklabs.linkbin" android:targetClass="com.blacklabs.linkbin.MainActivity" />
     </shortcut>
 </shortcuts>

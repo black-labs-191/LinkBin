@@ -24,4 +24,8 @@
     <string name="shortcut_passwords_long">Open Passwords</string>
     <string name="shortcut_speed_short">Speed test</string>
     <string name="shortcut_speed_long">Open Speed test</string>
+    <string name="shortcut_explorer_short">File explorer</string>
+    <string name="shortcut_explorer_long">Open File explorer</string>
+    <string name="shortcut_cleaner_short">Cleaner</string>
+    <string name="shortcut_cleaner_long">Open Cleaner</string>
 </resources>
